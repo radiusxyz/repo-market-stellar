@@ -25,7 +25,7 @@ The lender funds the lending vault. The borrower pledges assets in a separate co
 
 [Lender view](#lender-view) · [Borrower view](#borrower-view) · [One draw, in call order](#one-draw-in-call-order)
 
-![One repo market from creation to repayment. MarketFactory deploys RepoMarket and LendingVault together. RepoRouter coordinates the borrower’s collateral vault and the market. LendingVault pays the borrower directly.](assets/diagrams/architecture.svg)
+![One repo market from creation to repayment. MarketFactory deploys RepoMarket and LendingVault together. RepoRouter coordinates the borrower’s collateral vault and the market. LendingVault pays the borrower directly.](docs/diagrams/architecture.svg)
 
 **How to read the three maps**
 
@@ -47,7 +47,7 @@ Each map spans several transactions. A green arrow from `LendingVault` to the bo
 
 The lender interacts directly with [`LendingVault`](contracts/lending_vault/src/lib.rs) to fund the market and redeem shares. Only the market can instruct the vault to pay out a loan or settle a debt.
 
-![The lender creates a market through MarketFactory and deposits cash into LendingVault. RepoMarket directs the vault to pay the borrower and collect repayment.](assets/diagrams/architecture-lender.svg)
+![The lender creates a market through MarketFactory and deposits cash into LendingVault. RepoMarket directs the vault to pay the borrower and collect repayment.](docs/diagrams/architecture-lender.svg)
 
 - **Fund before maturity.** The designated lender uses `deposit` to specify cash or `mint` to specify the desired `rlVault` shares. The vault checks the share recipient and the NAV floor.
 - **Recover cash.** Use `withdraw` for a cash amount or `redeem` for a share count. Idle cash can be withdrawn before maturity. Check `max_withdraw` or `max_redeem` first because outstanding loans can limit liquidity.
@@ -56,7 +56,7 @@ The lender interacts directly with [`LendingVault`](contracts/lending_vault/src/
 
 The borrower holds collateral in a [`CollateralVault`](contracts/collateral_vault/src/lib.rs) and uses [`RepoRouter`](contracts/repo_router/src/lib.rs) to borrow against it. The vault tracks which `rcVAULT` shares are free and which are locked for each market.
 
-![The borrower uses RepoRouter to pledge collateral and draw cash. Full repayment releases this market’s lock. A separate router withdrawal returns the collateral to the borrower.](assets/diagrams/architecture-borrower.svg)
+![The borrower uses RepoRouter to pledge collateral and draw cash. Full repayment releases this market’s lock. A separate router withdrawal returns the collateral to the borrower.](docs/diagrams/architecture-borrower.svg)
 
 - **Prepare and draw.** Reuse the vault for this owner and asset, or call `CollateralVaultFactory.deploy` once. `RepoRouter.open` can deposit assets, lock shares and draw cash in one transaction. Use `top_up` to add collateral without borrowing more.
 - **Release the pledge.** At or after maturity, any payer can call `RepoMarket.repay` for the full debt. The market unlocks only its own allocation. The assets stay in the vault.
@@ -64,13 +64,13 @@ The borrower holds collateral in a [`CollateralVault`](contracts/collateral_vaul
 
 ### One draw, in call order
 
-![RepoRouter.open locks collateral, opens the position, syncs the vault and checks affected markets. Each step returns before the next begins.](assets/diagrams/call-order.svg)
+![RepoRouter.open locks collateral, opens the position, syncs the vault and checks affected markets. Each step returns before the next begins.](docs/diagrams/call-order.svg)
 
 For a draw with new collateral, `CollateralVault.lock` has already returned when `RepoMarket.open_position` reads `CollateralVault.allocation`. After the market returns, the router syncs the vault and calls [`check_account_status`](contracts/repo_router/src/lib.rs#L88-L97) for each affected market. If any check fails, the lock, debt and cash transfer all roll back together.
 
 ## How a market works
 
-![Market lifecycle](assets/diagrams/market-lifecycle.svg)
+![Market lifecycle](docs/diagrams/market-lifecycle.svg)
 
 - **Create.** The lender authorizes `MarketFactory.create_market(request)`. The request can name a borrower. Otherwise, the first successful draw fixes the borrower for the life of the market.
 - **Fund.** Only the designated lender can deposit cash into `LendingVault`. Each deposit issues `rlVault` shares to that lender.
@@ -112,7 +112,7 @@ For example, the local adapter values 1,000 mock WTGXX at 1,000 mock USDC. At 92
 
 ## Vaults and shares
 
-![Two funded positions. Ben lends to Alice in market 1 and pledges his lending shares to borrow from Cara in market 2.](assets/diagrams/vaults-and-shares.svg)
+![Two funded positions. Ben lends to Alice in market 1 and pledges his lending shares to borrow from Cara in market 2.](docs/diagrams/vaults-and-shares.svg)
 
 - **Collateral shares (`rcVAULT`).** The owner receives non-transferable shares for deposits. Locking shares allocates collateral to a market. Only free shares can be withdrawn or redeemed. A net shortfall burns free shares first. Only the excess reduces the value of pledged shares in proportion to their allocations.
 - **Lending shares (`rlVault`).** A share represents a proportional claim on accounted cash plus accrued debt, less fees. Redemptions depend on available cash. An unpaid loan can leave the vault short of cash even when its shares have value.
@@ -132,7 +132,7 @@ Use `withdraw` to specify the amount of underlying assets to receive. Use `redee
 - **Borrowers.** The factory checks a designated borrower at creation. Each draw requires authorization from the base collateral SAC and a current KYC/KYB record in `PermissionAdapter`. This also applies when a lender uses shares as collateral in another market.
 - **New openings.** `can_lend` and `can_borrow` both enforce the openings pause. The legacy `can_enter` retains the borrower checks.
 
-![Borrower eligibility and the openings pause](assets/diagrams/eligibility.svg)
+![Borrower eligibility and the openings pause](docs/diagrams/eligibility.svg)
 
 - **Issuer authorization.** The Stellar Asset Contract (SAC) exposes `authorized(participant)`. For a wallet holding an issuer-controlled asset, creating a trustline and obtaining the issuer's approval are separate steps.
 - **Radius approval.** The designated updater records KYC approval for a participant and base SAC in `PermissionAdapter`. Both `is_address_whitelisted` and the compatibility method `is_approved` return false for missing, revoked or expired records.

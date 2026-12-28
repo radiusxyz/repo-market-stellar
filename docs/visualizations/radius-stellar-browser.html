@@ -63,6 +63,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
   <nav class="rs-tabs" aria-label="설계도 목차">
     <div class="viz-controls" role="group" aria-label="프로젝트 현황"><span class="topic-label">프로젝트 현황</span>
       <button type="button" class="btn" data-scene="stellar" aria-pressed="true" aria-controls="stellar-panel">Stellar의 특성</button>
+      <button type="button" class="btn" data-scene="repository" aria-pressed="false" aria-controls="repository-panel">Radius Stellar 구조</button>
       <button type="button" class="btn" data-scene="contracts" aria-pressed="false" aria-controls="contracts-panel">컨트랙트 구조</button>
       <button type="button" class="btn" data-scene="status" aria-pressed="false" aria-controls="implementation-panel">구현 현황</button>
       <button type="button" class="btn" data-scene="constraints" aria-pressed="false" aria-controls="constraints-panel">연동 제약사항</button>
@@ -94,6 +95,93 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
     </div>
     <div class="topic-pages" role="group" aria-label="단계별 보기"></div>
     <button type="button" class="sg-all" aria-expanded="false" aria-controls="stellar-panel">전체 내용 펼치기 ＋</button>
+  </section>
+  <section class="sg" id="repository-panel" aria-label="Radius Stellar 저장소 구조" hidden>
+    <section data-topic-name="전체 구조" data-lead="저장소에서 폴더를 선택하면 해당 코드와 설정이 어느 단계에 쓰이는지 볼 수 있음">
+      <h4><small>01</small> Radius Stellar 저장소 한눈에 보기</h4>
+      <p>폴더를 선택하면 주요 파일과 연결 흐름을 확인할 수 있음</p>
+      <div class="repo-browser">
+        <div class="repo-tree">
+          <strong>repo-market-stellar/</strong>
+          <div role="group" aria-label="저장소 폴더 선택"></div>
+        </div>
+        <div class="repo-inspect" aria-live="polite" aria-atomic="true"></div>
+      </div>
+      <div class="sg-links">
+        <a href="../../README.md">README ↗</a><a href="../../Cargo.toml">Cargo.toml ↗</a>
+        <a href="https://github.com/radiusxyz/repo-market-stellar" target="_blank" rel="noopener">GitHub에서 전체 폴더 보기 ↗</a>
+      </div>
+    </section>
+    <section data-topic-name="Rust 구성" data-lead="공통 라이브러리는 컨트랙트에 포함되고 Keeper는 별도의 프로그램으로 실행됨">
+      <h4><small>02</small> 어떤 코드가 컨트랙트로 배포될까?</h4>
+      <p>루트 <a href="../../Cargo.toml">Cargo.toml</a>에서 함께 관리하는 Rust 패키지는 총 18개임. 한 패키지가 원장의 주소 한 개를 의미하지는 않음</p>
+      <div class="repo-count">
+        <div><b>14</b><code>contracts/*</code>온체인 컨트랙트</div>
+        <div><b>2</b><code>crates/*</code>공통 코드와 운영 프로그램</div>
+        <div><b>1</b><code>tests/integration</code>통합 테스트</div>
+        <div><b>1</b><code>mocks/integration_price</code>테스트용 가격 피드</div>
+      </div>
+      <div class="sg-pair">
+        <div><small>공통 코드</small><b>crates/repo_types</b>마켓 조건, 이자 계산, 반올림, 공통 오류와 업그레이드 절차를 여러 컨트랙트에서 재사용함. 별도 C 주소를 만들지 않음<a href="../../crates/repo_types/src/lib.rs">공통 타입과 계산식 ↗</a></div>
+        <div><small>운영 프로그램</small><b>crates/keepers</b>서버나 개발자 컴퓨터에서 실행하는 Rust 프로그램임. 원장 조회 후 실행 조건을 만족하고 실행 옵션이 켜져 있으면 거래를 제출함<a href="../../crates/keepers/README.md">Keeper 실행 조건 ↗</a></div>
+        <div><small>외부 라이브러리</small><b>vendor/openzeppelin → LendingVault</b>OpenZeppelin 0.8.0의 토큰과 볼트 기능을 사용함. Repo 채권 평가와 한도 계산은 LendingVault가 담당함<a href="../../vendor/openzeppelin/README.md">OpenZeppelin 적용 범위 ↗</a></div>
+        <div><small>외부 라이브러리</small><b>vendor/pyth → PriceAdapter</b>Pyth Lazer SDK 0.4.0으로 검증된 가격 데이터를 해석하는 경로를 제공함. 실제 가격 피드의 지원 여부와 구독 상태는 별도 확인이 필요함<a href="../../vendor/pyth/README.md">Pyth 적용 범위 ↗</a></div>
+      </div>
+      <p class="sg-note"><b>Workspace 외부</b>　vendor는 외부 소스를 저장하고 경로로 참조함. 두 라이브러리의 Cargo 설정을 Soroban SDK 29.0.1에 맞춤. mocks/local_nav는 독립 Cargo.toml과 Cargo.lock으로 빌드함</p>
+    </section>
+    <section data-topic-name="모의 자산과 가격" data-lead="차입을 시작할 수 있는지와 이미 맡긴 담보가 얼마인지를 서로 다른 가격으로 시험함">
+      <h4><small>03</small> mocks에 두 컨트랙트만 있는 이유</h4>
+      <p>통합 검증용 Testnet에서는 두 모의 컨트랙트를 WASM으로 배포함. 아래 예시는 한 번에 한 가격만 변경한 경우임</p>
+      <ol class="sg-route">
+        <li><small>진입 조건</small><b>LocalNav</b>NAV를 1.00에서 0.94 USD로 낮춤</li>
+        <li><small>조회</small><b>NavOracle</b>해당 담보의 NAV를 조회함</li>
+        <li><small>정책 비교</small><b>하한 0.95 USD</b>0.94가 설정된 하한보다 낮음</li>
+        <li><small>결과</small><b>신규 진입 거절</b>기존 채무의 상환은 가능함</li>
+      </ol>
+      <ol class="sg-route">
+        <li><small>담보 평가</small><b>IntegrationPrice</b>WTGXX 가격을 1.00에서 0.83 USD로 낮춤</li>
+        <li><small>환산</small><b>PriceAdapter</b>1 USDC를 1 USD로 가정함</li>
+        <li><small>담보 가치</small><b>100 WTGXX</b>평가액이 100에서 83 USDC로 감소함</li>
+        <li><small>결과</small><b>청산 조건 재평가</b>채무와 마켓 조건을 대조함. 실행에는 별도 거래가 필요함</li>
+      </ol>
+      <div class="sg-pair">
+        <div><b>모의 USDC · USDM1 · WTGXX</b>기본 모의 배포에서는 Radius가 Stellar 자산을 발행함. 각 자산의 SAC를 사용하므로 토큰별 Mock WASM은 필요하지 않음</div>
+        <div><b>모의 KYC/KYB</b>PermissionAdapter에 테스트 승인 기록을 넣고 자산의 SAC 승인과 구분해 검증함. WisdomTree의 실제 심사 결과는 별도 연동이 필요함</div>
+      </div>
+      <div class="sg-links"><a href="../../mocks/local_nav/src/lib.rs">LocalNav 소스 ↗</a><a href="../../mocks/integration_price/src/lib.rs">IntegrationPrice 소스 ↗</a><a href="../../config/testnet/README.md">통합 검증 환경 ↗</a></div>
+    </section>
+    <section data-topic-name="배포와 운영" data-lead="소스에서 WASM을 만들고 네트워크별 설정을 선택한 뒤 배포함. 앱과 Keeper는 배포된 주소를 사용함">
+      <h4><small>04</small> 빌드한 코드가 Testnet에서 실행되기까지</h4>
+      <ol class="sg-route">
+        <li><small>01　소스</small><b>contracts/</b>Rust로 작성한 컨트랙트와 의존성을 준비함</li>
+        <li><small>02　빌드</small><b>make build</b>Stellar CLI 30.0.1로 WASM을 만들어 artifacts/에 저장함</li>
+        <li><small>03　배포</small><b>DEPLOY_TESTNET.sh</b>Sandbox가 선택한 발행자와 설정으로 배포 거래를 제출함</li>
+        <li><small>04　연결</small><b>배포 주소록</b>앱이 네트워크와 C 주소를 확인하고 RPC로 호출함</li>
+      </ol>
+      <div class="sg-pair sg-three">
+        <div><small>공유 모의 환경</small><b>stellar-testnet</b>Radius가 모의 자산 3종을 발행함. 기본 담보 환산은 1대1이며 NAV는 LocalNav로 조회함</div>
+        <div><small>외부 발행 자산</small><b>stellar-testnet-wisdomtree</b>Circle USDC와 WisdomTree WTGXX를 별도 주소록으로 관리함. 모의 지급은 차단하고 가격은 테스트 설정을 유지함</div>
+        <div><small>통합 검증 환경</small><b>config/testnet/integration.json</b>별도 배포본의 주소와 코드 해시를 기록함. 신규 마켓에서 모의 담보 가격을 조정해 청산 조건을 시험함</div>
+      </div>
+      <p class="sg-note"><b>Keeper 운영</b>　Storage Keeper는 config/maintenance의 설정으로 TTL을 점검하고 필요한 항목을 복원·연장함. Fee Keeper와 Liquidation Keeper의 현재 실행 대상은 Standalone임</p>
+      <div class="sg-links"><a href="../../scripts/build_protocol.sh">빌드 스크립트 ↗</a><a href="../../scripts/DEPLOY_TESTNET.sh">Testnet 배포 ↗</a><a href="../../config/maintenance/README.md">운영 설정 ↗</a></div>
+    </section>
+    <section data-topic-name="검증과 문서" data-lead="테스트 결과가 저장되는 위치와 발표 자료의 원본 경로를 구분함">
+      <h4><small>05</small> 검증 결과와 구조도는 어디에 저장될까?</h4>
+      <ol class="sg-route">
+        <li><small>실행</small><b>make test</b>프로토콜 빌드와 테스트를 시작함</li>
+        <li><small>검증</small><b>scripts/verify_protocol.py</b>계약별 테스트와 통합 테스트, Python 설정 검사를 실행함</li>
+        <li><small>실행 기록</small><b>out/protocol-verification/</b>테스트 로그, WASM 해시와 리소스 측정값을 저장함</li>
+        <li><small>보고서</small><b>docs/</b><a href="../../docs/protocol-implementation.ko.html">구현 보고서</a>에 결과를 반영함</li>
+      </ol>
+      <div class="sg-pair">
+        <div><b>docs/diagrams/ · README 그림 7개</b>전체 구조와 역할별 흐름을 SVG로 관리함
+          <div class="sg-links"><a href="../../docs/diagrams/architecture.svg">전체</a><a href="../../docs/diagrams/architecture-lender.svg">대여자</a><a href="../../docs/diagrams/architecture-borrower.svg">차입자</a><a href="../../docs/diagrams/call-order.svg">호출 순서</a><a href="../../docs/diagrams/eligibility.svg">자격</a><a href="../../docs/diagrams/market-lifecycle.svg">생애주기</a><a href="../../docs/diagrams/vaults-and-shares.svg">볼트와 지분</a></div>
+        </div>
+        <div><b>docs/visualizations/ · 발표 자료</b>현재 화면의 원본은 radius-stellar-browser.html임. 문서용 그림은 docs/diagrams에, 자산 발행자와 SAC 정보는 config/assets에 관리함<a href="../../docs/visualizations/ecosystem.html">Stellar 생태계 참고 자료 ↗</a></div>
+      </div>
+      <p class="sg-note"><b>Git 관리 범위</b>　소스와 문서, 설정 예시, vendor는 저장소에서 관리함. artifacts, target, node_modules, out은 제외함. out에는 재개에 필요한 상태와 키가 있을 수 있으므로 공유하거나 삭제하기 전에 내용을 확인해야 함</p>
+    </section>
   </section>
   <section class="sg" id="stellar-panel" hidden aria-label="Stellar 네트워크와 Radius 앱">
     <section class="sg-start">
@@ -2540,6 +2628,47 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
     #radius-stellar-map .sg-instances:before{content:'↓';margin:0}
     #radius-stellar-map .sg-instances span{font-size:12px;padding:6px 2px}
   }
+  #repository-panel .repo-browser{display:grid;grid-template-columns:minmax(270px,29%) minmax(0,1fr);border:1px solid var(--rs-border);border-radius:12px;overflow:hidden;margin:12px 0}
+  #repository-panel .repo-tree{background:var(--rs-faint);padding:12px}
+  #repository-panel .repo-tree>strong{display:block;font:700 14px/2 ui-monospace,monospace;padding:0 6px 5px}
+  #radius-stellar-map .repo-tree button{display:grid;grid-template-columns:45% 55%;align-items:center;text-align:left;width:100%;padding:7px 7px 7px 22px;position:relative;line-height:1.4;border-radius:6px}
+  #repository-panel .repo-tree button:before{content:'';position:absolute;left:9px;top:0;height:100%;width:8px;background:linear-gradient(var(--rs-border),var(--rs-border)) 0 50% / 100% 1px no-repeat;border-left:1px solid var(--rs-border)}
+  #repository-panel .repo-tree button:last-child:before{height:50%;border-bottom:1px solid var(--rs-border);background:none}
+  #repository-panel .repo-tree code{font:650 14px ui-monospace,monospace}
+  #repository-panel .repo-tree button span{font-size:13px;color:var(--rs-detail)}
+  #radius-stellar-map .repo-tree button:hover,#radius-stellar-map .repo-tree button[aria-pressed=true]{background:var(--rs-row);color:var(--rs-accent)}
+  #repository-panel .repo-inspect{padding:17px clamp(15px,2.2cqw,28px)}
+  #repository-panel .repo-head,#repository-panel .repo-flow{display:flex;align-items:center;gap:10px;font-weight:600}
+  #repository-panel .repo-head{flex-wrap:wrap}
+  #repository-panel .repo-head b{color:var(--rs-accent);font:700 21px ui-monospace,monospace}
+  #repository-panel .repo-flow{margin:14px 0;text-align:center;color:var(--rs-accent)}
+  #repository-panel .repo-flow span{background:var(--rs-row);border-radius:7px;padding:9px 4px;flex:1}
+  #repository-panel .repo-flow span:last-child{background:color-mix(in srgb,var(--rs-share) 9%,var(--background));color:var(--rs-share)}
+  #repository-panel .repo-flow i{font:600 18px/1 sans-serif}
+  #repository-panel dl{margin:0}
+  #repository-panel dl div{padding:8px 0;border-top:1px solid var(--rs-border)}
+  #repository-panel dt{font:650 14px/1.5 ui-monospace,monospace}
+  #repository-panel dd{margin:2px 0 0;color:var(--rs-detail)}
+  #repository-panel .repo-count{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:15px 0;text-align:center}
+  #repository-panel .repo-count div{background:var(--rs-row);border-radius:9px;padding:12px 5px}
+  #repository-panel .repo-count :is(b,code){display:block}
+  #repository-panel .repo-count b{color:var(--rs-accent);font-size:24px}
+  #radius-stellar-map.presenting #repository-panel>section{margin:0;padding-top:6px;border:0}
+  @container rs (max-width:780px){
+    #repository-panel .repo-browser{grid-template-columns:1fr}
+    #repository-panel .repo-tree [role=group]{display:flex;flex-wrap:wrap;gap:4px}
+    #radius-stellar-map .repo-tree button{display:block;width:auto;padding:7px 8px}
+    #repository-panel .repo-tree button span,#repository-panel .repo-tree button:before{display:none}
+    #repository-panel .repo-tree code{font-size:13px}
+    #repository-panel .repo-count{grid-template-columns:repeat(2,minmax(0,1fr))}
+    #repository-panel .repo-flow{font-size:12px;gap:4px}
+  }
+  @container rs (max-width:520px){
+    #repository-panel .repo-flow{flex-direction:column}
+    #repository-panel .repo-flow span{width:100%;padding:5px}
+    #repository-panel .repo-flow i{transform:rotate(90deg);font-size:13px}
+    #repository-panel .sg-pair{grid-template-columns:1fr}
+  }
   #radius-stellar-map .sg{min-width:0;overflow-wrap:anywhere;font-size:14px;line-height:1.65}
   #radius-stellar-map .sg[hidden]{display:none}
   #radius-stellar-map .sg p{line-height:1.65;color:var(--rs-detail);margin:7px 0}
@@ -3731,6 +3860,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
   const keys = [...root.querySelectorAll('[data-key]')]
   const live = root.querySelector('#rs-active')
   const screens = {
+    repository:['Radius Stellar 구조',[],'저장소 폴더별 역할과 컨트랙트 빌드·배포·검증 흐름'],
     contracts:['컨트랙트 구조',[],'담보 예치, 마켓별 잠금, 현금 지급과 Keeper의 원장 점검'],
     stellar:['Stellar의 특성',[],'Stellar SDK와 지갑, Friendbot·RPC·Horizon과 Core의 역할, Testnet 모의 배포 구조, 거래 처리와 원장 기록'],
     keeper:['Keeper · 역할과 실행 조건',[],'저장 수명 관리, 수수료 재지급, 직접 청산'],
@@ -3860,6 +3990,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
     filter:graph('filter'),scale:graph('scale'),sac:coins(-10,13,amber,5)+coins(14,21,amber,3)+check(18,-16,green)
   }
   const instructions = {
+    repository:'Radius Stellar 구조',
     stellar:'Stellar의 특성',
     keeper:'Keeper의 역할과 실행 순서',
     constraints:'WTGXX 승인, KYC/KYB와 NAV 연동 제약사항',
@@ -5276,7 +5407,77 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
   const contractPanel=root.querySelector('#contracts-panel')
   const contractGuide=contractPanel.querySelector('.co').contractGuide
   contractPanel.addEventListener('co-slide',event=>showSlide(event.detail))
+  const repoPanel=root.querySelector('#repository-panel')
+  const repoSections=[...repoPanel.querySelectorAll(':scope > section')]
+  const folderList=repoPanel.querySelector('.repo-tree [role=group]')
+  const folderInfo=repoPanel.querySelector('.repo-inspect')
+  // 폴더명, 역할, 연결 흐름, 주요 경로와 설명
+  const repoFolders=[
+    ['contracts','스마트 컨트랙트',['Rust 소스','WASM 빌드','Stellar 원장'],[
+      ['repo_router · participant_registry · permission_adapter','개설 요청을 받아 참여 자격을 확인하고 담보와 현금의 이동을 조율함'],
+      ['market_factory · repo_market · lending_vault','마켓과 대여 볼트를 함께 배포하고 차입·상환·청산 및 대여 지분을 관리함'],
+      ['collateral_vault_factory · collateral_vault','보유자와 자산의 조합별로 담보 볼트를 만들고 마켓별 할당을 관리함'],
+      ['protocol_config · market_registry','마켓 생성 정책과 등록된 마켓을 관리함'],
+      ['nav_oracle · price_feed_adapter · fixed_price_adapter · price_adapter','신규 진입에 사용하는 NAV와 담보를 현금으로 환산할 때의 가격을 구분함']]],
+    ['crates','공통 코드와 Keeper',['repo_types','각 컨트랙트','WASM'],[
+      ['repo_types/src/lib.rs','마켓 조건과 공통 타입, 이자·반올림·TTL 계산을 제공함'],
+      ['repo_types/src/upgrade.rs','업그레이드 제안과 실행을 위한 공통 코드를 제공함'],
+      ['keepers/src/main.rs','별도 실행 파일이 storage, fee, liquidation 중 한 작업을 선택해 RPC로 원장 상태를 조회함']]],
+    ['vendor','외부 라이브러리',['외부 소스','Cargo 경로 의존성','컨트랙트 빌드'],[
+      ['openzeppelin/stellar-tokens','LendingVault에서 지분 토큰과 볼트 기능을 재사용함'],
+      ['pyth/pyth-lazer-stellar-sdk','PriceAdapter에서 검증된 Pyth 가격 업데이트를 해석함'],
+      ['README.md · LICENSE','각 라이브러리의 원본 출처와 버전, SDK 의존성 변경 내역을 기록함']]],
+    ['mocks','모의 가격 컨트랙트',['관리자 가격 설정','모의 가격 피드','진입·청산 검증'],[
+      ['local_nav → NavOracle','담보 NAV를 조절해 신규 진입 하한을 시험함. Standalone과 Testnet에서 모두 사용함'],
+      ['integration_price → PriceAdapter','모의 SEP-40 피드로 통합 환경의 담보 환산 가격과 관측 시각을 제공함'],
+      ['모의 토큰과 승인','Stellar 자산 발행 기능과 PermissionAdapter를 사용하므로 이 폴더에는 가격 관련 컨트랙트 두 개만 있음']]],
+    ['config','자산과 환경 설정',['환경별 설정','스크립트·Keeper','배포·운영'],[
+      ['assets/','USDC·USDM1·WTGXX의 발행자와 SAC 주소, 이전 검증 기록을 관리함'],
+      ['oracles/','Testnet과 Mainnet에서 조회할 가격 피드 설정을 분리함'],
+      ['testnet/integration.json','통합 검증용 배포의 컨트랙트 주소와 WASM 해시를 관리함'],
+      ['maintenance/','Keeper 설정 예시, TTL 연장과 Archive 복원 기록을 관리함']]],
+    ['scripts','빌드와 배포',['build_protocol.sh','배포 스크립트','주소록 생성'],[
+      ['build_protocol.sh · stellar_cli.sh','CLI 버전을 확인한 뒤 프로토콜 WASM을 빌드함'],
+      ['DEPLOY_LOCAL.sh · DEPLOY_TESTNET.sh','네트워크를 선택하고 deploy_steps.sh의 공통 단계로 배포함'],
+      ['console/ · testnet/ · maintenance/','거래 실행, 배포 상태 조회, 보관된 데이터 복원 검증을 지원함'],
+      ['verify_protocol.py · render_protocol_html.py','검증 기록을 수집해 구현 보고서를 생성함']]],
+    ['tests','통합 테스트',['테스트 시나리오','계약 간 호출','상태 대조'],[
+      ['integration/src/vault_connector/','담보 예치, 할당, 클로백과 공유 볼트의 상태 변화를 검증함'],
+      ['integration/src/repo_router/','참여 자격과 개설 중 실패 시 전체 원복을 검증함'],
+      ['integration/src/market_pricing/ · liquidation/','차입과 상환, 담보 평가 및 청산 시 정산을 검증함'],
+      ['integration/src/keepers.rs · upgrades.rs','Keeper와 업그레이드 동작을 검증함. 각 계약의 단위 테스트는 contracts 아래에 있음']]],
+    ['docs','문서와 구조도',['설계·검증 기록','문서와 도식','README·발표'],[
+      ['diagrams/','README에 쓰이는 전체 구조도, 대여자·차입자 흐름 등 SVG 7개를 관리함'],
+      ['visualizations/','현재 보는 radius-stellar-browser.html 원본과 Stellar 생태계 참고 자료를 보관함'],
+      ['protocol-implementation.ko.html','빌드와 테스트 결과, 코드 해시를 담은 자동 생성 보고서임']]],
+    ['artifacts','배포용 WASM',['make build','artifacts/*.wasm','업로드·배포'],[
+      ['radius_repo_market.wasm · radius_lending_vault.wasm','MarketFactory가 마켓을 생성할 때 사용하는 실행 코드의 빌드 결과임'],
+      ['WASM과 주소록','WASM은 실행 코드임. 배포한 각 인스턴스의 C 주소는 환경별 주소록에서 확인함']]],
+    ['out','로컬 실행 기록',['검증 실행','로그·상태 보관','결과 대조'],[
+      ['protocol-verification/','빌드·테스트 로그와 검증 JSON을 저장함'],
+      ['visualizations/','로컬에서 여는 발표용 HTML 사본과 화면 검증 자료가 있음'],
+      ['실행 상태','환경별 키와 재개 기록이 있을 수 있음. Git 추적에서 제외함']]],
+    ['target','Rust 빌드 결과',['Cargo','컴파일 결과','테스트·실행'],[
+      ['protocol/','프로토콜 WASM 빌드 전용 캐시를 관리함'],
+      ['debug/ · release/','Rust 라이브러리와 Keeper 실행 파일 등 빌드 결과를 저장함']]]
+  ]
+  function selectFolder(index){
+    const [path,label,flow,entries]=repoFolders[index]
+    for(const [i,b] of [...folderList.children].entries())b.setAttribute('aria-pressed',String(i===index))
+    folderInfo.innerHTML='<div class="repo-head"><b>'+esc(path)+'/</b><span>'+esc(label)+'</span></div>'+
+      '<div class="repo-flow">'+flow.map(s=>'<span>'+esc(s)+'</span>').join('<i aria-hidden="true">→</i>')+'</div>'+
+      '<dl>'+entries.map(([name,desc])=>'<div><dt>'+esc(name)+'</dt><dd>'+esc(desc)+'</dd></div>').join('')+'</dl>'
+  }
+  repoFolders.forEach(([path,label],i)=>{
+    const b=document.createElement('button')
+    b.type='button'
+    b.innerHTML='<code>'+esc(path)+'/</code><span>'+esc(label)+'</span>'
+    b.onclick=()=>selectFolder(i)
+    folderList.append(b)
+  })
+  selectFolder(0)
   const guides={
+    repository:['컨트랙트 코드와 테스트, 배포 설정은 어디에서 관리할까?',repoSections.map(s=>[s.dataset.topicName,s.dataset.lead,'repository'])],
     contracts:['담보 예치부터 만기 상환까지 어떤 컨트랙트가 동작할까?',contractGuide.slides],
     stellar:['앱에서 보낸 거래는 어떤 경로로 원장에 기록될까?',[
       ['전체 연결 구조','같은 그림에서 앱 준비부터 차입 거래가 원장에 기록되고 다시 화면에 표시되기까지 따라가 봅니다.','stellar'],
@@ -5852,6 +6053,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
       Array.from(chainGuide.children).forEach((section,i)=>reveal(section,i===page-4))
       if(page===4&&!fromLink)chainGuide.querySelector('[data-walk="3"]').click()
     }
+    if(current==='repository')repoSections.forEach((s,i)=>reveal(s,i===page))
     if(current==='contracts')contractGuide.show(page)
     if(current==='stellar'){
       stellarSections.forEach((s,i)=>reveal(s,i===page))
@@ -6820,14 +7022,16 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
     }
     root.classList.toggle('is-stellar',stellar)
     stellarPanel.hidden=!stellar
+    const repository=key==='repository'
+    repoPanel.hidden=!repository
     const contracts=key==='contracts'
     contractPanel.hidden=!contracts
     if(contracts&&current!==key)contractGuide.show(0)
-    root.classList.toggle('is-status',status||constraints||stellar||contracts)
+    root.classList.toggle('is-status',status||constraints||stellar||contracts||repository)
     constraintsPanel.hidden=!constraints
     panelT1.hidden=!status
     controls.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.scene===key)))
-    if(status||constraints||stellar||contracts){
+    if(status||constraints||stellar||contracts||repository){
       if(status&&!t1Scene&&!firstTranche.hidden)showTranche('loan')
       current=key
       previousWidth=w
@@ -6860,7 +7064,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
     else update(first,true,'all')
   }
   function openScene(b,domain=activeDomain){
-    const switchingStatus=[current,b.dataset.scene].some(k=>k==='status'||k==='constraints'||k==='stellar'||k==='contracts')
+    const switchingStatus=[current,b.dataset.scene].some(k=>k==='status'||k==='constraints'||k==='stellar'||k==='contracts'||k==='repository')
     const bounds=sequence.getBoundingClientRect()
     const inSequence=!switchingStatus&&bounds.top<100&&bounds.bottom>100
     update(b.dataset.scene,b.dataset.scene==='constraints',domain)
