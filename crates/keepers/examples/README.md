@@ -5,7 +5,7 @@
 ## 구현된 기능
 
 - ProtocolConfig의 `keep_alive(asset)`: 등록된 자산 정책·단계별 LTV와 instance TTL 연장. 관리자 승인 없이 호출 가능하며 값·설정 버전은 변경하지 않습니다.
-- [Rust Storage Keeper](../../crates/keepers/src/storage.rs)는 RPC로 TTL을 조회하고, 필요한 항목만 Stellar CLI로 복원·연장한 뒤 RPC로 결과를 확인함
+- [Rust Storage Keeper](../src/storage.rs)는 RPC로 TTL을 조회하고, 필요한 항목만 Stellar CLI로 복원·연장한 뒤 RPC로 결과를 확인함
 - 계약 인스턴스, WASM 코드, 명시한 persistent 키를 각각 관리합니다. 같은 코드/키는 중복 처리하지 않습니다.
 - 일부 항목 실패 시 다른 항목을 계속 처리하고 종료 코드 1 및 JSON 보고서를 남깁니다.
 - 기본은 읽기 전용입니다. `--execute`에서만 트랜잭션과 비용이 발생합니다.
@@ -41,7 +41,7 @@
 - 컨트랙트도 코드가 100,000개 미만으로 남으면 사용자 거래에서 연장함. 코드 기준을 이보다 높게 두어 Keeper가 먼저 비용을 부담함
 - 코드는 같은 버전을 쓰는 모든 마켓이 공유하므로 마켓 수만큼 비용이 늘지 않음
 - 모든 코드가 만료된 배포는 인스턴스도 함께 만료되어 자동 탐색이 중단될 수 있음. 이때는 `discovery`를 생략하고 `contracts`에 주소와 `wasm_hash`를 명시한 설정을 `--execute`로 실행해 하나씩 복원함. 이후 차입이나 청산을 다시 제출함
-- [통합 테스트](../../tests/integration/src/ttl.rs)에서 한도 초과와 나눠 복원한 뒤의 차입을 확인함
+- [통합 테스트](../../../test-suites/src/ttl.rs)에서 한도 초과와 나눠 복원한 뒤의 차입을 확인함
 
 ## Registry와 이벤트 기반 자동 등록
 
@@ -72,17 +72,21 @@
 
 ## 실행
 
-저장소 루트에서 [통합 Rust 바이너리](../../crates/keepers/README.md)를 빌드함. 기존 JSON 설정과 CLI 키 별칭을 유지하고 실행 명령을 교체함. 조회는 Rust로 직접 수행하며 실제 거래 제출에 Stellar CLI가 필요함
+저장소 루트에서 [통합 Rust 바이너리](../README.md)를 빌드함. 기존 JSON 설정과 CLI 키 별칭을 유지하고 실행 명령을 교체함. 조회는 Rust로 직접 수행하며 실제 거래 제출에 Stellar CLI가 필요함
 
 ```sh
 cargo build --release --locked -p radius-keepers
 
+# 예제를 복사한 뒤 실제 배포 값을 입력함. out/은 Git 추적에서 제외됨
+mkdir -p out/keepers
+cp -n crates/keepers/examples/storage-keeper.example.json out/keepers/storage-keeper.json
+
 # 읽기 전용 점검. 복원/연장이 필요하면 종료 코드 1
-target/release/radius-keepers storage config/maintenance/storage-keeper.json
+target/release/radius-keepers storage out/keepers/storage-keeper.json
 
 # CLI에 등록된 전용 비용 지급 계정의 별칭만 지정. 관리자 키는 필요하지 않음
 export KEEPER_SOURCE=storage-keeper
-target/release/radius-keepers storage config/maintenance/storage-keeper.json --execute
+target/release/radius-keepers storage out/keepers/storage-keeper.json --execute
 ```
 
 설정 파일을 작성해도 운영 Keeper가 자동 시작되지는 않음. 위 명령의 성공과 잔액을 확인한 뒤 상시 실행 서버에서 주기 실행을 설정합니다. 네트워크 최대 TTL은 배포 대상의 현재 설정으로 확인합니다.
@@ -92,7 +96,7 @@ target/release/radius-keepers storage config/maintenance/storage-keeper.json --e
 6시간마다 실행하려면 아래 cron 예시 또는 `--execute --watch 21600` 중 하나를 사용함. cron의 PATH에 `stellar` 경로가 필요함. 설정은 시작 시 읽으며 조치가 필요하거나 실패하면 반복을 중단함
 
 ```cron
-0 */6 * * * cd /ABSOLUTE/PATH/radius-stellar && KEEPER_SOURCE=storage-keeper target/release/radius-keepers storage config/maintenance/storage-keeper.json --execute >> /ABSOLUTE/PATH/storage-keeper.log 2>&1
+0 */6 * * * cd /ABSOLUTE/PATH/radius-stellar && KEEPER_SOURCE=storage-keeper target/release/radius-keepers storage out/keepers/storage-keeper.json --execute >> /ABSOLUTE/PATH/storage-keeper.log 2>&1
 ```
 
 - 설정 파일 옆 `.status.json`의 `ok`, `checked_at`을 감시합니다. 실패뿐 아니라 보고서 갱신이 주기 이상 중단된 경우도 운영 알림 대상으로 연결합니다. 외부 알림 서비스 연결은 별도입니다.
@@ -108,14 +112,14 @@ make test-storage-keeper
 make protocol-test
 ```
 
-Rust 테스트는 TTL보다 긴 기간 동안 반복 유지 호출 후 값·버전이 보존되는지 검사합니다. 실제 WASM 테스트도 같은 유지 경로를 실행합니다. [Rust Keeper 테스트](../../crates/keepers/src/storage/tests.rs)는 RPC·CLI 대역으로 복원 순서, 연장, 재검증, 일부 실패와 네트워크 불일치를 검사함
+Rust 테스트는 TTL보다 긴 기간 동안 반복 유지 호출 후 값·버전이 보존되는지 검사합니다. 실제 WASM 테스트도 같은 유지 경로를 실행합니다. [Rust Keeper 테스트](../src/storage/tests.rs)는 RPC·CLI 대역으로 복원 순서, 연장, 재검증, 일부 실패와 네트워크 불일치를 검사함
 
-[12월 24일 Testnet 실행 기록](storage-testnet.ko.md)에서 실제 연장과 11월 모의 거래의 보관 항목 복원 결과를 확인할 수 있음
+[12월 24일 Testnet 실행 기록](../../../docs/testnet-records/storage-testnet.ko.md)에서 실제 연장과 11월 모의 거래의 보관 항목 복원 결과를 확인할 수 있음
 
 ## 모의 Testnet · macOS 운영
 
-- [설치 스크립트](install-testnet-macos.sh)가 검증된 설정·탐색 기록과 release 실행 파일을 사용자별 디렉터리에 복사함. 파일을 변경하거나 Git에서 업데이트해도 실행 중인 배포는 그대로임. 기존 설치를 덮어쓰지 않음
-- 사용자 LaunchAgent가 로그인 시와 시스템 현지 시각 03시·09시·15시·21시 05분에 [실행 스크립트](run-testnet.sh)를 시작함. `--watch`와 cron을 함께 실행하지 않음. 로그아웃이나 전원 종료 중에는 동작하지 않음
+- [설치 스크립트](../../../scripts/maintenance/install-testnet-macos.sh)가 검증된 설정·탐색 기록과 release 실행 파일을 사용자별 디렉터리에 복사함. 파일을 변경하거나 Git에서 업데이트해도 실행 중인 배포는 그대로임. 기존 설치를 덮어쓰지 않음
+- 사용자 LaunchAgent가 로그인 시와 시스템 현지 시각 03시·09시·15시·21시 05분에 [실행 스크립트](../../../scripts/maintenance/run-testnet.sh)를 시작함. `--watch`와 cron을 함께 실행하지 않음. 로그아웃이나 전원 종료 중에는 동작하지 않음
 - 모의 배포 전용 계정 `radius-ttl-testnet`은 관리자 권한 없이 TTL 거래만 제출함. 비밀키는 로컬 Stellar CLI에만 보관함. 운영 담당은 설치한 Mac의 로그인 사용자임
 - 설정은 공개 Testnet RPC와 네트워크 패스프레이즈를 고정함. 신규 배포 1개에 한정하고 최대 12개 마켓과 300개 후보 키를 허용함. 이전 배포의 자동 유지는 포함하지 않음
 - 연장 기준 100,000개는 원장당 5초 가정 시 약 5.8일임. 6시간 주기로 점검하고 7시간 이상 성공 기록이 없으면 다음 실행에서 경고함. 연장 목표는 500,000개임
@@ -142,5 +146,5 @@ launchctl bootout "gui/$(id -u)/xyz.radius.storage-testnet"
 저장된 공개 증거의 복원 대상, 원장 키, TTL, 장부 및 승인 만료 결과를 오프라인에서 대조함
 
 ```sh
-node --test config/maintenance/testnet-evidence.test.mjs
+node --test docs/testnet-records/testnet-evidence.test.mjs
 ```

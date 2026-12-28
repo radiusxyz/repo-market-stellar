@@ -3,7 +3,7 @@
 **2026-12-24 검증 통과** · [#63](https://github.com/radiusxyz/repo-market-stellar/issues/63) · [검증한 코드 5561a73](https://github.com/radiusxyz/repo-market-stellar/commit/5561a737bcb7fb4c9b675f9424e8fb8a35fac968)
 
 - 만기 정각부터 신규 예치와 최초·추가 차입이 거절됨. 이자는 만기 상환액 P2에서 멈추고 전액 상환 시 담보 할당이 해제됨
-- 초 단위 조건은 [WASM 통합 테스트](../../tests/integration/src/market_pricing/maturity_matrix.rs)에서 원장 시각을 지정해 검증함
+- 초 단위 조건은 [WASM 통합 테스트](../../test-suites/src/market_pricing/maturity_matrix.rs)에서 원장 시각을 지정해 검증함
 - 공개 Stellar Testnet에서는 모의 USDC와 WTGXX로 차입하고 만기 10초 뒤 전액 상환함. [배포 주소·WASM 해시·시뮬레이션·거래 기록](maturity-testnet.json)에 수량은 현금·담보 7자리, 지분 13자리의 최소 단위로 기록함
 
 ## 마켓 생성과 최초 차입
@@ -66,5 +66,5 @@
 
 - `make protocol-test`로 통합 테스트 182건을 포함해 379건 통과함. 배포된 WASM 13개와 빌드 결과의 SHA-256을 대조함
 - 실행 당시 Testnet RPC에서 거래 10건의 해시·서명·호출·이벤트를 확인함. 시뮬레이션 24건은 거래로 제출하지 않음
-- `node --test config/maintenance/maturity-testnet.test.mjs`로 저장된 수량, 시각, 전송 내역과 잔액을 오프라인 대조함. 원본 서명은 저장하지 않음
+- `node --test docs/testnet-records/maturity-testnet.test.mjs`로 저장된 수량, 시각, 전송 내역과 잔액을 오프라인 대조함. 원본 서명은 저장하지 않음
 - 외부 발행 자산·실제 NAV·브라우저 지갑 승인 검증은 v0.0.3 범위임. [#16](https://github.com/radiusxyz/repo-market-stellar/issues/16)의 공개 Testnet 보관 데이터 복원 후 정산은 별도 배포에서 검증해야 함

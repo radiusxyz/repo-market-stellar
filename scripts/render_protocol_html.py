@@ -48,12 +48,12 @@ for key,(name,group,description,authority,api) in info.items():
  contracts.append({'id':key,'name':name,'group':group,'description':description,'authority':authority,'api':api,'source':f'../contracts/{key}/src/lib.rs','lines':len(source.read_text().splitlines()),'design':spec['contracts']['FixedPriceAdapter' if key=='fixed_price_adapter' else name]})
 # Rust의 #[test] 함수명을 찾아 화면에서 검색할 테스트 목록을 만든다.
 tests=[]
-dirs={**{key:f'contracts/{key}' for key in info},'repo_types':'crates/repo_types','price_adapter':'contracts/price_adapter','integration_tests':'tests/integration'}
+dirs={**{key:f'contracts/{key}' for key in info},'repo_types':'crates/repo_types','price_adapter':'contracts/price_adapter','integration_tests':'test-suites'}
 for key in list(info) + ['repo_types','price_adapter','integration_tests']:
  for p in (ROOT/dirs[key]/'src').rglob('*.rs'):
   for name in re.findall(r'#\[test\](?:\s*#\[[^\]]*\])*\s*fn\s+(\w+)',p.read_text()):tests.append({'suite':key,'name':name})
 # 네트워크별 공급자 설정과 저장된 RPC·실자산 검토 결과를 함께 표시한다.
-profiles={n:json.loads((ROOT/f'config/oracles/{n}.json').read_text()) for n in ['mainnet','testnet']}
+profiles={n:json.loads((ROOT/f'config/oracles-{n}.json').read_text()) for n in ['mainnet','testnet']}
 probe_path=ROOT/'out/oracles/oracle-network-probe.json'
 probe=json.loads(probe_path.read_text()) if probe_path.exists() else {'results':[]}
 review_path=ROOT/'out/oracles/wisdomtree-redstone-review.json'
@@ -189,7 +189,7 @@ U256(담보 가치) × U256(borrow_ltv)</pre>
 <li>미구현 NAV 가격원 관리: 제안·대기·승인·활성화·제거 정책과 고정 Oracle 주소 아래의 가격원 전환을 구현한다. 현재 기존 마켓의 어댑터·floor는 고정되어 있다.</li>
 <li>전체 계약·코드·persistent 키 목록을 Keeper에 등록한다. Registry의 승인·제안·마켓·지분·목록 키도 포함한다.</li>
 <li>TTL 점검 주기·비용 예산·실패 알림·재시도·아카이브 복원 절차를 운영 환경에 연결한다.</li>
-</ul><p class="small">관련 작업: <a href="https://github.com/radiusxyz/radius-stellar/issues/16">TTL Risk #16</a> · <a href="../config/maintenance/README.md">Keeper 실행 안내</a></p></div>
+</ul><p class="small">관련 작업: <a href="https://github.com/radiusxyz/radius-stellar/issues/16">TTL Risk #16</a> · <a href="../crates/keepers/examples/README.md">Keeper 실행 안내</a></p></div>
 <div class="panel"><h3>실제 자산·자격 연동</h3><ul>
 <li>WisdomTree KYC 공급자 조회·지갑 매핑·PermissionAdapter 동기화 서비스를 연결한다.</li>
 <li>승인 만료·철회 반영 시간과 공급자 장애 시 재시도·운영 대응 정책을 확정한다.</li>
@@ -277,7 +277,7 @@ overview = (ROOT/'scripts/contract-overview.html').read_text().strip()
 overview = re.sub(r'{{([a-z_]+)}}', lambda m: info[m[1]][0], overview)
 def render_overview(trace, root):
     return (overview.replace('__OPEN_FLOW__', trace)
-                    .replace('__STORAGE_PROOF__', root + 'config/maintenance/storage-testnet.ko.md'))
+                    .replace('__STORAGE_PROOF__', root + 'docs/testnet-records/storage-testnet.ko.md'))
 
 rendered = rendered.replace('__CONTRACT_OVERVIEW__', render_overview('#open-flow', '../'))
 (ROOT/'docs/protocol-implementation.ko.html').write_text(rendered)

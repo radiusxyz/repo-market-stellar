@@ -49,7 +49,7 @@ fn one_update_controls_nav_and_health_only_for_new_markets() {
         },),
     );
     let oracle = e.register(
-        include_bytes!("../../../../artifacts/radius_nav_oracle.wasm").as_slice(),
+        include_bytes!("../../../artifacts/radius_nav_oracle.wasm").as_slice(),
         (f.admin.clone(), f.coll.clone(), source, 60u64),
     );
     let pc = radius_protocol_config::ProtocolConfigClient::new(e, &f.protocol_config);

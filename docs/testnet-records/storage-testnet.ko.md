@@ -43,7 +43,7 @@
 
 ## ✓ 로컬 WASM · 복원 후 상환·환매 작동 확인 완료
 
-[통합 테스트](../../tests/integration/src/keepers.rs)의 `archived_maturity_and_deferred_fee_match_live_redemption`에서 정상 경로와 두 번의 장기 미사용 경로를 비교함. SDK 원장 번호를 모든 키의 TTL 이후로 이동하고 호스트가 영속 항목을 복원하도록 함
+[통합 테스트](../../test-suites/src/keepers.rs)의 `archived_maturity_and_deferred_fee_match_live_redemption`에서 정상 경로와 두 번의 장기 미사용 경로를 비교함. SDK 원장 번호를 모든 키의 TTL 이후로 이동하고 호스트가 영속 항목을 복원하도록 함
 
 - 만기 채무 9,090, 장부상 현금 11,000, 기부금 7을 포함한 실제 잔액 11,007과 수수료 9를 대조함
 - 수령자 동결 상태에서 상환하고 보류 수수료 9가 생긴 뒤 다시 TTL을 경과시킴
@@ -55,7 +55,7 @@
 - 전용 계정의 유지보수 거래는 복원 1건과 연장 17건임. 합계 22.5371658 Testnet XLM을 지출함. 배포·거래 참여 계정의 비용은 제외함
 - 신규 배포에서 Wasm 13개, 인스턴스 13개, 영속 항목 27개를 식별함. 선택 항목 2개는 별도 제외함
 - 로그인 작업 설치 직후, 수동 재실행과 15시 05분 예약 실행이 성공함. 예약 실행에서 미상환 포지션 1건을 포함한 53개 항목이 모두 정상이라 추가 거래가 없었음
-- [설정과 장애 대응](README.md) · [Stellar 저장 방식 및 복원](https://developers.stellar.org/docs/build/guides/storage/choosing-the-right-storage)
+- [설정과 장애 대응](../../crates/keepers/examples/README.md) · [Stellar 저장 방식 및 복원](https://developers.stellar.org/docs/build/guides/storage/choosing-the-right-storage)
 
 ## 이전 배포 · 읽기 전용 탐색
 
@@ -77,4 +77,4 @@
 - MarketRegistry `CDD4BOZIXEEIDGMDVSA3AXLONZPWPJ22LFT4R4VKL4FDUTYFOGGNLVNK`
 - MarketFactory `CAJQRGKOXPQMTJOPLWYOON3P7A2LYPNHYN7T4LH3NUG3KHTUNJWFQ2LP`
 - CollateralVaultFactory `CDXWDCIRZO5JWTUHUTGAKI3BTV2IJMO2UE5T54QRDXCJL2YVEESOL5T7`
-- [설정과 재실행 방법](README.md) · [마켓 생성 거래](../../tests/integration/src/market_pricing/README.md)
+- [설정과 재실행 방법](../../crates/keepers/examples/README.md) · [마켓 생성 거래](../../test-suites/src/market_pricing/README.md)

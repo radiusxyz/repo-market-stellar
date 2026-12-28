@@ -26,7 +26,7 @@
 - RepoMarket은 지급 전에 Factory에 등록된 볼트의 SAC 승인을 확인함. 볼트에는 별도 KYC/KYB 기록을 요구하지 않음
 - RepoRouter는 `open`과 `batch`에서 차입이 발생한 기초 담보 볼트와 차입자의 자격을 마지막에 다시 확인함. 새 예치가 없는 추가 차입에도 적용함
 - 볼트 미승인 또는 조회 실패 시 거래 전체가 취소됨. 상환과 잠금 해제는 가능하며 동결된 담보는 승인 복원 후 인출할 수 있음
-- [배포 연결 테스트](../tests/integration/src/vault_connector/wiring.rs)와 [지급 및 롤백 테스트](../tests/integration/src/vault_connector/draw_authorization.rs)는 로컬 WASM에서 실행함. 실제 WisdomTree 승인 연동은 별도 검증이 필요함
+- [배포 연결 테스트](../test-suites/src/vault_connector/wiring.rs)와 [지급 및 롤백 테스트](../test-suites/src/vault_connector/draw_authorization.rs)는 로컬 WASM에서 실행함. 실제 WisdomTree 승인 연동은 별도 검증이 필요함
 
 ## 만기·상환·출금
 
@@ -189,7 +189,7 @@ Factory의 compute_address는 원문의 vault_address와 같은 역할이다.
 
 2.1의 9개 컨트랙트가 별도 WASM으로 구현되었습니다. `repo_router`, `repo_market`,
 `market_factory`, `participant_registry`, `maturity_controller`, `fixed_price_adapter`가
-실제 Vault와 연결됩니다. `integration_tests`는 실제 구현을 사용하며 9개 전부 WASM으로
+실제 Vault와 연결됩니다. `test-suites`는 실제 구현을 사용하며 9개 전부 WASM으로
 실행하는 개시·상환·부도·청산 사례도 포함합니다.
 기존 `lending_vault/src/test.rs`의 작은 Router/Market/Registry는 Vault 단위 테스트 대역으로 유지합니다.
 
@@ -204,7 +204,7 @@ Factory의 compute_address는 원문의 vault_address와 같은 역할이다.
 
 ```sh
 make protocol-build
-cargo test --manifest-path integration_tests/Cargo.toml --locked --offline
+cargo test --manifest-path test-suites/Cargo.toml --locked --offline
 cargo test --manifest-path lending_vault/Cargo.toml --locked --offline
 cargo test --manifest-path collateral_vault/Cargo.toml --locked --offline
 ```

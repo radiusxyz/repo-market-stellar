@@ -29,7 +29,7 @@ P1·P2, 현재 발생 채무와 만기 이후 전액 상환을 관리합니다. 
 make protocol-test
 ```
 
-`integration_tests`에서 실제 컨트랙트와 Factory가 배포한 WASM을 연결합니다.
+`test-suites`에서 실제 컨트랙트와 Factory가 배포한 WASM을 연결합니다.
 공용 계약까지 WASM으로 연결한 경로도 실행합니다. 네트워크 배포·외부 감사는 별도입니다.
 공통 오류 코드는 [repo_types](../../crates/repo_types/src/lib.rs)를 참고하세요.
 
@@ -50,7 +50,7 @@ make protocol-test
 - `liquidation_status(holder)`는 P2, 현재 할당의 현금 가치, LTV와 LLTV, 청산 대상 여부를 반환함
 - 판정은 `P2 × 10,000 > 담보 가치 × liquidation_ltv`를 사용함. 동률은 초과에 포함하지 않으며 표시용 LTV만 1bp 단위로 올림함
 - 채무가 없으면 대상에서 제외함. 채무가 있는데 할당량이 0이면 LTV는 정의되지 않고 청산 대상이 됨. 양수 할당의 가격을 확인할 수 없으면 판정을 보류함
-- [직접 청산](../../tests/integration/src/liquidation/README.md)은 Router 승인과 청산자 승인을 함께 검사함. 기존 `liquidate` 및 `settle_exhausted` 호출은 계속 거절함
+- [직접 청산](../../test-suites/src/liquidation/README.md)은 Router 승인과 청산자 승인을 함께 검사함. 기존 `liquidate` 및 `settle_exhausted` 호출은 계속 거절함
 - MarketParams에 `liquidation_ltv`·`grace_period`, MarketTerms에 `lender_priority_period`·`liquidation_discount_bps` 추가, MarketConfig.controller와 Position.default_at 제거로 ABI·저장 구조가 변경되었습니다. 기존 배포를 자동 업그레이드하지 않고 새 계약을 배포해야 합니다.
 
 ## 공개 마켓의 차입자 고정

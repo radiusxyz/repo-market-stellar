@@ -24,13 +24,13 @@ class BrowserDocs(unittest.TestCase):
         self.data = dict(packages=[], tests=[], diagrams=2, digest='current')
 
     def test_inventory_detects_new_clients_and_tests(self):
-        (self.root / 'Cargo.toml').write_text('[workspace]\nmembers=["contracts/*","tests/integration"]\n')
+        (self.root / 'Cargo.toml').write_text('[workspace]\nmembers=["contracts/*","test-suites"]\n')
         for path, source in [
             ('contracts/loan', '''#[contract]
 pub struct Loan;
 // FakeClient::new()
 fn open() { MarketClient::new(); }'''),
-            ('tests/integration', '''// #[test] fn old() {}
+            ('test-suites', '''// #[test] fn old() {}
 #[test]
 fn new_case() {}''')
         ]:
@@ -41,7 +41,7 @@ fn new_case() {}''')
         rows, tests = docs.inventory(self.root)
         self.assertEqual(rows[0]['name'], 'Loan')
         self.assertEqual(rows[0]['calls'], {'MarketClient': ['RepoMarket', 'contracts/loan/src/lib.rs', 4]})
-        self.assertEqual(tests, [['tests/integration/src/lib.rs', 2, 'new_case']])
+        self.assertEqual(tests, [['test-suites/src/lib.rs', 2, 'new_case']])
 
     def test_address_update_and_invalid_inputs(self):
         book = json.loads(self.book.read_text())

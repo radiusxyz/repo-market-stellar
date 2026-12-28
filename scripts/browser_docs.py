@@ -17,8 +17,8 @@ from oracle_profiles import contract_id, PASSES
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = Path("visualizations/radius-stellar-browser.html")
 EVIDENCE = Path("out/protocol-verification/protocol-validation.json")
-BOOK = Path("config/testnet/integration.json")
-PACKAGES = ("contracts", "crates", "mocks", "tests/integration")
+BOOK = Path("config/testnet-integration.json")
+PACKAGES = ("contracts", "crates", "mocks", "test-suites")
 TEST = re.compile(r"#\s*\[test\](?:\s*#\[[^\]]*\])*\s*(?:pub\s+)?(?:async\s+)?fn\s+(\w+)")
 CLIENT = re.compile(r"\b((?:token::)?\w*Client)\s*::\s*new\s*\(")
 CONTRACT = re.compile(r"#\[(?:soroban_sdk::)?contract\]\s*(?:pub\s+)?struct\s+(\w+)")
@@ -54,7 +54,7 @@ def verification_inputs(root):
         yield root / name
     for directory in (*PACKAGES, "vendor/openzeppelin", "vendor/pyth"):
         yield from files(root / directory, (".rs", "Cargo.toml", "Cargo.lock"))
-    yield from files(root / "config/oracles", ".json")
+    yield from sorted((root / "config").glob("oracles-*.json"))
     yield from files(root / "scripts/tests", ".py")
 
 
@@ -75,7 +75,7 @@ def packages(root):
 
     load(root / "Cargo.toml")
     for folder in PACKAGES:
-        pattern = "Cargo.toml" if folder == "tests/integration" else "*/Cargo.toml"
+        pattern = "Cargo.toml" if folder == "test-suites" else "*/Cargo.toml"
         for manifest in sorted((root / folder).glob(pattern)):
             if manifest not in found:
                 load(manifest)
@@ -98,7 +98,7 @@ def inventory(root):
         name = directory.split("/")[-1]
         for path in files(root / directory / "src", ".rs"):
             rel = path.relative_to(root).as_posix()
-            if directory == "tests/integration":
+            if directory == "test-suites":
                 src = rust_code(path.read_text())
                 for match in TEST.finditer(src):
                     tests.append([rel, src.count("\n", 0, match.start()) + 1, match[1]])
@@ -243,7 +243,7 @@ def generate(root, check=False):
             text = path.read_text()
         link = "../protocol-implementation.ko.html" if path == source else "../../docs/protocol-implementation.ko.html"
         diagram = overview.replace("__OPEN_FLOW__", link + "#open-flow").replace(
-            "__STORAGE_PROOF__", "../../config/maintenance/storage-testnet.ko.md")
+            "__STORAGE_PROOF__", "../../docs/testnet-records/storage-testnet.ko.md")
         updated = replace(render(text, data, books, results), "overview", "\n" + diagram + "\n")
         if updated != text or not path.exists():
             changes[path] = updated

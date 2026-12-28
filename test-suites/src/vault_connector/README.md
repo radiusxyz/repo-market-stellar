@@ -71,17 +71,17 @@ A 상환으로 풀린 100은 볼트에 남고 보유자가 별도로 인출할 �
 
 - `make test-vault-connector`는 이 디렉터리의 통합 테스트를 실행함
 - `make test-vault-checklist`는 위 통합 테스트와 CollateralVault·CollateralVaultFactory의 단위 테스트까지 실행함
-- 기존 단위 테스트는 [Fixture::new](../../../../contracts/collateral_vault/src/test.rs#L109)에서 두 주소를 승인하고 [Fixture::fund](../../../../contracts/collateral_vault/src/test.rs#L171)에서 300을 예치함. M1과 M5가 각각 A와 B에 해당함
+- 기존 단위 테스트는 [Fixture::new](../../../contracts/collateral_vault/src/test.rs#L109)에서 두 주소를 승인하고 [Fixture::fund](../../../contracts/collateral_vault/src/test.rs#L171)에서 300을 예치함. M1과 M5가 각각 A와 B에 해당함
 
 | 번호 | 검증 항목 | 직접 확인할 테스트 | 결과와 범위 |
 | --- | --- | --- | --- |
-| 01 | 보유자별 승인과 할당 분리 | 통합 [300 예치와 A 상환](approved_deposit.rs#L9) · 단위 [A만 잠금 해제](../../../../contracts/collateral_vault/src/test.rs#L209) | 상환 후 자유 담보 150과 B 할당 150을 확인함 |
+| 01 | 보유자별 승인과 할당 분리 | 통합 [300 예치와 A 상환](approved_deposit.rs#L9) · 단위 [A만 잠금 해제](../../../contracts/collateral_vault/src/test.rs#L209) | 상환 후 자유 담보 150과 B 할당 150을 확인함 |
 | 02 | 서로 다른 대여자와 동시 거래 | 통합 [A만 상환하고 B 상태 대조](shared_vault.rs#L275) | 별도 사례에서 A에 10,000, B에 15,000을 잠금. A 상환 전후 B의 채무·할당·현금·대여자 지분이 일치함 |
-| 03 | 사전 승인과 조합별 유일성 | 단위 [예측 주소 승인과 중복 배포 거절](../../../../contracts/collateral_vault_factory/src/test.rs#L73) · [다른 보유자 또는 자산](../../../../contracts/collateral_vault_factory/src/test.rs#L157) | 동일 조합으로 다시 배포할 수 없고 보유자나 자산이 다르면 주소가 달라짐 |
-| 04 | 클로백 후 장부 갱신 | 단위 [회수와 재동기화](../../../../contracts/collateral_vault/src/test.rs#L270) | 첫 sync_balance에서 손실을 반영하고 재호출 시 중복 차감하지 않음 |
-| 05 | 자유 담보 우선 손실 배분 | 단위 [회수량별 비교](../../../../contracts/collateral_vault/src/test.rs#L270) · 통합 [두 대여자의 연속 회수와 상환](clawback.rs#L7) | 자유 담보를 먼저 차감한 뒤 초과분만 할당 비율로 반영함 |
-| 06 | 활성 할당 최대 10개 | 통합 [10개 평가와 11번째 개설 거절](limits.rs#L7) · 단위 [한도 및 재사용](../../../../contracts/collateral_vault/src/test.rs#L355) | 11번째 할당 거절 후 기존 할당 하나를 해제하면 새 마켓이 그 자리를 사용함 |
-| 07 | 자기 할당 한도 내 압류 | 통합 [호출자와 압류 한도](limits.rs#L51) · 단위 [타 마켓·초과 거절 및 91 압류](../../../../contracts/collateral_vault/src/test.rs#L227) · [정확히 100 압류](../../../../contracts/collateral_vault/src/test.rs#L249) | A 전액 압류 시 수령자 잔액이 100 증가하고 B와 자유 담보는 유지됨. SDK로 마켓 호출자를 지정해 볼트의 seize만 검증함 |
+| 03 | 사전 승인과 조합별 유일성 | 단위 [예측 주소 승인과 중복 배포 거절](../../../contracts/collateral_vault_factory/src/test.rs#L73) · [다른 보유자 또는 자산](../../../contracts/collateral_vault_factory/src/test.rs#L157) | 동일 조합으로 다시 배포할 수 없고 보유자나 자산이 다르면 주소가 달라짐 |
+| 04 | 클로백 후 장부 갱신 | 단위 [회수와 재동기화](../../../contracts/collateral_vault/src/test.rs#L270) | 첫 sync_balance에서 손실을 반영하고 재호출 시 중복 차감하지 않음 |
+| 05 | 자유 담보 우선 손실 배분 | 단위 [회수량별 비교](../../../contracts/collateral_vault/src/test.rs#L270) · 통합 [두 대여자의 연속 회수와 상환](clawback.rs#L7) | 자유 담보를 먼저 차감한 뒤 초과분만 할당 비율로 반영함 |
+| 06 | 활성 할당 최대 10개 | 통합 [10개 평가와 11번째 개설 거절](limits.rs#L7) · 단위 [한도 및 재사용](../../../contracts/collateral_vault/src/test.rs#L355) | 11번째 할당 거절 후 기존 할당 하나를 해제하면 새 마켓이 그 자리를 사용함 |
+| 07 | 자기 할당 한도 내 압류 | 통합 [호출자와 압류 한도](limits.rs#L51) · 단위 [타 마켓·초과 거절 및 91 압류](../../../contracts/collateral_vault/src/test.rs#L227) · [정확히 100 압류](../../../contracts/collateral_vault/src/test.rs#L249) | A 전액 압류 시 수령자 잔액이 100 증가하고 B와 자유 담보는 유지됨. SDK로 마켓 호출자를 지정해 볼트의 seize만 검증함 |
 | 08 | 발행사 승인 철회와 복원 | 통합 [입금](approved_deposit.rs#L62) · 통합 [동결 중 상환과 복원 후 인출](limits.rs#L80) | 보유자 승인을 유지하고 볼트만 동결함. 입출금 실패 시 잔액이 보존되고 승인 복원 후 같은 금액을 전송할 수 있음 |
 
 ## 04·05 클로백 후 손실 배분 검증
@@ -101,7 +101,7 @@ A 상환으로 풀린 100은 볼트에 남고 보유자가 별도로 인출할 �
 - 80 회수 시 자유 담보 50이 소진되고 초과 손실 30을 A 12, B 18로 나눔
 - 전액 회수 후에도 잠긴 지분과 마켓 목록을 유지해 건전성 검사에서 빠지지 않도록 함
 - [WASM 통합 테스트](clawback.rs#L7)는 같은 볼트에서 40 → 10 → 30을 순서대로 회수함. 누적 회수량 80에서 두 마켓은 차입 한도 92%를 초과하지만 만기 채무는 81과 122로 유지됨. A만 상환하면 자유 담보는 88, B 할당은 132가 됨
-- [기부 후 환율과 이벤트](../../../../contracts/collateral_vault/src/test.rs#L863) 및 [인출 시 자동 정산](../../../../contracts/collateral_vault/src/test.rs#L901)도 별도로 검증함
+- [기부 후 환율과 이벤트](../../../contracts/collateral_vault/src/test.rs#L863) 및 [인출 시 자동 정산](../../../contracts/collateral_vault/src/test.rs#L901)도 별도로 검증함
 
 ## 마켓별 LLTV 판정
 

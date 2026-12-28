@@ -86,12 +86,12 @@ make protocol-test
 ```
 
 `redeem(amount, receiver, owner, operator)`의 amount는 현금이 아니라 소각할 지분 수량입니다.
-[직접 환매 WASM 테스트](../../tests/integration/src/market_pricing/redeem_acceptance.rs)는 실행자 승인·allowance 부족/만료,
+[직접 환매 WASM 테스트](../../test-suites/src/market_pricing/redeem_acceptance.rs)는 실행자 승인·allowance 부족/만료,
 0·음수·초과 수량, 제3자 수령, SAC 동결 및 자기 수령 실패 시 전체 회계 복원,
 CV에 잠긴 지분의 직접 환매 우회 거부를 검증합니다. 준비 이후에는 명시한 승인 트리만 허용합니다.
 
 ```sh
-CARGO_TARGET_DIR=target cargo test --manifest-path tests/integration/Cargo.toml --locked --offline redeem_acceptance
+CARGO_TARGET_DIR=target cargo test --manifest-path test-suites/Cargo.toml --locked --offline redeem_acceptance
 ```
 
 실행 결과와 WASM·소스 해시는 [검증 JSON](../../out/protocol-verification/protocol-validation.json)을 확인하세요. 단위 테스트에는 의존 계약 대역이 있고, 통합 테스트는 실제 구현과 WASM 연결을 사용합니다. Testnet·실피드·운영 완료를 뜻하지 않습니다.

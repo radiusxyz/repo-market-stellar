@@ -6,7 +6,7 @@ import {Engine} from './engine.mjs';
 import {assetIds} from './testnet-assets.mjs';
 
 const load = async path => JSON.parse(await readFile(new URL(path, import.meta.url), 'utf8'));
-const profile = await load('../../config/assets/repo-wisdomtree-sandbox.json');
+const profile = await load('../../config/testnet-wisdomtree.json');
 const ids = assetIds(profile);
 const names = ['collateral', 'cash', 'usdm1'];
 async function get(path) {

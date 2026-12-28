@@ -15,7 +15,7 @@ cd "$root"
 # shellcheck source=scripts/deploy_steps.sh
 source scripts/deploy_steps.sh
 
-asset_config=config/assets/repo-wisdomtree-sandbox.json
+asset_config=config/testnet-wisdomtree.json
 assets_kind=${STELLAR_TESTNET_ASSETS:-mock}
 case "$assets_kind" in
     mock | wisdomtree) ;;

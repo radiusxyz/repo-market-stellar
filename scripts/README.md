@@ -29,9 +29,9 @@
 | 입력 | 반영 범위 |
 | --- | --- |
 | `Cargo.toml` · `contracts/` · `crates/` · `mocks/` | 오프라인 Cargo 메타데이터에서 모듈과 직접 의존성을 수집함. Rust의 `Client::new` 위치와 이름으로 참조 관계를 추정하며 동적 주소나 전체 실행 경로는 확정하지 않음 |
-| `config/testnet/integration.json` | 통합 Testnet 주소록의 네트워크, 준비 상태, C 주소 형식과 중복 여부를 검사함. 실제 배포 상태는 별도 확인함 |
+| `config/testnet-integration.json` | 통합 Testnet 주소록의 네트워크, 준비 상태, C 주소 형식과 중복 여부를 검사함. 실제 배포 상태는 별도 확인함 |
 | `../repo-market-sandbox/deployments/stellar-testnet.json` | 공유 앱 주소를 별도로 갱신함. 파일이 없으면 기존 표시를 유지함. `RADIUS_SHARED_BOOK`으로 경로를 지정한 경우 파일이 없으면 실패함 |
-| `tests/integration/src/` | 소스의 `#[test]` 정의와 위치를 수집함. 조건부 컴파일과 모듈 등록에 따라 실행 수와 다를 수 있음 |
+| `test-suites/src/` | 소스의 `#[test]` 정의와 위치를 수집함. 조건부 컴파일과 모듈 등록에 따라 실행 수와 다를 수 있음 |
 | `out/protocol-verification/protocol-validation.json` | 마지막으로 저장된 로컬 검증 결과와 소스 해시를 대조함. 기록이 없으면 HTML에 포함된 결과를 유지함 |
 
 테스트 결과를 갱신하려면 `make test`를 실행함. 실패로 검증이 중단되면 이전 기록이 남을 수 있으므로 실행 로그를 확인함. 공개 Testnet 거래와 GitHub 이슈의 완료 여부는 자동으로 변경하지 않음
@@ -50,7 +50,7 @@
 - 배포 단계와 정책은 로컬과 같으며 `deploy_steps.sh`를 함께 사용함. 배포자가 USDC·USDM1·WTGXX 모의 자산을 발행함
 - Sandbox는 `STELLAR_DEPLOYER_KEY`, `STELLAR_DEPLOYMENT_STATE_PATH`, `STELLAR_TESTNET_RPC_URL`을 전달함. 비밀키는 환경 변수로만 받고 출력과 `state.json`에 남기지 않음
 - 중단 후 다시 실행하면 이어서 진행함. 계약 WASM이 바뀌면 새 주소에 배포하고 자산은 그대로 사용함
-- 실제 자산을 쓰려면 `--profile profiles/stellar-testnet-wisdomtree.yaml deploy`를 실행함. Sandbox가 `STELLAR_TESTNET_ASSETS=wisdomtree`를 전달하고, 스크립트가 `config/assets/repo-wisdomtree-sandbox.json`의 Circle USDC, USDM1, WisdomTree Sandbox WTGXX를 등록함. 모의 배포와는 주소가 겹치지 않음
+- 실제 자산을 쓰려면 `--profile profiles/stellar-testnet-wisdomtree.yaml deploy`를 실행함. Sandbox가 `STELLAR_TESTNET_ASSETS=wisdomtree`를 전달하고, 스크립트가 `config/testnet-wisdomtree.json`의 Circle USDC, USDM1, WisdomTree Sandbox WTGXX를 등록함. 모의 배포와는 주소가 겹치지 않음
 - 실제 자산 배포도 담보 환산은 1:1 고정이고 NAV는 `LocalNav` 모의 값임. CollateralVault가 WTGXX를 보유하려면 WisdomTree의 주소 승인이 별도로 필요함
 - `--fund`는 모의 자산 배포에서만 동작함
 - `--fund G...`는 해당 계정에 모의 자산을 각 10,000씩 보내고 WTGXX 담보 사용을 승인함. 지갑에 세 자산의 신뢰선이 먼저 있어야 함
@@ -73,7 +73,7 @@
 | 유형 | 실행 명령 | 확인하는 내용 |
 | --- | --- | --- |
 | 계약별 단위·연동 | `make test-unit` | 개별 계약·공통 계산·별도 가격 어댑터 회귀 |
-| 통합 테스트 전체 | `make test-integration` | `tests/integration`의 모든 테스트 |
+| 통합 테스트 전체 | `make test-integration` | `test-suites`의 모든 테스트 |
 | Mock 호출 검사 | `make test-mock` | Router의 호출 순서·조건부 생략·실패 전파 |
 | 전체 WASM 통합 | `make test-wasm` | 공용 계약까지 WASM으로 연결한 거래·권한·회계·롤백 |
 | 권한 | `make test-auth` | 무권한 진입 거부·승인 트리 |
@@ -88,7 +88,7 @@ make protocol-build
 
 # 전체 WASM 사례
 CARGO_TARGET_DIR=target cargo test \
-  --manifest-path tests/integration/Cargo.toml --locked --offline wasm_scenarios
+  --manifest-path test-suites/Cargo.toml --locked --offline wasm_scenarios
 
 # 계약별 단위 테스트: 경로를 바꿔 선택
 CARGO_TARGET_DIR=target cargo test \
@@ -106,25 +106,25 @@ make protocol-test
 
 | 산출물 | 실행 명령 | 주요 검증 |
 | --- | --- | --- |
-| [Vault Connector](../tests/integration/src/vault_connector/) | `make test-vault-connector` | 담보 할당, 공유 볼트, 재담보, 인출 및 환매 |
-| [RepoRouter와 참여 자격](../tests/integration/src/repo_router/) | `make test-repo-router` | 포지션 개설, 서명, 참여 자격, 롤백 |
-| [마켓과 가격 책정](../tests/integration/src/market_pricing/) | `make test-market-pricing` | 마켓 생성, 상환, 지분, 이자, 가격 피드와 NAV |
+| [Vault Connector](../test-suites/src/vault_connector/) | `make test-vault-connector` | 담보 할당, 공유 볼트, 재담보, 인출 및 환매 |
+| [RepoRouter와 참여 자격](../test-suites/src/repo_router/) | `make test-repo-router` | 포지션 개설, 서명, 참여 자격, 롤백 |
+| [마켓과 가격 책정](../test-suites/src/market_pricing/) | `make test-market-pricing` | 마켓 생성, 상환, 지분, 이자, 가격 피드와 NAV |
 
-[담보 300 예치 검증](../tests/integration/src/vault_connector/README.md)은 단계별 잔액을 출력함. 8개 항목의 단위·통합 테스트를 함께 실행할 때는 `make test-vault-checklist`를 사용함
+[담보 300 예치 검증](../test-suites/src/vault_connector/README.md)은 단계별 잔액을 출력함. 8개 항목의 단위·통합 테스트를 함께 실행할 때는 `make test-vault-checklist`를 사용함
 
 ### 거래 단계별 통합 테스트
 
-[`tests/integration/src/test.rs`](../tests/integration/src/test.rs)는 공통 테스트 환경을 구성하고 각 모듈을 연결함
+[`test-suites/src/test.rs`](../test-suites/src/test.rs)는 공통 테스트 환경을 구성하고 각 모듈을 연결함
 아래 명령은 저장소 루트에서 WASM을 빌드한 뒤 선택한 모듈만 실행함
 
 | 구분 | 실행 명령 | 테스트 파일 | 검증 범위 |
 | --- | --- | --- | --- |
-| 마켓 생성 | `make test-market-creation` | [market_creation.rs](../tests/integration/src/market_pricing/market_creation.rs) | 금리·만기·LTV 조건, 마켓 등록 및 정책 고정 |
-| 포지션 개설 | `make test-opening` | [opening.rs](../tests/integration/src/repo_router/opening.rs) | 최초·추가 차입, 배치 개설, 실패 시 복원 |
-| 상환 | `make test-repayment` | [repayment.rs](../tests/integration/src/market_pricing/repayment.rs) | 만기 채무, 전액 상환, 담보 해제, 수수료 정산 |
-| 권한 | `make test-permissions` | [permissions.rs](../tests/integration/src/repo_router/permissions.rs) · [eligibility.rs](../tests/integration/src/repo_router/eligibility.rs) · [exits.rs](../tests/integration/src/repo_router/exits.rs) | 서명, 대리인, 개설 중지, 대여자 현금 SAC 및 차입자 담보 SAC·KYC/KYB 승인 철회 |
-| 공유 볼트 | `make test-shared-vault` | [shared_vault.rs](../tests/integration/src/vault_connector/shared_vault.rs) | 인출 조건, 마켓별 할당, 서로 다른 대여자 간 상환 독립성 |
-| 가격 계산 | `make test-pricing` | [pricing.rs](../tests/integration/src/market_pricing/pricing.rs) | 가격 환산, 외부 피드 오류, NAV 정책, 이자 반올림 |
+| 마켓 생성 | `make test-market-creation` | [market_creation.rs](../test-suites/src/market_pricing/market_creation.rs) | 금리·만기·LTV 조건, 마켓 등록 및 정책 고정 |
+| 포지션 개설 | `make test-opening` | [opening.rs](../test-suites/src/repo_router/opening.rs) | 최초·추가 차입, 배치 개설, 실패 시 복원 |
+| 상환 | `make test-repayment` | [repayment.rs](../test-suites/src/market_pricing/repayment.rs) | 만기 채무, 전액 상환, 담보 해제, 수수료 정산 |
+| 권한 | `make test-permissions` | [permissions.rs](../test-suites/src/repo_router/permissions.rs) · [eligibility.rs](../test-suites/src/repo_router/eligibility.rs) · [exits.rs](../test-suites/src/repo_router/exits.rs) | 서명, 대리인, 개설 중지, 대여자 현금 SAC 및 차입자 담보 SAC·KYC/KYB 승인 철회 |
+| 공유 볼트 | `make test-shared-vault` | [shared_vault.rs](../test-suites/src/vault_connector/shared_vault.rs) | 인출 조건, 마켓별 할당, 서로 다른 대여자 간 상환 독립성 |
+| 가격 계산 | `make test-pricing` | [pricing.rs](../test-suites/src/market_pricing/pricing.rs) | 가격 환산, 외부 피드 오류, NAV 정책, 이자 반올림 |
 
 여러 그룹을 함께 실행하면 WASM 빌드를 한 번만 수행함
 
@@ -144,7 +144,7 @@ cargo test -p radius-integration-tests --locked --offline -- --exact test::vault
 
 브라우저 화면은 [repo-market-sandbox](https://github.com/radiusxyz/repo-market-sandbox)에서 `start --frontend`로 [repo-market-frontend](https://github.com/radiusxyz/repo-market-frontend)를 실행함. 이 저장소의 `scripts/console/`은 Node.js CLI와 검증 코드를 제공함
 
-- 공유 앱과 통합 검증은 [서로 다른 주소록](../config/testnet/README.md)을 사용함
+- 공유 앱과 통합 검증은 [서로 다른 주소록](../config/README.md)을 사용함
 - `npm run testnet:status`는 서명 없이 원장과 두 주소록, 가격 및 예시 계정 자격을 대조함
 - 신규 통합 마켓에서 `IntegrationPrice`의 WTGXX 가격이 NAV와 담보 환산에 함께 반영됨. `testnet:status`의 `feed`, `nav`, `aboveFloor`, `ratios`로 확인함
 - `npm run testnet:test`는 네트워크 연결 없이 주소 혼용, 가격원 불일치와 자격 오류 차단을 검사함
@@ -176,7 +176,7 @@ node scripts/check_repo_feeds.mjs --network testnet --pair USDC/USD --max-age 86
 
 ## 운영 자동화와 Keeper
 
-[Rust Keeper 실행 안내](../crates/keepers/README.md) · [TTL 설정과 복원 절차](../config/maintenance/README.md)
+[Rust Keeper 실행 안내](../crates/keepers/README.md) · [TTL 설정과 복원 절차](../crates/keepers/examples/README.md)
 
 - `radius-keepers storage`는 지정한 RPC에서 코드·인스턴스·영구 키의 TTL을 검사함
 - `radius-keepers fee`와 `radius-keepers liquidation`은 Standalone 마켓의 보류 수수료와 청산 가능 포지션을 확인함
@@ -187,7 +187,7 @@ node scripts/check_repo_feeds.mjs --network testnet --pair USDC/USD --max-age 86
 
 ## Stellar Testnet assets
 
-- `config/assets/repo-wisdomtree-sandbox.json`에서 Circle USDC와 프런트엔드의 USDM1을 현금 자산으로, WisdomTree Sandbox WTGXX를 담보로 사용함
+- `config/testnet-wisdomtree.json`에서 Circle USDC와 프런트엔드의 USDM1을 현금 자산으로, WisdomTree Sandbox WTGXX를 담보로 사용함
 - 이 배포를 프론트에서 조회하려면 `out/wtgxx-sandbox-kyc/deployment/state.json` 경로를 frontend의 `STELLAR_TESTNET_STATE_PATH`로 지정함
 - 프런트엔드의 `STELLAR_TESTNET_USDM1_ISSUER`를 자산 프로필의 `usdm1.issuer`와 일치시킴
 - 배포 명령은 기존 KYC 배포를 보유한 환경에서만 사용함. 신규 환경은 검증할 Testnet 주소록을 먼저 준비함

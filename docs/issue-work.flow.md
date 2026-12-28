@@ -159,7 +159,7 @@ cat > /tmp/radius-lv-return-issue.md <<'EOF'
 - [ ] 승인 문서와 HTML 흐름도 갱신
 
 ## 검증 방법
-- cargo test --manifest-path integration_tests/Cargo.toml --locked --offline
+- cargo test --manifest-path test-suites/Cargo.toml --locked --offline
 - 계약을 수정했다면 테스트 전에 make protocol-build로 WASM을 다시 빌드한다.
 EOF
 

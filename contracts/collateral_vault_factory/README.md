@@ -28,7 +28,7 @@
 make protocol-test
 ```
 
-`integration_tests`에서 실제 컨트랙트와 Factory가 배포한 WASM을 연결합니다.
+`test-suites`에서 실제 컨트랙트와 Factory가 배포한 WASM을 연결합니다.
 9개 전체 WASM 경로도 실행합니다. 네트워크 배포·외부 감사는 별도입니다.
 공통 오류 코드는 [repo_types](../../crates/repo_types/src/lib.rs)를 참고하세요.
 

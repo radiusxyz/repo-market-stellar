@@ -25,7 +25,7 @@ TEST_SUITES = ['nav_oracle', 'price_feed_adapter', 'market_registry', 'protocol_
                'keepers', 'integration_tests']
 # Where each suite's crate lives in the workspace.
 SUITE_DIRS = {name: f'contracts/{name}' for name in CONTRACTS} | {
-    'keepers': 'crates/keepers', 'repo_types': 'crates/repo_types', 'price_adapter': 'contracts/price_adapter', 'integration_tests': 'tests/integration'}
+    'keepers': 'crates/keepers', 'repo_types': 'crates/repo_types', 'price_adapter': 'contracts/price_adapter', 'integration_tests': 'test-suites'}
 
 def run(args, log, env):
     """명령을 실행하고 전체 로그를 저장한다. 실패하면 검증을 즉시 중단한다."""

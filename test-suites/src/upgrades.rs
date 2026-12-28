@@ -7,8 +7,8 @@ use radius_permission_adapter::PermissionAdapterClient;
 use radius_repo_types::MarketRequest;
 use soroban_sdk::Executable;
 
-const PERMISSION: &[u8] = include_bytes!("../../../artifacts/radius_permission_adapter.wasm");
-const NAV: &[u8] = include_bytes!("../../../artifacts/radius_nav_oracle.wasm");
+const PERMISSION: &[u8] = include_bytes!("../../artifacts/radius_permission_adapter.wasm");
+const NAV: &[u8] = include_bytes!("../../artifacts/radius_nav_oracle.wasm");
 
 // 같은 ABI와 저장 형식을 유지한 채 custom section을 추가해 다른 실행 코드 해시를 생성함
 fn revision(e: &Env, wasm: &[u8]) -> BytesN<32> {

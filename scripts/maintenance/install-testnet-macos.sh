@@ -12,7 +12,7 @@ payer=$(stellar keys public-key radius-ttl-testnet)
 [[ ! -e "$home" && ! -e "$plist" && -x target/release/radius-keepers ]]
 jq -e '.ok==true and .discovery.targets>0' "$cfg.status.json" >/dev/null
 mkdir -p "$HOME/Library/LaunchAgents" "$home"
-install -m 700 target/release/radius-keepers config/maintenance/run-testnet.sh "$home/"
+install -m 700 target/release/radius-keepers scripts/maintenance/run-testnet.sh "$home/"
 install -m 600 "$cfg" "$home/storage.json"
 install -m 600 "$cfg.discovery.json" "$home/storage.json.discovery.json"
 python3 - "$name" "$home" "$plist" "$payer" <<'PY'

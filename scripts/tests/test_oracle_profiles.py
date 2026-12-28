@@ -6,7 +6,7 @@ ROOT=Path(__file__).resolve().parents[2]
 spec=importlib.util.spec_from_file_location('oracle_profiles',ROOT/'scripts/oracle_profiles.py');module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
 class OracleProfiles(unittest.TestCase):
  # 네트워크별 저장된 JSON 카탈로그를 읽는다.
- def load(self,net):return json.loads((ROOT/f'config/oracles/{net}.json').read_text())
+ def load(self,net):return json.loads((ROOT/f'config/oracles-{net}.json').read_text())
  # Mainnet과 Testnet 카탈로그의 기본 형식을 검사한다.
  def test_both_catalogs_valid(self):
   for n in ['mainnet','testnet']:self.assertEqual(module.validate(self.load(n)),[])

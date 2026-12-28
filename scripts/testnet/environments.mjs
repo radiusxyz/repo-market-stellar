@@ -5,7 +5,7 @@ import * as S from '@stellar/stellar-sdk';
 import {ROOT} from '../console/engine.mjs';
 
 const assets = {cash:'USDC', usdm1:'USDM1', collateral:'WTGXX'};
-export const integrationFile = ROOT+'config/testnet/integration.json';
+export const integrationFile = ROOT+'config/testnet-integration.json';
 const sharedFile = ROOT+'../repo-market-sandbox/deployments/stellar-testnet.json';
 export const loadBook = async file => JSON.parse(await readFile(file, 'utf8'));
 

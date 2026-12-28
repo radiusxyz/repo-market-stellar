@@ -15,21 +15,21 @@ use soroban_sdk::{
     token, Address, BytesN, Env, IntoVal, Vec,
 };
 
-const REGISTRY: &[u8] = include_bytes!("../../../artifacts/radius_participant_registry.wasm");
-const ROUTER: &[u8] = include_bytes!("../../../artifacts/radius_repo_router.wasm");
-const FIXED_ADAPTER: &[u8] = include_bytes!("../../../artifacts/radius_fixed_price_adapter.wasm");
-const ADAPTER: &[u8] = include_bytes!("../../../artifacts/radius_price_adapter.wasm");
-const VF: &[u8] = include_bytes!("../../../artifacts/radius_collateral_vault_factory.wasm");
-const PC: &[u8] = include_bytes!("../../../artifacts/radius_protocol_config.wasm");
-const MR: &[u8] = include_bytes!("../../../artifacts/radius_market_registry.wasm");
-const NAV_ADAPTER: &[u8] = include_bytes!("../../../artifacts/radius_price_feed_adapter.wasm");
-const MF: &[u8] = include_bytes!("../../../artifacts/radius_market_factory.wasm");
+const REGISTRY: &[u8] = include_bytes!("../../artifacts/radius_participant_registry.wasm");
+const ROUTER: &[u8] = include_bytes!("../../artifacts/radius_repo_router.wasm");
+const FIXED_ADAPTER: &[u8] = include_bytes!("../../artifacts/radius_fixed_price_adapter.wasm");
+const ADAPTER: &[u8] = include_bytes!("../../artifacts/radius_price_adapter.wasm");
+const VF: &[u8] = include_bytes!("../../artifacts/radius_collateral_vault_factory.wasm");
+const PC: &[u8] = include_bytes!("../../artifacts/radius_protocol_config.wasm");
+const MR: &[u8] = include_bytes!("../../artifacts/radius_market_registry.wasm");
+const NAV_ADAPTER: &[u8] = include_bytes!("../../artifacts/radius_price_feed_adapter.wasm");
+const MF: &[u8] = include_bytes!("../../artifacts/radius_market_factory.wasm");
 const DAY: u64 = 86400;
 // Ethereum과 동일한 LV 추가 정밀도 6자리. 현금 SAC 7자리와 지분 13자리를 구분한다.
 const SHARE_SCALE: i128 = 1_000_000;
-const CV: &[u8] = include_bytes!("../../../artifacts/radius_collateral_vault.wasm");
-const LV: &[u8] = include_bytes!("../../../artifacts/radius_lending_vault.wasm");
-const MARKET: &[u8] = include_bytes!("../../../artifacts/radius_repo_market.wasm");
+const CV: &[u8] = include_bytes!("../../artifacts/radius_collateral_vault.wasm");
+const LV: &[u8] = include_bytes!("../../artifacts/radius_lending_vault.wasm");
+const MARKET: &[u8] = include_bytes!("../../artifacts/radius_repo_market.wasm");
 // 프로토콜 통합 환경. a=기초 차입자, b=대여자, third=제3자이며 cv/lv/m은 담보 볼트·현금 볼트·마켓이다.
 struct F {
     e: Env,
@@ -99,7 +99,7 @@ impl F {
         let vf = Address::generate(&e);
         let permission = if vm {
             e.register(
-                include_bytes!("../../../artifacts/radius_permission_adapter.wasm").as_slice(),
+                include_bytes!("../../artifacts/radius_permission_adapter.wasm").as_slice(),
                 (admin.clone(), third.clone()),
             )
         } else {
@@ -210,7 +210,7 @@ impl F {
         };
         let nav_adapter = if managed_nav {
             e.register(
-                include_bytes!("../../../artifacts/radius_nav_oracle.wasm").as_slice(),
+                include_bytes!("../../artifacts/radius_nav_oracle.wasm").as_slice(),
                 (admin.clone(), coll.clone(), nav_adapter, 60u64),
             )
         } else {

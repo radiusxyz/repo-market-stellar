@@ -2,7 +2,7 @@
 
 **✓ 로컬 WASM · 복원 후 상환·환매 작동 확인 완료**
 
-[통합 테스트](../../tests/integration/src/keepers.rs#L272)에서 만기 시점의 장부와 상환 후 보류 수수료를 두 차례에 걸쳐 복원함. 담보 반환·수수료 1회 지급·전액 환매 후 최종 잔액이 정상 경로와 일치함
+[통합 테스트](../../test-suites/src/keepers.rs#L272)에서 만기 시점의 장부와 상환 후 보류 수수료를 두 차례에 걸쳐 복원함. 담보 반환·수수료 1회 지급·전액 환매 후 최종 잔액이 정상 경로와 일치함
 
 **공개 Stellar Testnet · 2026-12-24 기준 최신 배포본의 보관 대기 중임** · [Testnet 거래와 기준 장부](archive-baseline.json) · [후속 검증 코드](../../scripts/maintenance/archive-testnet.mjs)
 

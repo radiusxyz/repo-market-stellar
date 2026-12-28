@@ -6,7 +6,7 @@ import { ROOT } from './engine.mjs';
 import { modules, constructorConfigs, assetPolicyCalls, protocolSettings } from './deployment.mjs';
 import { assetIds, verify } from './testnet-assets.mjs';
 
-const book = JSON.parse(await readFile(ROOT+'config/assets/repo-wisdomtree-sandbox.json'));
+const book = JSON.parse(await readFile(ROOT+'config/testnet-wisdomtree.json'));
 const ids = assetIds(book);
 const addresses = Object.fromEntries(modules.map((n,i)=>[n,S.StrKey.encodeContract(Buffer.alloc(32,i+1))]));
 const c = {...addresses,...ids};

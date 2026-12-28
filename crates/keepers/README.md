@@ -13,23 +13,26 @@
 - [신규 Factory](../../docs/contract-upgrades.ko.md)에서 자동 탐색은 첫 사용 전의 활성 WASM 두 개, 마켓별 배포 기록, 담보 볼트 코드, RepoRouter, 등록된 마켓의 가격·NAV 어댑터의 현재 코드를 포함함. 제안 승인이나 코드 교체는 실행하지 않음
 
 - [자동 탐색 코드](src/storage/discovery.rs)가 매 점검마다 Registry와 신규 이벤트를 대조하고 점검 대상을 갱신함. `discovery`를 생략하면 명시한 목록만 사용함
-- [2026-12-24 모의 Testnet 조회 기록](../../config/maintenance/storage-testnet.ko.md)에서 마켓 6개, 대여 볼트 6개, 담보 볼트 1개를 확인함
+- [2026-12-24 모의 Testnet 조회 기록](../../docs/testnet-records/storage-testnet.ko.md)에서 마켓 6개, 대여 볼트 6개, 담보 볼트 1개를 확인함
 
-- [저장소 설정 예시](../../config/maintenance/storage-keeper.example.json)의 주소와 WASM 해시를 실제 배포 값으로 교체함. [저장소 운영 안내](../../config/maintenance/README.md)에 등록 키 및 실패 시 대응 절차가 있음
+- [저장소 설정 예시](examples/storage-keeper.example.json)의 주소와 WASM 해시를 실제 배포 값으로 교체함. [저장소 운영 안내](examples/README.md)에 등록 키 및 실패 시 대응 절차가 있음
 - `code`로 컨트랙트 코드의 연장 기준을 데이터와 따로 지정함. 생략한 기존 설정은 같은 기준을 계속 사용함
 - RPC 주소와 네트워크는 해당 JSON으로 지정함. `state.json`은 필요하지 않음. 기존 설정과 `KEEPER_SOURCE` 별칭을 그대로 사용할 수 있음
 - 조회 결과를 설정 파일 옆 `.status.json`에 기록함. 점검 중 조치할 항목이 있거나 작업 실패 시 종료 코드 1로 종료됨. 이 경우 `--watch`도 종료하므로 보고서를 확인한 뒤 다시 시작함
 
 ```sh
 cargo build --locked -p radius-keepers
-target/debug/radius-keepers storage config/maintenance/storage-keeper.json
+mkdir -p out/keepers
+cp -n crates/keepers/examples/storage-keeper.example.json out/keepers/storage-keeper.json
+# out/keepers/storage-keeper.json에 실제 배포 값을 입력함
+target/debug/radius-keepers storage out/keepers/storage-keeper.json
 ```
 
 ## Fee와 Liquidation 설정
 
 - 로컬 노드와 최신 계약이 필요함. RPC는 `http://127.0.0.1:8000/rpc`이며 네트워크는 `Standalone Network ; February 2017`로 고정함
 - `STELLAR_LOCAL_STATE_PATH`로 [로컬 배포 스크립트](../../scripts/DEPLOY_LOCAL.sh)의 v2 주소록을 지정함. 배포 완료 여부와 네트워크 ID를 확인하고 Factory·Router 주소를 읽음
-- [정책 예제](../../config/maintenance/market-keepers.example.json)를 복사하고 주소와 금액을 실제 로컬 마켓에 맞게 바꿈. 예시 금액은 테스트용임
+- [정책 예제](examples/market-keepers.example.json)를 복사하고 주소와 금액을 실제 로컬 마켓에 맞게 바꿈. 예시 금액은 테스트용임
 - `source`는 로컬 Stellar CLI 키 별칭, `account`는 같은 계정의 G 주소임. 비밀키를 정책에 넣지 않음. 실행 시점마다 일치 여부를 확인함
 - `markets`에 등록한 마켓만 순차 조회함. `fees: false`면 수수료 작업에서 제외함. `liquidation`을 생략하면 청산 작업에서 제외함
 - `holder`는 차입자, `recipient`는 담보 수령자임. 고정 수수료 수령자는 이 설정으로 변경할 수 없음
@@ -53,7 +56,7 @@ target/debug/radius-keepers storage config/maintenance/storage-keeper.json
 cargo build --locked -p radius-keepers
 export STELLAR_LOCAL_STATE_PATH=/absolute/path/to/state.json
 mkdir -p out/keepers
-cp -n config/maintenance/market-keepers.example.json out/keepers/policy.json
+cp -n crates/keepers/examples/market-keepers.example.json out/keepers/policy.json
 # out/keepers/policy.json에 로컬 계정·마켓·한도를 설정함
 target/debug/radius-keepers fee out/keepers/policy.json
 target/debug/radius-keepers liquidation out/keepers/policy.json
@@ -75,4 +78,4 @@ cargo test --locked -p radius-integration-tests --lib test::keepers
 
 [Storage 테스트](src/storage/tests.rs)는 기존 SDK의 키 인코딩, 복원·연장 순서, 처리 후 재조회, 중복 실행 방지, 잘못된 응답과 실패 처리를 검증함
 
-[통합 테스트](../../tests/integration/src/keepers.rs)는 Soroban SDK의 로컬 WASM 계약으로 수수료 보류·복원, 청산 기한, 혼합 납부와 승인 철회 시 롤백을 검증함. CLI 응답 변환과 계정 승인은 테스트 대역을 사용함. 실제 노드·지갑·Testnet 검증은 별도임
+[통합 테스트](../../test-suites/src/keepers.rs)는 Soroban SDK의 로컬 WASM 계약으로 수수료 보류·복원, 청산 기한, 혼합 납부와 승인 철회 시 롤백을 검증함. CLI 응답 변환과 계정 승인은 테스트 대역을 사용함. 실제 노드·지갑·Testnet 검증은 별도임

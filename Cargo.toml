@@ -3,7 +3,7 @@ resolver = "2"
 members = [
   "contracts/*",
   "crates/*",
-  "tests/integration",
+  "test-suites",
   "mocks/integration_price",
 ]
 # LocalNav keeps its own manifest, lock file and release profile for the standalone ledger.

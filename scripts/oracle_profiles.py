@@ -75,7 +75,7 @@ def prepare(profile,provider,dataset,market='repo_wtgxx_usdm1'):
 # validate는 카탈로그 형식 검사, prepare는 배포용 생성자 JSON 준비를 수행하는 CLI 진입점이다.
 def main():
  a=argparse.ArgumentParser();a.add_argument('command',choices=['validate','prepare']);a.add_argument('--network',choices=PASSES,required=True);a.add_argument('--provider',choices=sorted(PROVIDERS));a.add_argument('--dataset');a.add_argument('--profile',type=Path);a.add_argument('--out',type=Path);args=a.parse_args()
- p=json.loads((args.profile or ROOT/f'config/oracles/{args.network}.json').read_text())
+ p=json.loads((args.profile or ROOT/f'config/oracles-{args.network}.json').read_text())
  if p.get('network')!=args.network:raise SystemExit('profile does not match requested network')
  errors=validate(p)
  if errors:raise SystemExit('; '.join(errors))
