@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stellar Testnet에 계약을 배포함. repo-market-sandbox의 stellar-testnet 프로필들이 호출함.
+# Stellar Testnet에 계약을 배포함. repo-market-sandbox-stellar의 stellar-testnet 프로필들이 호출함.
 #   DEPLOY_TESTNET.sh --check      도구와 빌드 결과만 확인함
 #   DEPLOY_TESTNET.sh              배포하거나 중단된 배포를 이어서 진행함
 #   DEPLOY_TESTNET.sh --fund G...  계정에 모의 자산을 보내고 담보 사용을 승인함

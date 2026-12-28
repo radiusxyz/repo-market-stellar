@@ -30,7 +30,7 @@
 | --- | --- |
 | `Cargo.toml` · `contracts/` · `crates/` · `mocks/` | 오프라인 Cargo 메타데이터에서 모듈과 직접 의존성을 수집함. Rust의 `Client::new` 위치와 이름으로 참조 관계를 추정하며 동적 주소나 전체 실행 경로는 확정하지 않음 |
 | `config/testnet/integration.json` | 통합 Testnet 주소록의 네트워크, 준비 상태, C 주소 형식과 중복 여부를 검사함. 실제 배포 상태는 별도 확인함 |
-| `../repo-market-sandbox/deployments/stellar-testnet.json` | 공유 앱 주소를 별도로 갱신함. 파일이 없으면 기존 표시를 유지함. `RADIUS_SHARED_BOOK`으로 경로를 지정한 경우 파일이 없으면 실패함 |
+| `../repo-market-sandbox-stellar/deployments/stellar-testnet.json` | 공유 앱 주소를 별도로 갱신함. 파일이 없으면 기존 표시를 유지함. `RADIUS_SHARED_BOOK`으로 경로를 지정한 경우 파일이 없으면 실패함 |
 | `tests/integration/src/` | 소스의 `#[test]` 정의와 위치를 수집함. 조건부 컴파일과 모듈 등록에 따라 실행 수와 다를 수 있음 |
 | `out/protocol-verification/protocol-validation.json` | 마지막으로 저장된 로컬 검증 결과와 소스 해시를 대조함. 기록이 없으면 HTML에 포함된 결과를 유지함 |
 
@@ -39,14 +39,14 @@
 ## Sandbox 로컬 배포
 
 - `make build` 후 `bash scripts/DEPLOY_LOCAL.sh --check`로 Stellar CLI와 그 버전, jq, curl, shasum과 프로토콜 WASM을 확인함
-- `repo-market-sandbox`에서 `--profile profiles/stellar-local.yaml start`를 실행하면 로컬 노드가 시작되고 Sandbox가 배포 스크립트를 호출함
+- `repo-market-sandbox-stellar`에서 `--profile profiles/stellar-local.yaml start`를 실행하면 로컬 노드가 시작되고 Sandbox가 배포 스크립트를 호출함
 - Sandbox는 `STELLAR_SANDBOX_NETWORK=stellar-local`, `STELLAR_LOCAL_RUNTIME`과 배포 결과의 절대 경로 `STELLAR_LOCAL_STATE_PATH`를 전달함
 - 스크립트는 `http://127.0.0.1:8000/rpc`의 독립 원장을 확인하고 `scripts/local_nav`를 빌드함. 기존 계정과 호환되는 개발용 키로 USDC·USDM1·WTGXX를 발행하고 계약 초기화와 정책 등록을 수행함
 - `steps.json`에 각 거래 진행 상태를 기록함. 중단 후 같은 프로필에서 `start`를 다시 실행하면 이전 거래를 확인하고 이어서 진행함. 완료 시 Sandbox가 `state.json`의 주소를 읽어 배포를 검증함
 
 ## Sandbox Testnet 배포
 
-- `repo-market-sandbox`에서 `--profile profiles/stellar-testnet.yaml deploy`를 실행하면 Sandbox가 `DEPLOY_TESTNET.sh`를 호출하고 공개 주소록을 `deployments/stellar-testnet.json`에 기록함
+- `repo-market-sandbox-stellar`에서 `--profile profiles/stellar-testnet.yaml deploy`를 실행하면 Sandbox가 `DEPLOY_TESTNET.sh`를 호출하고 공개 주소록을 `deployments/stellar-testnet.json`에 기록함
 - 배포 단계와 정책은 로컬과 같으며 `deploy_steps.sh`를 함께 사용함. 배포자가 USDC·USDM1·WTGXX 모의 자산을 발행함
 - Sandbox는 `STELLAR_DEPLOYER_KEY`, `STELLAR_DEPLOYMENT_STATE_PATH`, `STELLAR_TESTNET_RPC_URL`을 전달함. 비밀키는 환경 변수로만 받고 출력과 `state.json`에 남기지 않음
 - 중단 후 다시 실행하면 이어서 진행함. 계약 WASM이 바뀌면 새 주소에 배포하고 자산은 그대로 사용함
@@ -142,7 +142,7 @@ cargo test -p radius-integration-tests --locked --offline -- --exact test::vault
 
 ## Testnet 도구
 
-브라우저 화면은 [repo-market-sandbox](https://github.com/radiusxyz/repo-market-sandbox)에서 `start --frontend`로 [repo-market-frontend](https://github.com/radiusxyz/repo-market-frontend)를 실행함. 이 저장소의 `scripts/console/`은 Node.js CLI와 검증 코드를 제공함
+브라우저 화면은 [repo-market-sandbox-stellar](https://github.com/radiusxyz/repo-market-sandbox-stellar)에서 `start --frontend`로 [repo-market-frontend-stellar](https://github.com/radiusxyz/repo-market-frontend-stellar)를 실행함. 이 저장소의 `scripts/console/`은 Node.js CLI와 검증 코드를 제공함
 
 - 공유 앱과 통합 검증은 [서로 다른 주소록](../config/testnet/README.md)을 사용함
 - `npm run testnet:status`는 서명 없이 원장과 두 주소록, 가격 및 예시 계정 자격을 대조함
