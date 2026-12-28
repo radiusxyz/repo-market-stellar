@@ -30,6 +30,9 @@
 - 배포 단계와 정책은 로컬과 같으며 `deploy_steps.sh`를 함께 사용함. 배포자가 USDC·USDM1·WTGXX 모의 자산을 발행함
 - Sandbox는 `STELLAR_DEPLOYER_KEY`, `STELLAR_DEPLOYMENT_STATE_PATH`, `STELLAR_TESTNET_RPC_URL`을 전달함. 비밀키는 환경 변수로만 받고 출력과 `state.json`에 남기지 않음
 - 중단 후 다시 실행하면 이어서 진행함. 계약 WASM이 바뀌면 새 주소에 배포하고 자산은 그대로 사용함
+- 실제 자산을 쓰려면 `--profile profiles/stellar-testnet-wisdomtree.yaml deploy`를 실행함. Sandbox가 `STELLAR_TESTNET_ASSETS=wisdomtree`를 전달하고, 스크립트가 `config/assets/repo-wisdomtree-sandbox.json`의 Circle USDC, USDM1, WisdomTree Sandbox WTGXX를 등록함. 모의 배포와는 주소가 겹치지 않음
+- 실제 자산 배포도 담보 환산은 1:1 고정이고 NAV는 `LocalNav` 모의 값임. CollateralVault가 WTGXX를 보유하려면 WisdomTree의 주소 승인이 별도로 필요함
+- `--fund`는 모의 자산 배포에서만 동작함
 - `--fund G...`는 해당 계정에 모의 자산을 각 10,000씩 보내고 WTGXX 담보 사용을 승인함. 지갑에 세 자산의 신뢰선이 먼저 있어야 함
 
 ## 현재 만기 정책과 배포 전환

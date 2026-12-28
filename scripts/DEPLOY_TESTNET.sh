@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# Stellar Testnet에 모의 자산과 계약을 배포함. repo-market-sandbox의 stellar-testnet 프로필이 호출함.
+# Stellar Testnet에 계약을 배포함. repo-market-sandbox의 stellar-testnet 프로필들이 호출함.
 #   DEPLOY_TESTNET.sh --check      도구와 빌드 결과만 확인함
 #   DEPLOY_TESTNET.sh              배포하거나 중단된 배포를 이어서 진행함
 #   DEPLOY_TESTNET.sh --fund G...  계정에 모의 자산을 보내고 담보 사용을 승인함
+# STELLAR_TESTNET_ASSETS로 자산을 고름.
+#   mock        배포자가 USDC, USDM1, WTGXX를 발행함 (기본값)
+#   wisdomtree  Circle USDC와 WisdomTree Sandbox WTGXX를 사용함. 발행자는 아래 설정 파일에서 읽음
 set -euo pipefail
 umask 077
 export LC_ALL=C
@@ -11,6 +14,16 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 # shellcheck source=scripts/deploy_steps.sh
 source scripts/deploy_steps.sh
+
+asset_config=config/assets/repo-wisdomtree-sandbox.json
+assets_kind=${STELLAR_TESTNET_ASSETS:-mock}
+case "$assets_kind" in
+    mock | wisdomtree) ;;
+    *) fail "STELLAR_TESTNET_ASSETS must be mock or wisdomtree" ;;
+esac
+if [[ $assets_kind == wisdomtree && ${1:-} == --fund ]]; then
+    fail "Only Circle and WisdomTree can issue these assets; --fund works with mock assets"
+fi
 
 if [[ ${1:-} != --fund ]]; then check_tools; fi
 if [[ ${1:-} == --check ]]; then
@@ -87,13 +100,27 @@ fi
 configure_code_admin
 build_hashes
 # 계약이 바뀌면 새 주소에 배포함. 자산은 발행자에만 묶이므로 재배포해도 잔액이 유지됨.
-build=$(digest "$hashes:$code_admin")
+build_id="$hashes:$code_admin"
+if [[ $assets_kind == wisdomtree ]]; then
+    cash_issuer=$(jq -er .cash.issuer "$asset_config")
+    collateral_issuer=$(jq -er .collateral.issuer "$asset_config")
+    usdm1_issuer=$(jq -er .usdm1.issuer "$asset_config")
+    # 같은 키로 만든 모의 배포와 주소가 겹치지 않게 함.
+    build_id="$build_id:$cash_issuer:$collateral_issuer:$usdm1_issuer"
+fi
+build=$(digest "$build_id")
 salt_prefix="repo-testnet-v1:$build"
 journal="$dir/steps-${build:0:12}.json"
 predict_contracts
-book=$(jq -cn --arg networkId "$(digest "$STELLAR_NETWORK_PASSPHRASE")" --arg issuer "$issuer" \
-    --argjson contracts "$contracts" --argjson hashes "$hashes" \
-    '{version:2,network:"testnet",$networkId,ready:true,issuers:{cash:$issuer,usdm1:$issuer,collateral:$issuer},$contracts,$hashes}')
+if [[ $assets_kind == wisdomtree ]]; then
+    for step in cash collateral usdm1; do
+        [[ $(contract_id "$step") == "$(jq -er ".$step.sac_address" "$asset_config")" ]] ||
+            fail "$step in $asset_config: the issuer does not match sac_address"
+    done
+fi
+book=$(jq -cn --arg networkId "$(digest "$STELLAR_NETWORK_PASSPHRASE")" --arg cash "$cash_issuer" --arg usdm1 "$usdm1_issuer" \
+    --arg collateral "$collateral_issuer" --argjson contracts "$contracts" --argjson hashes "$hashes" \
+    '{version:2,network:"testnet",$networkId,ready:true,issuers:{$cash,$usdm1,$collateral},$contracts,$hashes}')
 
 case "$(account_status "$issuer")" in
     200) ;;
@@ -111,7 +138,7 @@ fi
 [[ -f $journal ]] || echo '{}' > "$journal"
 
 for step in collateral cash usdm1; do
-    # 이전 빌드의 배포가 만든 자산 계약을 그대로 사용함.
+    # 이미 원장에 있는 자산 계약을 그대로 사용함.
     if stellar contract invoke --quiet --send=no --source-account "$issuer" --id "$(contract_id "$step")" \
         -- decimals >/dev/null 2>&1; then
         record "asset-$step" true
