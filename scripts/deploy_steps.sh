@@ -2,6 +2,9 @@
 # 자산 발행자는 기본으로 배포자이며, 외부 자산을 쓸 때만 호출하는 쪽에서 *_issuer를 설정함.
 # 호출하는 쪽에서 issuer, issuer_key, salt_prefix, journal과 STELLAR_RPC_URL, STELLAR_NETWORK_PASSPHRASE를 설정함.
 
+# shellcheck source=scripts/stellar_cli.sh
+source "${BASH_SOURCE[0]%/*}/stellar_cli.sh"
+
 modules=(collateral_vault collateral_vault_factory lending_vault permission_adapter
          participant_registry fixed_price_adapter repo_router repo_market market_factory
          protocol_config market_registry nav_oracle local_nav)
@@ -29,6 +32,8 @@ check_tools() {
     for tool in stellar jq curl shasum; do
         command -v "$tool" >/dev/null || fail "Missing $tool"
     done
+    # 배포 중 local_nav를 빌드하므로 프로토콜 빌드와 같은 CLI 버전을 요구함.
+    require_stellar_cli
     local name
     for name in "${modules[@]}"; do
         if [[ $name != local_nav && ! -s $(wasm_path "$name") ]]; then

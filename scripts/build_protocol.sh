@@ -3,6 +3,10 @@
 set -euo pipefail
 # 어디서 실행해도 스크립트 위치에서 저장소 루트를 찾는다.
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
+# CLI 버전이 WASM에 기록되어 해시가 달라지므로 저장소가 정한 버전에서만 빌드한다.
+# shellcheck source=scripts/stellar_cli.sh
+source "$repo_root/scripts/stellar_cli.sh"
+require_stellar_cli
 # WASM 빌드 캐시는 target/protocol에 모아 재사용한다.
 export CARGO_TARGET_DIR="$repo_root/target/protocol"
 # 제거한 Controller의 이전 산출물이 배포 목록에 섞이지 않도록 정리한다.
