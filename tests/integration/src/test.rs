@@ -339,6 +339,9 @@ impl F {
     fn market(&self) -> radius_repo_market::RepoMarketClient<'_> {
         radius_repo_market::RepoMarketClient::new(&self.e, &self.m)
     }
+    fn market_at(&self, market: &Address) -> radius_repo_market::RepoMarketClient<'_> {
+        radius_repo_market::RepoMarketClient::new(&self.e, market)
+    }
     // 기본 보유자가 담보 10,000, 원금 9,000의 포지션을 개시한다. 수량은 최소 단위다.
     fn open(&self) {
         self.e.cost_estimate().budget().reset_unlimited();
@@ -492,6 +495,8 @@ mod market_pricing;
 mod repo_router;
 #[path = "snapshot.rs"]
 mod snapshot;
+#[path = "ttl.rs"]
+mod ttl;
 #[path = "upgrades.rs"]
 mod upgrades;
 #[path = "vault_connector/mod.rs"]

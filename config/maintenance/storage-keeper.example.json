@@ -3,6 +3,7 @@
   "network_passphrase": "Test SDF Network ; September 2015",
   "threshold": 100000,
   "extend_to": 500000,
+  "code": {"threshold": 518400, "extend_to": 1036800},
   "discovery": {
     "market_registry": "REPLACE_WITH_MARKET_REGISTRY_ID",
     "market_factory": "REPLACE_WITH_MARKET_FACTORY_ID",

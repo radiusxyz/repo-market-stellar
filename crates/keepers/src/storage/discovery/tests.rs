@@ -11,6 +11,9 @@ fn addr(n: u8) -> ScVal {
 fn name(n: u8) -> String {
     id(&addr(n)).unwrap()
 }
+fn hash(byte: u8) -> ScVal {
+    ScVal::Bytes(vec![byte; 32].try_into().unwrap())
+}
 fn map(fields: &[(&str, ScVal)], instance: bool) -> ScVal {
     let items: Vec<_> = fields
         .iter()
@@ -33,15 +36,27 @@ fn map(fields: &[(&str, ScVal)], instance: bool) -> ScVal {
         ScVal::Map(values)
     }
 }
+const MATURITY: u64 = 1_000;
+fn info(lv: u8, collateral: u8) -> ScVal {
+    map(
+        &[
+            ("lending_vault", addr(lv)),
+            ("collateral", addr(collateral)),
+            ("maturity", ScVal::U64(MATURITY)),
+        ],
+        false,
+    )
+}
 #[derive(Default)]
 struct Fixture {
     rows: HashMap<String, String>,
+    now: u64,
     events: Vec<Value>,
 }
 impl Reader for Fixture {
     fn call(&self, method: &str, args: Value) -> Result<Value> {
         match method {
-            "getLatestLedger" => Ok(json!({"sequence":80})),
+            "getLatestLedger" => Ok(json!({"sequence":80,"closeTime":self.now.to_string()})),
             "getLedgerEntries" => {
                 let mut result = vec![];
                 for k in args["keys"].as_array().unwrap().iter().rev() {
@@ -74,6 +89,13 @@ impl Fixture {
     fn instance(&mut self, n: u8, fields: &[(&str, ScVal)]) {
         self.put(n, ScVal::LedgerKeyContractInstance, map(fields, true));
     }
+    fn instance_with_code(&mut self, n: u8, code: u8) {
+        let mut value = map(&[], true);
+        if let ScVal::ContractInstance(ref mut i) = value {
+            i.executable = ContractExecutable::Wasm(Hash([code; 32]));
+        }
+        self.put(n, ScVal::LedgerKeyContractInstance, value);
+    }
     fn set_debt(&mut self, lo: u64) {
         self.put(
             8,
@@ -98,12 +120,17 @@ fn setup() -> (Fixture, Discovery) {
         2,
         &[
             ("MarketRegistry", addr(1)),
+            ("MarketHash", hash(46)),
+            ("VaultHash", hash(47)),
             ("VaultFactory", addr(3)),
             ("Registry", addr(4)),
             ("ProtocolConfig", addr(6)),
+            ("Router", addr(20)),
         ],
     );
-    r.instance(3, &[("MarketFactory", addr(2))]);
+    r.instance(3, &[("MarketFactory", addr(2)), ("Wasm", hash(43))]);
+    r.instance_with_code(20, 44);
+    r.instance_with_code(21, 45);
     r.instance(4, &[("PermissionAdapter", addr(5))]);
     r.instance(5, &[]);
     r.instance(6, &[]);
@@ -111,13 +138,7 @@ fn setup() -> (Fixture, Discovery) {
     r.put(
         1,
         key("Market", &[addr(7)]).unwrap(),
-        map(
-            &[
-                ("factory", addr(2)),
-                ("info", map(&[("lending_vault", addr(8))], false)),
-            ],
-            false,
-        ),
+        map(&[("factory", addr(2)), ("info", info(8, 11))], false),
     );
     r.put(1, key("Share", &[addr(8)]).unwrap(), addr(7));
     let params = map(
@@ -125,6 +146,7 @@ fn setup() -> (Fixture, Discovery) {
             ("lender", addr(9)),
             ("designated_borrower", ScVal::Void),
             ("collateral", addr(11)),
+            ("adapter", addr(21)),
         ],
         false,
     );
@@ -168,12 +190,17 @@ fn discovers_active_position_and_transferred_shares_then_reconciles_repayment() 
     let first = discover(&r, &d, &mut h, &mut targets).unwrap();
     assert_eq!(first["open_positions"], 1);
     assert_eq!(first["collateral_vaults"], 1);
+    // 공통 코드 42, 볼트 Factory가 배포할 코드 43, Router 44, 가격 어댑터 45, 신규 마켓과 대여 볼트 46·47
+    for code in 42..=47 {
+        let expected = Target::code(&name(1), Hash([code; 32])).unwrap();
+        assert_eq!(targets.iter().filter(|t| t.key == expected.key).count(), 1);
+    }
     assert_eq!(
         targets
             .iter()
             .filter(|t| t.label.ends_with(":code"))
             .count(),
-        1
+        6
     );
     for tag in [
         "Position",
@@ -270,12 +297,7 @@ fn keeps_active_code_before_first_use_and_old_market_history() {
             ("NavPolicy", map(&[("adapter", addr(22))], false)),
         ],
     );
-    let mut nav = map(&[], true);
-    if let ScVal::ContractInstance(ref mut i) = nav {
-        i.executable = ContractExecutable::Wasm(Hash([88; 32]));
-    }
-    r.put(22, ScVal::LedgerKeyContractInstance, nav);
-    let hash = |byte| ScVal::Bytes(vec![byte; 32].try_into().unwrap());
+    r.instance_with_code(22, 88);
     let active = map(
         &[
             ("market_hash", hash(10)),
@@ -291,6 +313,7 @@ fn keeps_active_code_before_first_use_and_old_market_history() {
             ("VaultFactory", addr(3)),
             ("Registry", addr(4)),
             ("ProtocolConfig", addr(6)),
+            ("Router", addr(20)),
             ("ActiveCode", active),
         ],
     );
@@ -304,4 +327,125 @@ fn keeps_active_code_before_first_use_and_old_market_history() {
     ] {
         assert!(targets.iter().any(|t| t.key == expected.key));
     }
+}
+
+// ActiveCode가 없는 기존 Factory의 마켓도 NAV 어댑터를 사용할 수 있음
+#[test]
+fn keeps_nav_adapter_code_without_active_code() {
+    let (mut r, d) = setup();
+    r.instance(
+        8,
+        &[
+            ("Market", addr(7)),
+            ("Lender", addr(9)),
+            ("NavPolicy", map(&[("adapter", addr(22))], false)),
+        ],
+    );
+    r.instance_with_code(22, 88);
+    let mut targets = vec![];
+    discover(&r, &d, &mut History::default(), &mut targets).unwrap();
+    let expected = Target::code(&name(22), Hash([88; 32])).unwrap();
+    assert!(targets.iter().any(|t| t.key == expected.key));
+}
+
+fn owned_by(targets: &[Target], n: u8) -> bool {
+    targets.iter().any(|t| t.label.starts_with(&name(n)))
+}
+
+// 만기 전에는 다시 차입할 수 있고, 만기 후에도 채무가 남으면 청산해야 하므로 둘 다 유지함
+#[test]
+fn drops_a_market_only_after_maturity_without_debt() {
+    let (mut r, mut d) = setup();
+    let mut h = History::default();
+    for (now, debt) in [(MATURITY - 1, 0), (MATURITY, 1)] {
+        r.now = now;
+        r.set_debt(debt);
+        let mut targets = vec![];
+        let report = discover(&r, &d, &mut h, &mut targets).unwrap();
+        assert_eq!(
+            (&report["markets"], &report["ended_markets"]),
+            (&json!(1), &json!(0))
+        );
+        assert!(owned_by(&targets, 7) && owned_by(&targets, 8));
+    }
+    r.set_debt(0);
+    discover(&r, &d, &mut h, &mut vec![]).unwrap();
+    // 이후 마켓과 대여 볼트 데이터가 보관되어도 저장한 기록으로 탐색을 계속함
+    for (n, k) in [
+        (7, ScVal::LedgerKeyContractInstance),
+        (8, ScVal::LedgerKeyContractInstance),
+        (8, key("Debt", &[]).unwrap()),
+        (1, key("Share", &[addr(8)]).unwrap()),
+    ] {
+        let removed = r.rows.remove(&Target::data(&name(n), k).unwrap().key);
+        assert!(removed.is_some());
+    }
+    let mut h: History = serde_json::from_value(serde_json::to_value(h).unwrap()).unwrap();
+    d.max_markets = 1;
+    let mut targets = vec![];
+    let report = discover(&r, &d, &mut h, &mut targets).unwrap();
+    assert_eq!(
+        (&report["markets"], &report["ended_markets"]),
+        (&json!(0), &json!(1))
+    );
+    assert_eq!(report["review_missing"], json!([]));
+    assert!(!owned_by(&targets, 7) && !owned_by(&targets, 8));
+    // 신규 마켓이 사용할 코드는 진행 중인 마켓이 없어도 유지함
+    for code in [46, 47] {
+        let expected = Target::code(&name(2), Hash([code; 32])).unwrap();
+        assert!(targets.iter().any(|t| t.key == expected.key));
+    }
+    // 담보 볼트는 다른 마켓에서도 쓰므로 계속 유지함
+    assert!(owned_by(&targets, 12));
+}
+
+// 하위 채무가 0이어도 그 지분을 담보로 쓰는 상위 마켓이 끝날 때까지 함께 유지함
+#[test]
+fn keeps_a_settled_lower_market_until_its_upper_market_ends() {
+    let (mut r, mut d) = setup();
+    r.now = MATURITY;
+    r.set_debt(0);
+    r.instance(1, &[("Count", ScVal::U32(2))]);
+    r.put(1, key("Index", &[ScVal::U32(1)]).unwrap(), addr(14));
+    let record = map(&[("factory", addr(2)), ("info", info(15, 8))], false);
+    r.put(1, key("Market", &[addr(14)]).unwrap(), record);
+    r.put(1, key("Share", &[addr(15)]).unwrap(), addr(14));
+    let params = map(
+        &[
+            ("lender", addr(16)),
+            ("designated_borrower", addr(9)),
+            ("collateral", addr(8)),
+            ("adapter", addr(21)),
+        ],
+        false,
+    );
+    let cfg = map(
+        &[
+            ("market_factory", addr(2)),
+            ("vault_factory", addr(3)),
+            ("lending_vault", addr(15)),
+            ("depth", ScVal::U32(2)),
+            ("params", params),
+        ],
+        false,
+    );
+    r.instance(14, &[("Config", cfg)]);
+    r.instance(15, &[("Market", addr(14)), ("Lender", addr(16))]);
+    let debt = |lo| ScVal::I128(Int128Parts { hi: 0, lo });
+    r.put(15, key("Debt", &[]).unwrap(), debt(1));
+    let mut h = History::default();
+    d.max_markets = 1;
+    assert!(discover(&r, &d, &mut h, &mut vec![]).is_err());
+    d.max_markets = 2;
+    let report = discover(&r, &d, &mut h, &mut vec![]).unwrap();
+    assert_eq!(
+        (&report["markets"], &report["ended_markets"]),
+        (&json!(2), &json!(0))
+    );
+    r.put(15, key("Debt", &[]).unwrap(), debt(0));
+    let report = discover(&r, &d, &mut h, &mut vec![]).unwrap();
+    assert_eq!(
+        (&report["markets"], &report["ended_markets"]),
+        (&json!(0), &json!(2))
+    );
 }

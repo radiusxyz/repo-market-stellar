@@ -110,6 +110,35 @@ fn restore_before_extend_and_recheck_at_threshold() {
         assert_eq!(m.scan(false)["results"][0]["status"], "healthy");
     }
 }
+// 코드 기준만 높이면 데이터는 그대로 두고 코드만 먼저 연장함. 기준과 같으면 연장하고 1개라도 많으면 유지함
+#[test]
+fn code_uses_its_own_ttl_and_falls_back_to_the_shared_values() {
+    let mut v = settings();
+    v["code"] = json!({"threshold":300,"extend_to":600});
+    let split: Config = serde_json::from_value(v.clone()).unwrap();
+    let targets = split.inventory().unwrap();
+    let ttl = |c: &Config, t: &Target| (c.ttl(t).threshold, c.ttl(t).extend_to);
+    for t in &targets {
+        let is_code = t.label.ends_with(":code");
+        let expected = if is_code { (300, 600) } else { (100, 500) };
+        assert_eq!(ttl(&split, t), expected, "{}", t.label);
+        assert_eq!(ttl(&config(), t), (100, 500));
+    }
+    for (remaining, extended) in [(301, 0), (300, 1), (101, 1), (100, 7)] {
+        let m = Mock::new(Some(remaining));
+        let report = maintain(&m, &split, &targets, true).unwrap();
+        assert_eq!(report["ok"], true);
+        assert_eq!(m.calls.borrow().len(), extended, "{remaining}");
+    }
+    for invalid in [
+        json!({"threshold":0,"extend_to":600}),
+        json!({"threshold":600,"extend_to":600}),
+    ] {
+        v["code"] = invalid;
+        let c: Config = serde_json::from_value(v.clone()).unwrap();
+        assert!(c.inventory().is_err());
+    }
+}
 #[test]
 fn failed_restore_does_not_block_other_entries() {
     let m = Mock::new(None);
