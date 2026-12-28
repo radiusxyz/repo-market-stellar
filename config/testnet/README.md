@@ -2,7 +2,7 @@
 
 | 환경 | 주소록 | 용도 |
 | --- | --- | --- |
-| 공유 앱 | [Sandbox 주소록](https://github.com/radiusxyz/repo-market-sandbox/blob/main/deployments/stellar-testnet.json) | 기존 모의 자산과 고정가 1:1 유지 |
+| 공유 앱 | [Sandbox 주소록](https://github.com/radiusxyz/repo-market-sandbox-stellar/blob/main/deployments/stellar-testnet.json) | 기존 모의 자산과 고정가 1:1 유지 |
 | 통합 검증 | [integration.json](integration.json) | 만기·수수료, 자격·NAV, 담보 가격 하락과 청산에 동일한 Router·Factory 사용 |
 
 - 주소록은 배포된 인스턴스와 실행 코드 해시를 구분함. 두 배포의 실행 코드 버전은 서로 다름
@@ -13,7 +13,7 @@
 ## 현재 연결 확인
 
 - 저장소 루트에서 `npm run testnet:status`로 공개 원장을 조회함. 키와 서명이 필요하지 않음
-- 공유 주소록은 기본적으로 `../repo-market-sandbox/deployments/stellar-testnet.json`을 읽음. 다른 위치에서는 `RADIUS_SHARED_BOOK`에 원본 파일 경로를 지정함
+- 공유 주소록은 기본적으로 `../repo-market-sandbox-stellar/deployments/stellar-testnet.json`을 읽음. 다른 위치에서는 `RADIUS_SHARED_BOOK`에 원본 파일 경로를 지정함
 - [실행기](../../scripts/README.md#testnet-도구)는 통합 주소록과 다른 배포자 또는 이전 실행 기록이 감지되면 중단함
 - `sampleAccounts`는 상태 조회용 공개 주소임. KYC와 자산별 신뢰선은 독립적으로 확인함
 

@@ -234,20 +234,20 @@ Open the [repository browser](docs/visualizations/radius-stellar-browser.html#re
 
 ### Stellar Local
 
-Use the [Stellar sandbox CLI](https://github.com/radiusxyz/repo-market-sandbox/tree/feat/stellar-sandbox) alongside this checkout. The default native runtime needs compatible Stellar Core and Stellar RPC binaries, Bash, `curl`, `jq` and `shasum`. The sandbox CLI uses Rust 1.94.1 or newer. See the [runtime guide](https://github.com/radiusxyz/repo-market-sandbox/blob/feat/stellar-sandbox/docs/stellar-sandbox.md#local) for native, Docker Quickstart and external nodes.
+Use [repo-market-sandbox-stellar](https://github.com/radiusxyz/repo-market-sandbox-stellar/blob/main/docs/stellar-local.md) alongside this checkout. It runs Stellar Quickstart in Docker and needs Docker, `jq`, `curl` and `shasum`.
 
-From the `radius-stellar` root, build the contracts and check the deployment tools. Skip the clone if the sibling checkout already contains the Stellar profiles.
+From the `radius-stellar` root, build the contracts and check the deployment tools.
 
 ```bash
 make build
 bash scripts/DEPLOY_LOCAL.sh --check
-git clone --branch feat/stellar-sandbox https://github.com/radiusxyz/repo-market-sandbox.git ../repo-market-sandbox
-cd ../repo-market-sandbox
+git clone https://github.com/radiusxyz/repo-market-sandbox-stellar.git ../repo-market-sandbox-stellar
+cd ../repo-market-sandbox-stellar
 cargo build --release
 ```
 
 ```bash
-sb=./target/release/repo-market-sandbox
+sb=./target/release/repo-market-sandbox-stellar
 profile=profiles/stellar-local.yaml
 
 "$sb" --profile "$profile" doctor
@@ -258,14 +258,14 @@ profile=profiles/stellar-local.yaml
 
 The sandbox starts the node and calls [`DEPLOY_LOCAL.sh`](scripts/DEPLOY_LOCAL.sh). The script verifies the standalone network, funds development accounts, issues mock assets and applies lending, collateral and NAV policies. The local demo keys are publicly reproducible. Never fund them on a public network.
 
-The native runtime keeps the v2 address book in `.sandbox/stellar-local/native/deployment/state.json` and the deployment journal in the adjacent `steps.json`. Run `start` again to resume an interrupted deployment. `stop` preserves the ledger and deployment files.
+The sandbox keeps the v2 address book in `.sandbox/stellar-local/stellar/deployment/state.json` and the deployment journal in the adjacent `steps.json`. Run `start` again to resume an interrupted deployment. `stop` preserves the ledger and deployment files.
 
 ### Stellar Testnet with mock assets
 
-[repo-market-sandbox](https://github.com/radiusxyz/repo-market-sandbox/blob/main/docs/stellar-testnet.md) deploys the contracts to Testnet with [`DEPLOY_TESTNET.sh`](scripts/DEPLOY_TESTNET.sh), keeps the public address book in git and starts [repo-market-frontend](https://github.com/radiusxyz/repo-market-frontend) with that address book. The deployer issues mock USDC, USDM1 and WTGXX, and the policies are those of the local deployment. From `repo-market-sandbox`:
+[repo-market-sandbox-stellar](https://github.com/radiusxyz/repo-market-sandbox-stellar/blob/main/docs/stellar-testnet.md) deploys the contracts to Testnet with [`DEPLOY_TESTNET.sh`](scripts/DEPLOY_TESTNET.sh), keeps the public address book in git and starts [repo-market-frontend-stellar](https://github.com/radiusxyz/repo-market-frontend-stellar) with that address book. The deployer issues mock USDC, USDM1 and WTGXX, and the policies are those of the local deployment. From `repo-market-sandbox-stellar`:
 
 ```bash
-sb=./target/release/repo-market-sandbox
+sb=./target/release/repo-market-sandbox-stellar
 profile=profiles/stellar-testnet.yaml
 
 # Deploy only when setting up a new environment
@@ -283,7 +283,7 @@ The [asset profile](config/assets/repo-wisdomtree-sandbox.json) lists each issue
 | `contracts.usdm1` | USDM1 lending | The frontend's `STELLAR_TESTNET_USDM1_ISSUER`. Publisher affiliation is unverified. |
 | `contracts.collateral` | WTGXX collateral | [WisdomTree Connect Sandbox](https://docs.wisdomtreeconnect.com/smart-contracts/addresses?chain=stellar&env=sandbox) |
 
-In Sandbox, select `profiles/stellar-testnet-wisdomtree.yaml` to use the [external-asset deployment](https://github.com/radiusxyz/repo-market-sandbox/blob/main/deployments/stellar-testnet-wisdomtree.json). This profile sets `STELLAR_TESTNET_ASSETS=wisdomtree` and disables `--fund`. Collateral conversion stays at 1:1 and NAV still uses a mock source.
+In Sandbox, select `profiles/stellar-testnet-wisdomtree.yaml` to use the [external-asset deployment](https://github.com/radiusxyz/repo-market-sandbox-stellar/blob/main/deployments/stellar-testnet-wisdomtree.json). This profile sets `STELLAR_TESTNET_ASSETS=wisdomtree` and disables `--fund`. Collateral conversion stays at 1:1 and NAV still uses a mock source.
 
 **Market readiness.** The Sandbox address book's `ready` flag describes deployment status. Borrowing requires issuer authorization for the borrower and the collateral vault, as well as a separate borrower approval in Radius.
 
@@ -291,7 +291,7 @@ The [standalone asset migration](scripts/README.md#stellar-testnet-assets) uses 
 
 ### Testnet CLI
 
-Use [repo-market-frontend](https://github.com/radiusxyz/repo-market-frontend) through [Sandbox](#stellar-testnet-with-mock-assets) for browser access. The Node.js scripts in this repository run from the command line.
+Use [repo-market-frontend-stellar](https://github.com/radiusxyz/repo-market-frontend-stellar) through [Sandbox](#stellar-testnet-with-mock-assets) for browser access. The Node.js scripts in this repository run from the command line.
 
 Run `npm ci` and `npm run testnet:status` to compare the [shared and integration deployments](config/testnet/README.md) without signing transactions.
 

@@ -210,7 +210,7 @@ def write(path, content):
 
 
 def shared_book(root):
-    return Path(os.environ.get("RADIUS_SHARED_BOOK") or root.parent/"repo-market-sandbox/deployments/stellar-testnet.json")
+    return Path(os.environ.get("RADIUS_SHARED_BOOK") or root.parent/"repo-market-sandbox-stellar/deployments/stellar-testnet.json")
 
 
 def generate(root, check=False):
