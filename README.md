@@ -214,6 +214,14 @@ npm run testnet:test
 
 `make test` rebuilds the WASMs, runs the local suites and writes `out/protocol-verification/protocol-validation.json` and the [implementation report](docs/protocol-implementation.ko.html). Open the HTML file locally to explore the contract map and call sequences. Run `make protocol-report` to regenerate it from the last results.
 
+Open the [repository browser](docs/visualizations/radius-stellar-browser.html#repository/generator) locally to explore Cargo dependencies, contract client references, integration tests and the last recorded suite results. A successful `make test` refreshes both HTML files in `docs/visualizations/` and `out/visualizations/`.
+
+| Command | Documentation |
+|---|---|
+| `make docs` | Refresh the browser from local source files, Testnet address books and saved test evidence |
+| `make docs-watch` | Regenerate on file changes until stopped with Ctrl+C. Reload the browser to see changes |
+| `make docs-check` | Check for stale generated sections without writing files |
+
 | Command | Checks |
 |---|---|
 | `make test-wasm` | End-to-end calls across compiled Soroban contracts |

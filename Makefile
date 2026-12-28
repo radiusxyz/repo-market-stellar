@@ -23,6 +23,16 @@ protocol-build:
 protocol-test:
 	python3 scripts/verify_protocol.py
 
+.PHONY: docs docs-watch docs-check
+docs:
+	python3 scripts/browser_docs.py
+
+docs-watch:
+	python3 scripts/browser_docs.py --watch
+
+docs-check:
+	python3 scripts/browser_docs.py --check
+
 protocol-report:
 	python3 scripts/render_protocol_html.py
 

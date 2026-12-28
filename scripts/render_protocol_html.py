@@ -3,6 +3,7 @@
 """Render a standalone Korean architecture report from local verification evidence."""
 from pathlib import Path
 import html, json, re
+from browser_docs import generate
 # 기존 검증 JSON과 소스 정보를 읽어 독립 실행 가능한 한국어 HTML을 만든다. 테스트를 재실행하지 않는다.
 ROOT = Path(__file__).resolve().parents[1]
 # 화면에 표시할 컨트랙트 역할·권한·API 설명이다. 이 사전은 수동 관리하는 설명 데이터다.
@@ -280,19 +281,5 @@ def render_overview(trace, root):
 
 rendered = rendered.replace('__CONTRACT_OVERVIEW__', render_overview('#open-flow', '../'))
 (ROOT/'docs/protocol-implementation.ko.html').write_text(rendered)
-for base, link in [('docs', '../protocol-implementation.ko.html'), ('out', '../../docs/protocol-implementation.ko.html')]:
-    browser = ROOT/base/'visualizations/radius-stellar-browser.html'
-    if not browser.exists():
-        continue
-    text = browser.read_text()
-    start = '<!-- CONTRACT OVERVIEW START -->'
-    end = '<!-- CONTRACT OVERVIEW END -->'
-    if base == 'out' and start not in text:
-        continue
-    before, slot = text.split(start)
-    _, after = slot.split(end)
-    content = render_overview(link + '#open-flow', '../../')
-    updated = before + start + '\n' + content + '\n' + end + after
-    if updated != text:
-        browser.write_text(updated)
+generate(ROOT)
 print('Rendered docs/protocol-implementation.ko.html')
