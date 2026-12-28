@@ -1,4 +1,5 @@
-use super::*;
+use crate::contract::{MarketRegistry, MarketRegistryClient};
+use soroban_sdk::{contract, contractimpl, Address, Env};
 use soroban_sdk::{
     testutils::{Address as _, Ledger, MockAuth, MockAuthInvoke},
     IntoVal,

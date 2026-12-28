@@ -170,7 +170,7 @@ Factory의 compute_address는 원문의 vault_address와 같은 역할이다.
 - 재현: B가 LV1 지분 10,000으로 M2를 개시 → B의 기초 WTGXX SAC 승인 철회 → 신규 개시 pause → B가 M2 전액 상환 → 할당 해제 성공 → 자유 LV1 지분 인출 실패.
 - 실패 후 지분은 B의 CollateralVault에 그대로 있고, 기초 WTGXX는 A의 볼트에 그대로다.
 - B의 WTGXX 자격만 복원하면 같은 LV1 지분 인출이 성공한다. 이 인출은 WTGXX SAC를 전송하는 작업이 아니므로, 기초 담보 SAC의 네트워크 전송 제한과 구분해야 한다.
-- 원인: `lending_vault/src/lib.rs`의 `transfer`가 모든 수령에 `receipt`를 적용한다. `market_factory/src/lib.rs`의 `can_receive`는 지분 보유자의 기초 SAC 승인이 false이면 자기 지갑으로의 반환도 거부한다.
+- 원인: `lending_vault/src/contract.rs`의 `transfer`가 모든 수령에 `receipt`를 적용한다. `market_factory/src/contract.rs`의 `can_receive`는 지분 보유자의 기초 SAC 승인이 false이면 자기 지갑으로의 반환도 거부한다.
 - 재현 테스트: `review_revoked_holder_can_repay_and_receive_own_lender_shares` (현재는 반환 성공을 검증). 수정 전 테스트는 차단과 원상태 보존을 확인했다.
 - 보완 방향: 팩토리 출처가 확인된 지분 CollateralVault에서 해당 소유자로 반환하는 경로를 구분하고, 실제 자유 잔고 인출에만 예외를 적용해야 한다. 신규 지분 수령·청산 수령의 자격 검사와 할당 압류 제한은 유지해야 한다.
 - 이번 재검증에서는 계약 동작을 바꾸지 않았다. 위 반환 예외는 별도 구현·권한·실패 경로 검증이 필요하다.

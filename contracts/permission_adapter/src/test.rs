@@ -1,9 +1,12 @@
 //! 온체인 KYC 기록·만료·철회·갱신 권한을 검증한다. 외부 API 동기화 검증은 아니다.
-use super::*;
+use crate::contract::{PermissionAdapter, PermissionAdapterClient};
+use crate::storage::Key;
+use radius_repo_types::Error;
 use soroban_sdk::{
     testutils::{Address as _, Ledger, MockAuth, MockAuthInvoke},
     IntoVal,
 };
+use soroban_sdk::{Address, Env};
 
 fn setup() -> (Env, Address, Address, Address, Address) {
     let e = Env::default();

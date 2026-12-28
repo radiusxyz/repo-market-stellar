@@ -1,6 +1,8 @@
 //! [유형: Registry 단위] 실제 SAC 승인과 참여자·관리자 권한을 검증한다.
 //! 실행: cargo test --manifest-path participant_registry/Cargo.toml --locked --offline
-use super::*;
+use crate::contract::{ParticipantRegistry, ParticipantRegistryClient};
+use crate::storage::Key;
+use radius_repo_types::Error;
 use radius_repo_types::{AssetConfig, AssetKind};
 use soroban_sdk::token;
 use soroban_sdk::{
@@ -8,6 +10,7 @@ use soroban_sdk::{
     testutils::{Address as _, IssuerFlags, Ledger, MockAuth, MockAuthInvoke},
     IntoVal,
 };
+use soroban_sdk::{Address, Env, Executable};
 
 #[contract]
 // 지분 주소가 어떤 기초 SAC를 참조하는지만 알려주는 대역이다. SAC 승인 자체는 실제 테스트 자산에서 읽는다.

@@ -6,13 +6,13 @@
 
 | 번호 | 완료 기준 | 대표 테스트 | 확인 범위와 남은 작업 |
 | --- | --- | --- | --- |
-| 01 | 거래 쌍별 마켓과 대여 볼트 | 단위 · [`deploys_real_wasm_pair_and_registers_provenance`](../../../contracts/market_factory/src/test.rs#L155)<br>[`first_successful_borrower_is_sticky_and_failed_open_rolls_back`](../repo_router/opening.rs#L256) | 마켓과 대여 볼트가 함께 배포됨. 차입자를 미지정하면 최초 차입 성공 시 고정됨 |
+| 01 | 거래 쌍별 마켓과 대여 볼트 | 단위 · [`deploys_real_wasm_pair_and_registers_provenance`](../../../contracts/market_factory/src/test.rs#L158)<br>[`first_successful_borrower_is_sticky_and_failed_open_rolls_back`](../repo_router/opening.rs#L256) | 마켓과 대여 볼트가 함께 배포됨. 차입자를 미지정하면 최초 차입 성공 시 고정됨 |
 | 02 | 차입 전 예상 P2와 개설 시 확정액 | [`same_maturity_one_second_apart`](usdc_p2.rs#L73), [RPC 이벤트 검증](../../../scripts/console/open.test.mjs#L135) | 개설 시각에 따른 확정액과 만기 실납부액을 대조함. 추가 차입의 예상 P2는 기존 채무를 포함한 총액임 |
 | 03 | 금리·만기·차입 LTV 고정 | [`protocol_config_wasm_snapshots_policy_and_adapter_per_market`](market_creation.rs#L75)<br>[`creation_apr_limit_and_distinct_designated_borrower`](market_creation.rs#L353) | 전역 정책이 바뀌어도 기존 마켓의 설정이 유지됨 |
 | 04 | 청산 조건 고정 | [`maturity_boundaries_allow_full_third_party_repayment_and_keep_liquidation_disabled`](repayment.rs#L160) | [LLTV 범위와 생성 후 조회](market_creation.rs#L585)는 검증됨. 청산 할인·유예·우선 기간의 고정과 상속은 `market_factory` 단위 테스트에서 검증함. 통지 기간 설정은 미구현 |
 | 05 | ACT/360과 만기 상환액 | [`act360_across_terms_and_rates`](usdc_p2.rs#L86)<br>[`configured_day_basis_applies_to_open_and_maturity_repayment`](repayment.rs#L232) | 7자리 테스트 자산으로 금리·기간 16개 조합의 실납부액을 검증함. 360일·365일 기준 상환도 별도로 검증함 |
 | 06 | 대여자 지분과 현금 환매 | [`open_and_repay_reconcile_cash_receivables_shares_and_collateral`](wasm_scenarios.rs#L19)<br>[`matured_repayment_returns_collateral_and_redeems_all_lender_shares`](repayment.rs#L67) | 차입·상환 전후 현금과 채권을 대조하고 전체 지분 환매 후 대여자의 잔여 지분이 0인지 확인함 |
-| 07 | 이자·수수료·지분 반올림 | [수수료 경계값과 볼트 환산](rounding.rs), [수수료율 고정](repayment.rs#L480), [전액 환매 후 잔액](../../../contracts/lending_vault/src/test.rs#L920) | 차입 이자는 올림, 이자에 부과하는 프로토콜 수수료는 내림함. 예치와 환매는 내림, 발행과 인출은 올림함 |
+| 07 | 이자·수수료·지분 반올림 | [수수료 경계값과 볼트 환산](rounding.rs), [수수료율 고정](repayment.rs#L480), [전액 환매 후 잔액](../../../contracts/lending_vault/src/test.rs#L924) | 차입 이자는 올림, 이자에 부과하는 프로토콜 수수료는 내림함. 예치와 환매는 내림, 발행과 인출은 올림함 |
 
 ### 03 차입 LTV 경계값 검증
 

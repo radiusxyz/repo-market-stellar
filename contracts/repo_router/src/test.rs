@@ -1,14 +1,16 @@
 //! [유형: Mock 조합 테스트] 실제 RepoRouter에 호출 기록용 의존 계약을 연결한다.
 //! 문서의 자격 → 만기 → 예치 → 잠금 → 개시 → 최종 검사 순서와 실패 전파를 검증한다.
-//! 토큰 전송·담보 회계는 이 Mock의 검증 범위가 아니며 integration_tests의 WASM 테스트에서 확인한다.
+//! 토큰 전송·담보 회계는 이 Mock의 검증 범위가 아니며 test-suites의 WASM 테스트에서 확인한다.
 //! 실행: cargo test --manifest-path repo_router/Cargo.toml --locked --offline
 
-use super::*;
+use crate::contract::{BatchAction, RepoRouter, RepoRouterClient};
+use radius_repo_types::*;
 use soroban_sdk::{
     contract, contracterror, contractimpl, contracttype, panic_with_error,
     testutils::{Address as _, Ledger},
     Symbol,
 };
+use soroban_sdk::{Address, Env, Vec};
 
 #[contracttype]
 #[derive(Clone)]

@@ -1,11 +1,14 @@
 //! [유형: Factory 단위·WASM 배포] 실제 MarketFactory 정책과 배포 결과를 검증한다.
 //! Registry는 자격·pause 제어용 Mock이고, 생성되는 Market/LendingVault는 실제 WASM이다.
 //! 실행: cargo test --manifest-path market_factory/Cargo.toml --locked --offline
-use super::*;
+use crate::contract::{MarketFactory, MarketFactoryClient};
+use crate::storage::{addr, Key};
+use radius_repo_types::*;
 use soroban_sdk::{
     contract, contractimpl,
     testutils::{Address as _, Ledger},
 };
+use soroban_sdk::{Address, Env};
 
 const MARKET: &[u8] = include_bytes!("../../../artifacts/radius_repo_market.wasm");
 const VAULT: &[u8] = include_bytes!("../../../artifacts/radius_lending_vault.wasm");

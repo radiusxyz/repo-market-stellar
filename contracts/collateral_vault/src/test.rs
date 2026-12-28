@@ -1,12 +1,17 @@
 // 로컬 SDK 테스트: 각 사례는 별도 테스트 원장에서 조건을 구성하고 assert로 결과를 검사한다.
 // MockAuth는 호출 권한을 모의하므로 실제 지갑 서명이나 공개 네트워크 검증을 대신하지 않는다.
 extern crate std;
-use super::*;
+use crate::accounting::SHARE_OFFSET;
+use crate::contract::{CollateralVault, CollateralVaultClient};
+use crate::dependencies::{AssetConfig, AssetKind};
+use crate::events::{ShareBurned, Synced};
+use crate::storage::{Key, MAX_ALLOCATIONS};
 use soroban_sdk::{
     contract, contractimpl,
     testutils::{Address as _, IssuerFlags, Ledger, MockAuth, MockAuthInvoke},
     IntoVal,
 };
+use soroban_sdk::{token, Address, Env, String};
 
 #[contract]
 // 자산 출처·마켓 등록·지분 수령 허용을 제어하는 Mock이다. 실제 MarketFactory 전체 구현은 아니다.

@@ -1,11 +1,14 @@
 //! [유형: Market 단위·Mock] 실제 포지션·이자·상환·증거금 상태 전이를 격리해 검증한다.
 //! Mock 볼트는 요청 금액을 기록할 뿐 토큰을 전송하지 않는다. 실제 회계는 전체 WASM 테스트가 담당한다.
 //! 실행: cargo test --manifest-path repo_market/Cargo.toml --locked --offline
-use super::*;
+use crate::contract::{RepoMarket, RepoMarketClient};
+use crate::storage::{cfg, read, save, Key};
+use radius_repo_types::*;
 use soroban_sdk::{
     contract, contractimpl,
     testutils::{Address as _, Ledger},
 };
+use soroban_sdk::{Address, Env};
 
 #[contract]
 // 할당·자격·가격·지급·정산을 제어하는 대역이다. 지급액을 기록하지만 실제 현금을 보내지는 않는다.

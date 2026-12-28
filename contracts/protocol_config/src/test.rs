@@ -1,6 +1,14 @@
 //! [유형: ProtocolConfig 단위] 권한·설정 범위·삭제·버전·TTL을 실제 계약으로 검증한다.
 //! 실행: cargo test --manifest-path protocol_config/Cargo.toml --locked --offline
-use super::*;
+use crate::contract::{ProtocolConfig, ProtocolConfigClient};
+use crate::errors::Error;
+use crate::events::ConfigChanged;
+use crate::storage::Key;
+use radius_repo_types::{
+    CollateralProfile, LendingPolicy, GRACE_PERIOD_FLOOR, MAX_LIQUIDATION_DISCOUNT_BPS, MAX_PERIOD,
+    TTL_EXTEND,
+};
+use soroban_sdk::{contract, contractimpl, Address, Env};
 use soroban_sdk::{
     testutils::{storage::Persistent, Address as _, Ledger, MockAuth, MockAuthInvoke},
     IntoVal,
