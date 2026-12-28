@@ -1,4 +1,4 @@
-// CLI와 웹 서버가 같은 계정 sequence와 상태 파일을 동시에 수정하지 않도록 프로세스 잠금을 유지한다.
+// CLI가 같은 계정 sequence와 상태 파일을 동시에 수정하지 않도록 잠금을 유지함
 import {mkdir,open,readFile,unlink} from 'node:fs/promises';
 import {ROOT} from './engine.mjs';
 export async function acquireLock(){

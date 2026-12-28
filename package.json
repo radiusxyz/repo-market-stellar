@@ -3,18 +3,12 @@
   "license": "Apache-2.0",
   "private": true,
   "scripts": {
-    "setup": "npm --prefix apps/web ci",
-    "dev": "npm --prefix apps/web run dev",
-    "build:web": "npm --prefix apps/web run build",
     "console:bootstrap": "node scripts/console/bootstrap.mjs",
-    "console:serve": "node scripts/console/server.mjs",
-    "console": "npm run build:web && npm run console:serve",
+    "testnet:status": "node scripts/testnet/status.mjs",
+    "testnet:test": "node --test scripts/testnet/*.test.mjs",
     "console:test": "node --test scripts/console/*.test.mjs"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "^16.4.1"
-  },
-  "devDependencies": {
-    "@playwright/test": "^1.64.1"
   }
 }

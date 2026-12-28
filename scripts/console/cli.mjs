@@ -1,4 +1,4 @@
-// UI와 동일한 실행 엔진을 사용하는 Testnet CLI. 키를 출력하지 않는다.
+// 독립 Testnet 검증용 CLI. 공개 상태와 거래 결과만 출력함
 import {Engine} from './engine.mjs';
 import { acquireLock } from './lock.mjs';
 const release=await acquireLock();

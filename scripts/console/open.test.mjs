@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import * as S from '@stellar/stellar-sdk';
 import {Engine,ROOT} from './engine.mjs';
-import {signOpen} from '../../apps/web/src/scripts/wallet-open.mjs';
+import {signOpen} from './wallet-open.mjs';
 
 const key=S.Keypair.random(),holder=key.publicKey(),pass=S.Networks.TESTNET;
 const market=S.StrKey.encodeContract(Buffer.alloc(32,1));
@@ -62,9 +62,7 @@ test('지갑 서명 대역으로 개설 1회만 제출하고 재사용과 잘못
       return {signedTxXdr:tx.toXDR(),signerAddress:holder};
     }
   };
-  const prepared=await signOpen(wallet,async(path,data)=>{
-    assert.equal(path,'/api/open/prepare');return e.prepareWalletOpen(data);
-  },input,holder,()=>requests++);
+  const prepared=await signOpen(wallet,data=>e.prepareWalletOpen(data),input,holder,()=>requests++);
   assert.deepEqual([requests,signed,sent],[1,1,0]);
   for(const mode of ['unsigned','other','extra','changed']){
     const tx=S.TransactionBuilder.fromXDR(e.walletDraft.tx.toXDR(),pass);
@@ -90,8 +88,8 @@ test('지갑 주소와 네트워크 불일치, 서명 거절에는 개설을 제
     const wallet={requestAccess:async()=>({address:mode==='address'?'other':holder}),
       getNetwork:async()=>({networkPassphrase:mode==='network'?S.Networks.PUBLIC:pass}),
       signTransaction:async()=>({error:{message:'거절'}})};
-    const api=async()=>({address:holder,networkPassphrase:pass});
-    await assert.rejects(signOpen(wallet,api,input,holder,()=>requests++),/거절|보유자|Testnet/);
+    const prepare=async()=>({address:holder,networkPassphrase:pass});
+    await assert.rejects(signOpen(wallet,prepare,input,holder,()=>requests++),/거절|보유자|Testnet/);
     assert.equal(requests,mode==='rejected'?1:0);
   }
 });

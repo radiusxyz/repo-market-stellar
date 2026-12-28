@@ -4,7 +4,7 @@ Fixed-term repo markets on Stellar, built with Rust and Soroban smart contracts.
 
 A lender supplies cash to one borrower until a fixed maturity. The borrower pledges collateral, such as WTGXX, and draws cash at a fixed APR. The lender receives shares in the market's lending vault and can pledge those shares to borrow in another market.
 
-The local sandbox uses mock USDC, USDM1 and WTGXX. The [Stellar Testnet asset deployment](#stellar-testnet-assets) registers USDC and USDM1 for lending and WTGXX as collateral. The separate [Testnet console](#testnet-console) issues RCASH and RCOLL for isolated tests.
+The local sandbox uses mock USDC, USDM1 and WTGXX. The [Stellar Testnet asset deployment](#stellar-testnet-assets) registers USDC and USDM1 for lending and WTGXX as collateral. The [Testnet CLI](#testnet-cli) can issue RCASH and RCOLL for isolated tests.
 
 ## Background
 
@@ -107,7 +107,7 @@ debt_due × 10,000 < quoted_collateral_value × borrow_ltv_bps
 For example, the local adapter values 1,000 mock WTGXX at 1,000 mock USDC. At 92% LTV, the limit is 920 USDC. A 900 USDC draw at 6% APR for 30 days on ACT/360 owes 904.50 USDC at maturity and passes this check. A debt of exactly 920 USDC fails.
 
 - **Valuation.** The default adapter converts listed base assets at 1:1 after adjusting for decimals. For pledged shares, the market adds available cash to the smaller of the lower market’s net accrued receivable and collateral value. It applies the vault’s virtual asset and share offsets before valuing the pledged fraction.
-- **NAV floor.** Cash deposits, share mints and every draw require a positive NAV at or above the configured floor. A missing or stale feed blocks entry. The local deployment uses `LocalNav`. The Testnet console expects a compatible on-chain USD feed.
+- **NAV floor.** Cash deposits, share mints and every draw require a positive NAV at or above the configured floor. A missing or stale feed blocks entry. The local deployment uses `LocalNav`. The standalone Testnet CLI expects a compatible on-chain USD feed.
 - **Source changes.** The owner can propose a source, wait for the configured delay, approve it and activate it. All markets using that `NavOracle` then read the new source while retaining their own floor.
 
 ## Vaults and shares
@@ -187,11 +187,13 @@ Build [the Rust keeper binary](crates/keepers/README.md) with `cargo build --loc
 
 ## Build and test
 
-Install Rust through rustup, Stellar CLI 30.0.1, Make and Python 3. The console also requires Node.js 22.23.4 or newer and npm. The [toolchain file](rust-toolchain.toml) selects Rust 1.91.1 and the `wasm32v1-none` target. `make build` and the deploy scripts stop on any other Stellar CLI version, because the CLI writes its own version into every WASM and that changes each hash.
+Install Rust through rustup, Stellar CLI 30.0.1, Make and Python 3. The Testnet scripts also require Node.js 22.23.4 or newer and npm. The [toolchain file](rust-toolchain.toml) selects Rust 1.91.1 and the `wasm32v1-none` target.
+
+`make build`, `make test` and the deployment scripts require Stellar CLI 30.0.1. The CLI embeds its version in each WASM file, so changing versions changes the hashes.
 
 ```bash
-git clone https://github.com/radiusxyz/radius-stellar.git
-cd radius-stellar
+git clone https://github.com/radiusxyz/repo-market-stellar.git
+cd repo-market-stellar
 ```
 
 Each contract has its own Cargo manifest. Fetch the test dependencies on a fresh checkout because the test runner uses Cargo's offline mode.
@@ -204,9 +206,10 @@ make build
 ```bash
 make test
 
-# Optional console checks
+# Optional Node.js checks
 npm ci
 npm run console:test
+npm run testnet:test
 ```
 
 `make test` rebuilds the WASMs, runs the local suites and writes `out/protocol-verification/protocol-validation.json` and the [implementation report](docs/protocol-implementation.ko.html). Open the HTML file locally to explore the contract map and call sequences. Run `make protocol-report` to regenerate it from the last results.
@@ -251,11 +254,13 @@ The native runtime keeps the v2 address book in `.sandbox/stellar-local/native/d
 
 ### Stellar Testnet with mock assets
 
-[repo-market-sandbox](https://github.com/radiusxyz/repo-market-sandbox/blob/main/docs/stellar-testnet.md) deploys the contracts to Testnet with [`DEPLOY_TESTNET.sh`](scripts/DEPLOY_TESTNET.sh), keeps the public address book in git and serves the frontend on it. The deployer issues mock USDC, USDM1 and WTGXX, and the policies are those of the local deployment. From `repo-market-sandbox`:
+[repo-market-sandbox](https://github.com/radiusxyz/repo-market-sandbox/blob/main/docs/stellar-testnet.md) deploys the contracts to Testnet with [`DEPLOY_TESTNET.sh`](scripts/DEPLOY_TESTNET.sh), keeps the public address book in git and starts [repo-market-frontend](https://github.com/radiusxyz/repo-market-frontend) with that address book. The deployer issues mock USDC, USDM1 and WTGXX, and the policies are those of the local deployment. From `repo-market-sandbox`:
 
 ```bash
+sb=./target/release/repo-market-sandbox
 profile=profiles/stellar-testnet.yaml
 
+# Deploy only when setting up a new environment
 "$sb" --profile "$profile" deploy
 "$sb" --profile "$profile" start --frontend
 ```
@@ -270,19 +275,21 @@ The [asset profile](config/assets/repo-wisdomtree-sandbox.json) lists each issue
 | `contracts.usdm1` | USDM1 lending | The frontend's `STELLAR_TESTNET_USDM1_ISSUER`. Publisher affiliation is unverified. |
 | `contracts.collateral` | WTGXX collateral | [WisdomTree Connect Sandbox](https://docs.wisdomtreeconnect.com/smart-contracts/addresses?chain=stellar&env=sandbox) |
 
-Run `node scripts/console/testnet-assets.mjs check` with the shared Testnet address book installed. It checks the two lending policies, factory registration, collateral routing and fixed 1:1 test quotes without submitting transactions.
+In Sandbox, select `profiles/stellar-testnet-wisdomtree.yaml` to use the [external-asset deployment](https://github.com/radiusxyz/repo-market-sandbox/blob/main/deployments/stellar-testnet-wisdomtree.json). This profile sets `STELLAR_TESTNET_ASSETS=wisdomtree` and disables `--fund`. Collateral conversion stays at 1:1 and NAV still uses a mock source.
 
-**Market readiness.** Asset registration alone cannot enable borrowing. The deployment keeps `ready: false` until a verified WTGXX NAV policy is in place. Each participant also needs the relevant issuer authorization and Radius approval. See the [deployment procedure](scripts/README.md#stellar-testnet-assets).
+**Market readiness.** The Sandbox address book's `ready` flag describes deployment status. Borrowing requires issuer authorization for the borrower and the collateral vault, as well as a separate borrower approval in Radius.
 
-### Testnet console
+The [standalone asset migration](scripts/README.md#stellar-testnet-assets) uses a separate address book. Run `node scripts/console/testnet-assets.mjs check` to verify its lending policies, factory registration, collateral routing and fixed 1:1 test quotes without submitting transactions. The migration leaves `ready: false`.
 
-The console in [`apps/web`](apps/web/) signs and submits Stellar Testnet transactions using local test accounts. It deploys a separate RCASH/RCOLL environment. For the deployment that the frontend uses, see [Stellar Testnet with mock assets](#stellar-testnet-with-mock-assets).
+### Testnet CLI
 
-From the `radius-stellar` root, prepare a **new** deployment directory and configuration file.
+Use [repo-market-frontend](https://github.com/radiusxyz/repo-market-frontend) through [Sandbox](#stellar-testnet-with-mock-assets) for browser access. The Node.js scripts in this repository run from the command line.
+
+Run `npm ci` and `npm run testnet:status` to compare the [shared and integration deployments](config/testnet/README.md) without signing transactions.
+
+For an isolated RCASH/RCOLL deployment, build the contracts and prepare the CLI configuration. Skip this step when using the shared or integration deployments.
 
 ```bash
-npm ci
-npm run setup
 make build
 export CONSOLE_DIRECTORY="$PWD/out/console-current-v2"
 export CONSOLE_BOOTSTRAP_CONFIG="$PWD/out/bootstrap.json"
@@ -296,13 +303,14 @@ Bootstrap funds test accounts through Friendbot, creates the mock assets and tru
 
 ```bash
 npm run console:bootstrap
-npm run console
+node scripts/console/cli.mjs status
 ```
 
-Open [the local console](http://127.0.0.1:4321). Keep `keys.json` private. Run one CLI or web process at a time against the same directory. To resume, keep the same keys, configuration, WASMs and deployment namespace. Older layouts with a maturity controller require a fresh deployment and updated bindings.
+Keep `keys.json` private. Run one CLI process at a time against the same directory. To resume, keep the same keys, configuration, WASMs and deployment namespace. Older layouts with a maturity controller require a fresh deployment and updated bindings.
 
 ## Documentation
 
+- [Stellar ecosystem guide](docs/visualizations/ecosystem.html) (Korean, open locally)
 - [Interactive implementation status and transaction flows](docs/visualizations/radius-stellar-browser.html#status) (Korean, open locally)
 - [Implementation report](docs/protocol-implementation.ko.html) · [Technical architecture](docs/repo-infra-on-stellar-technical-architecture.ko.html) · [Stellar asset concepts](docs/stellar-sac-concepts.ko.html) (Korean, open locally)
 - [Vault authorization](docs/vault-authorization.md) · [Deployment and maintenance scripts](scripts/README.md)

@@ -1,4 +1,4 @@
-// Testnet 검증 전용 실행기. 키는 out/console에만 보관하고 브라우저에는 공개 주소만 전달한다.
+// Testnet 검증 실행기. 로컬 키는 실행 디렉터리의 공개 상태와 분리해 관리함
 import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
 import { randomBytes, createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';

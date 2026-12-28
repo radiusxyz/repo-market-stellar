@@ -1,12 +1,15 @@
-// 실제 Testnet 전용. 기존 콘솔과 다른 키·발행 자산·배포·상태를 사용한다.
+// 기본 실행은 통합 Testnet에 연결함. 독립 콘솔은 --standalone-console로 명시함
 // 재실행하면 완료한 단계는 건너뛰고 미확정 거래부터 확인한다.
 import assert from 'node:assert/strict';
 import {readFile, writeFile, mkdir, open, unlink, rename} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import * as S from '@stellar/stellar-sdk';
+import {connectIntegration,checkOpening} from '../testnet/bind.mjs';
 import {Engine, ROOT, units} from './engine.mjs';
 
-const dir=`${ROOT}out/testnet-flows-current-v2`;
+const standalone=process.argv.includes('--standalone-console');
+const dir=ROOT+(standalone?'out/testnet-flows-current-v2':'out/testnet-integration/flows');
+const deposit=standalone?'100':'10';
 const json=x=>JSON.stringify(x,(_,v)=>typeof v==='bigint'?v.toString():v,2);
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 const specs=new Map();
@@ -61,10 +64,8 @@ const e=await new ReviewEngine({directory:dir,deploymentNamespace:'radius-testne
 e.state.review??={startedAt:new Date().toISOString(),done:{},cases:[],checks:[],expectedRejections:[]};
 const r=e.state.review;
 const output=async()=>{
- await writeFile(`${dir}/report.json`,json({network:'testnet',rpcUrl:e.state.rpcUrl,accounts:e.state.accounts,contracts:e.state.contracts,hashes:e.state.hashes,markets:e.state.markets,transactions:e.state.transactions,review:r}),{mode:0o600});
- // 공개 거래 기록만 로컬 콘솔의 읽기 전용 화면으로 전달한다.
- const mirror=`${ROOT}apps/web/dist`;await mkdir(mirror,{recursive:true});
- await writeFile(`${mirror}/testnet-verification.tmp`,json({network:'testnet',updatedAt:new Date().toISOString(),cases:r.cases,transactions:e.state.transactions.map(t=>({...t,expectedRejection:r.expectedRejections.find(x=>t.error&&x.error===t.error)?.name}))}));await rename(`${mirror}/testnet-verification.tmp`,`${mirror}/testnet-verification.json`);
+ await writeFile(`${dir}/report.tmp`,json({network:'testnet',rpcUrl:e.state.rpcUrl,accounts:e.state.accounts,contracts:e.state.contracts,hashes:e.state.hashes,markets:e.state.markets,transactions:e.state.transactions,review:r}),{mode:0o600});
+ await rename(`${dir}/report.tmp`,`${dir}/report.json`);
 };
 const log=message=>console.log(new Date().toISOString(),message);
 const record=e.record.bind(e);e.record=async item=>{log(`${item.actor}: ${item.label}`);return record(item);};
@@ -77,9 +78,17 @@ const v=s=>s.values;
 const n=x=>BigInt(x);
 async function call(name,id,method,args,actor='borrower',signers=[actor]){return step(name,()=>e.invoke(id,method,args,actor,name,signers));}
 async function act(name,m,action,extra={}){if(action==='repay')await waitUntil(name,m.maturity);return step(name,()=>e.action({market:m.id,action,...extra}));}
-async function market(name,opts={}){return step(`market:${name}`,()=>e.createMarket({label:`실거래 검증 · ${name}`,duration:'3600',...opts}));}
-async function funded(name,m,principal='80',collateral='100'){
-  await act(`${name}:cash`,m,'deposit_cash',{amount:'100'});
+let integration;
+async function market(name,opts={}){
+  return step(`market:${name}`,async()=>{
+    if(integration)await checkOpening(e,integration);
+    const m=await e.createMarket({label:`실거래 검증 · ${name}`,duration:'3600',...opts});
+    if(integration)assert.equal((await e.read(m.id,'config')).params.adapter,integration.contracts.price_adapter);
+    return m;
+  });
+}
+async function funded(name,m,principal=standalone?'80':'8',collateral=deposit){
+  await act(`${name}:cash`,m,'deposit_cash',{amount:deposit});
   // 이전 실행에서 사전 예치를 완료한 경우에만 그 자유 담보를 재사용함
   const deposit_amount=Object.hasOwn(r.done,`${name}:collateral`)?'0':collateral;
   await act(`${name}:open`,m,'open',{deposit_amount,amount:collateral,principal});
@@ -87,32 +96,36 @@ async function funded(name,m,principal='80',collateral='100'){
 async function waitUntil(name,target){
   await step(`wait:${name}`,async()=>{while(true){const ledger=await e.rpc.getLatestLedger();const now=Number(ledger.closeTime);if(now>=Number(target))return {ledger:ledger.sequence,time:now};log(`${name}: 원장 시간 대기 ${Number(target)-now}초`);await delay(Math.min(15000,(Number(target)-now)*1000));}});
 }
-async function closeFree(name,m){const free=await e.read(m.collateralVault,'unencumbered');if(free>0n)await call(`${name}:return-free`,e.state.contracts.repo_router,'withdraw',{holder:addr(m.holder),market:m.id,amount:free},m.holder);}
+async function closeFree(name,m){
+  // 통합 환경에서는 이 시나리오가 예치한 담보만 회수함
+  const amount=standalone?await e.read(m.collateralVault,'unencumbered'):units(deposit);
+  if(amount>0n)await call(`${name}:return-free`,e.state.contracts.repo_router,'withdraw',
+    {holder:addr(m.holder),market:m.id,amount},m.holder);
+}
 async function passed(name,details={}){await step(`case:${name}`,async()=>{r.cases.push({name,status:'passed',...details});});}
 
 try {
+  if(!standalone)integration=await connectIntegration(e);
   for(const t of e.state.transactions.filter(t=>t.status==='simulating'&&!t.hash)){t.status='interrupted_before_submission';t.error='이전 실행이 제출 전에 중단됨';}
   for(const t of e.state.transactions.filter(t=>['pending','submitting'].includes(t.status))){for(let attempt=0;attempt<30&&['pending','submitting'].includes(t.status);attempt++){await e.recheck(t.hash);if(['pending','submitting'].includes(t.status)){log(`미확정 거래 재조회: ${t.hash}`);await delay(10000);}}assert.equal(t.status,'success',`Unconfirmed transaction: ${t.hash}`);}
-  await step('bootstrap',()=>e.bootstrap());
-  await step('verify-deployed-wasm',async()=>{
-    for(const name of modules){const wasm=await readFile(`${ROOT}artifacts/radius_${name}.wasm`);assert.equal(createHash('sha256').update(wasm).digest('hex'),e.state.hashes[name]);}
-    for(const name of deploymentOrder){
-      const instance=await e.rpc.getContractInstance(e.state.contracts[name]);
-      assert.equal(instance.executable().wasmHash().toString('hex'),e.state.hashes[name]);
-    }
-    return {checkedAt:new Date().toISOString(),hashes:e.state.hashes};
-  });
+  if(standalone)await step('bootstrap',()=>e.bootstrap());
+  if(standalone)for(const name of deploymentOrder){
+    const instance=await e.rpc.getContractInstance(e.state.contracts[name]);
+    assert.equal(instance.executable().wasmHash().toString('hex'),e.state.hashes[name]);
+  }
+  for(const name of modules.filter(name=>standalone||name!=='price_feed_adapter')){
+    const wasm=await readFile(`${ROOT}artifacts/radius_${name}.wasm`);
+    assert.equal(createHash('sha256').update(wasm).digest('hex'),e.state.hashes[name],name);
+  }
+  const a=await market('만기 이후 상환');
   await step('verify-dynamic-wasm',async()=>{
-    const m=e.state.markets[0];const result={};
+    const m=a;const result={};
     for(const [name,id] of [['repo_market',m.id],['lending_vault',m.lendingVault],['collateral_vault',m.collateralVault]]){
       const instance=await e.rpc.getContractInstance(id);const hash=instance.executable().wasmHash().toString('hex');assert.equal(hash,e.state.hashes[name]);result[name]={id,hash};
     }
     return result;
   });
-  const c=e.state.contracts;
-
-  // TODO: 조기 상환 검증은 보류. 만기 이후 전액 상환으로 환매 시나리오를 준비한다.
-  const a=await market('만기 이후 상환');await funded('mature',a);
+  await funded('mature',a);
   await waitUntil('mature-repayment',a.maturity);
   await act('mature:repay',a,'repay');
   await closeFree('mature',a);await passed('만기 이후 상환',{market:a.id});
@@ -127,13 +140,19 @@ try {
   await passed('11 대여자 전체 지분 환매·한도 초과 거부',{market:a.id,received,residualCash:v(dv1).cash});
 
   // 9번: 동결 중 현금 상환 성공, 담보 인출은 거부, 복구 후 성공.
-  const f=await market('동결 복구');await funded('freeze',f);
+  const f=await market('동결 복구');
+  if(integration && !r.done['freeze:freeze']){
+    // 발행자 동결은 볼트 전체에 적용되므로 다른 포지션이 있는 볼트에서는 실행하지 않음
+    const allocations=await e.read(f.collateralVault,'allocations');
+    assert.ok(allocations.every(item=>item.market===f.id),'다른 할당이 있는 볼트 동결 금지');
+  }
+  await funded('freeze',f);
   await act('freeze:freeze',f,'freeze');await act('freeze:repay',f,'repay');
   const f0=await snap('frozen-repaid',f);
-  await reject('frozen-withdraw',()=>e.action({market:f.id,action:'withdraw_collateral',amount:'100'}),/deauthorized|Error\(Contract, #11\)/);
+  await reject('frozen-withdraw',()=>e.action({market:f.id,action:'withdraw_collateral',amount:deposit}),/deauthorized|Error\(Contract, #11\)/);
   const f1=await snap('frozen-rejected',f);
   await check('frozen-rejection-preserves-collateral-and-debt',async()=>{assert.equal(n(v(f1).due),0n);assert.equal(n(v(f1).collateral),n(v(f0).collateral));assert.equal(n(v(f1).free),n(v(f0).free));});
-  await act('freeze:restore',f,'restore');await act('freeze:withdraw',f,'withdraw_collateral',{amount:'100'});await passed('9 동결 복구',{market:f.id});
+  await act('freeze:restore',f,'restore');await act('freeze:withdraw',f,'withdraw_collateral',{amount:deposit});await passed('9 동결 복구',{market:f.id});
 
   // 이전 부도 선언·치유 기한·Step-in 시나리오는 현재 Ethereum 마이그레이션 범위에서 제거했다.
   // 공유 볼트 격리와 재담보 검증은 Soroban WASM 통합 테스트를 사용한다.

@@ -39,12 +39,12 @@
 
 - RepoMarket의 `isMatured()`가 `현재 원장 시각 >= maturity`를 판정합니다.
 - 정확한 만기부터 현금 예치·신규/추가 차입은 금지하고 전액 상환을 허용합니다. 이자는 만기에서 종료됩니다.
-- MaturityController 배포·부도 선언은 제거했습니다. 유예 기간은 만기 청산 시각에만 적용하며 상환은 만기에 열립니다. 담보 청산과 조기 상환은 미지원입니다.
-- MarketParams에 `grace_period`가 추가되어 11개임. 신규 콘솔은 ABI v4를 사용하며 기존 v2·v3 마켓의 상환과 인출 경로는 유지함. 새 마켓은 v4 배포에서만 생성함
+- MaturityController 배포·부도 선언은 제거했습니다. 유예 기간은 만기 청산 시각에만 적용하며 상환은 만기에 열립니다. 조기 상환은 미지원임
+- MarketParams에 `grace_period`가 추가되어 11개임. 독립 CLI는 신규 배포 시 v5 형식을 사용함. v4와 v5에서 마켓을 생성할 수 있고 기존 v2·v3 마켓의 상환과 인출 경로도 유지함
 - 기초 마켓의 LLTV는 차입 LTV보다 크고 청산 할인과의 합이 10,000bps 이하여야 함. 기본값은 9,500bps임. 최초 배포의 기본 마켓은 할인이 500bps를 넘으면 허용 상한으로 낮춰 생성함
 - 재담보 마켓은 LLTV와 유예 기간을 지정하지 않고 하위 마켓에서 상속함
 - `MarketConfig.controller`, `Position.default_at` 제거로 ABI·저장 구조가 바뀌어 신규 배포·바인딩 갱신이 필요합니다.
-- 콘솔의 만기 표시·기존 부도 실행 경로 정리와 전체 bootstrap ABI 전환은 구분합니다. 후자는 [Task #10](https://github.com/radiusxyz/radius-stellar/issues/10)의 잔여 작업입니다. 기존 상태 파일·배포 주소를 자동 마이그레이션하지 않습니다. LV의 LendingTerms·내부 현금/발생 채무 저장 구조와 13자리 지분 단위에 맞춰 바인딩·콘솔의 수량 변환도 갱신해야 합니다.
+- CLI는 기존 상태 파일이나 배포 주소를 자동 마이그레이션하지 않음
 
 ## Cargo 테스트 유형
 
@@ -122,14 +122,16 @@ cargo test -p radius-integration-tests --locked --offline -- --exact test::vault
 
 ## Testnet 도구
 
-`console/`은 모의 자산을 사용하는 Testnet 콘솔과 실행 도구입니다. 실제 거래를 제출하는 명령은 다음과 같습니다.
+브라우저 화면은 [repo-market-sandbox](https://github.com/radiusxyz/repo-market-sandbox)에서 `start --frontend`로 [repo-market-frontend](https://github.com/radiusxyz/repo-market-frontend)를 실행함. 이 저장소의 `scripts/console/`은 Node.js CLI와 검증 코드를 제공함
 
-```sh
-npm run console:bootstrap
-node scripts/console/testnet-flows.mjs
-```
-
-현재 ABI에 맞는 배포 설정·호출 인자를 준비한 뒤 실행해야 합니다. 기존 실행 이력은 당시 버전의 증빙이며 현재 계약의 배포·검증 완료를 뜻하지 않습니다. 특히 과거 조기 상환·부도·청산·승계 기록을 현재 지원 기능으로 해석하지 않습니다. 상태·키는 `out/`에 보관하며 공개 보고서에 비밀키를 넣지 않습니다. 같은 상태를 사용하는 웹·CLI 실행기를 동시에 실행하지 않습니다. Mainnet 자동 배포는 지원하지 않습니다.
+- 공유 앱과 통합 검증은 [서로 다른 주소록](../config/testnet/README.md)을 사용함
+- `npm run testnet:status`는 서명 없이 원장과 두 주소록, 가격 및 예시 계정 자격을 대조함
+- `npm run testnet:test`는 네트워크 연결 없이 주소 혼용과 자격 오류 차단을 검사함
+- `node scripts/console/testnet-flows.mjs`는 통합 환경에서 만기·환매와 동결·복구 거래를 실행함
+  - `RADIUS_INTEGRATION_KEYS_DIR`에 전용 `issuer`·`lender`·`borrower` 키 파일이 있는 비공개 디렉터리를 지정함
+  - 모의 USDC 10개와 WTGXX 10개, 차입자 이자 지급용 현금, 유효한 승인 및 1 USD 가격이 필요함
+  - 거래와 실행 상태를 `out/testnet-integration/flows`에 기록함. 같은 지갑과 볼트로 다른 작업을 동시에 실행하지 않음
+- 독립 CLI는 별도 배포가 필요한 경우에만 `npm run console:bootstrap`으로 준비함. 과거 독립 실행기의 재개 옵션은 `node scripts/console/testnet-flows.mjs --standalone-console`임
 
 ## 가격 피드 지원 확인
 

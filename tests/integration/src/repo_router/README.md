@@ -14,7 +14,7 @@
 | 07 | 승인 철회 후 상환·잠금 해제·담보 회수 | [WASM 종료 테스트 4건](exits.rs) | 보유자만 동결, 볼트만 동결, 동시 동결 및 개설 중지, KYC/KYB 기록 철회를 구분해 검증함 |
 | 08 | **남은 작업** · 청산 | [현재 미지원 동작](../market_pricing/repayment.rs#L160) | 실제 청산과 손실 정산은 별도 계획으로 보류함 |
 | 09 | **남은 작업** · WisdomTree KYC/KYB 연동 | [PermissionAdapter](../../../../contracts/permission_adapter/README.md) | 승인 결과를 조회할 API 기능과 접근 권한을 확보한 뒤 차입자 주소·담보 매핑, 승인·만료·철회 반영 및 대조가 필요함. 모의 기록은 실제 승인 증거에서 제외함 |
-| 10 | **남은 작업** · 실제 Stellar Wallet 서명 요청 1회 확인 | [지갑 검증 절차](../../../../apps/web/README.md) | 지갑 연결 방식은 추후 결정함. 연결 동의를 제외한 보유자 서명 요청 1회와 원장 거래 1건을 대조해야 함 |
+| 10 | **남은 작업** · 실제 Stellar Wallet 서명 요청 1회 확인 | [지갑 검증 절차](#wallet-check) | 공유 앱에서 확인함. 연결 동의를 제외한 보유자 서명 요청 1회와 원장 거래 1건을 대조해야 함 |
 
 [기초 담보 볼트의 별도 승인 검사 #76](../vault_connector/draw_authorization.rs)에서 최초 및 추가 차입, 배치 최종 검사와 지급 실패 시 상태 복원을 검증함
 
@@ -45,8 +45,15 @@
 - [원장 6375140의 개설 거래](https://stellar.expert/explorer/testnet/tx/da9271b26595c1db07261566c661a0197bb41dbed48fcdc5fb4bc90e34b7afbc)에서 보유자 서명 1개, 승인 1개, `RepoRouter.open` 오퍼레이션 1개 확인
 - 콘솔 테스트 키로 100 RCOLL을 한 번에 예치·잠금하고 80 RCASH를 수령함. 사전 대여자 현금 공급은 별도 거래임
 - 독립된 v3 테스트 마켓에서 mock RCOLL의 NAV 검사에 Testnet EUR/USD 피드를 사용함. 실제 WTGXX 가격 검증은 범위 밖임
-- [콘솔 UI 검사](../../../../scripts/console/ui-check.mjs)는 Chrome에서 지갑 대역의 서명 요청 1회를 확인함. 실제 Stellar Wallet에서의 서명 요청 횟수는 별도 검증 대상임
+- [지갑 대역 검사](../../../../scripts/console/open.test.mjs)는 서명 요청 1회와 중복 제출 방지를 확인함
 
+<a id="wallet-check"></a>
+## 10 · 실제 Stellar Wallet 서명 요청 확인
+
+1. Sandbox에서 [repo-market-frontend](https://github.com/radiusxyz/repo-market-frontend)를 실행하고 Testnet 보유자 지갑을 연결함
+2. 현금 공급이 완료된 마켓에서 담보 예치량과 차입 원금을 입력하고 한 번 개설함
+3. 지갑 연결 동의를 제외한 거래 서명 요청이 한 번인지 확인함
+4. 거래 해시로 성공한 원장 거래 한 건을 조회해 보유자와 `RepoRouter.open`의 예치량·원금·만기를 대조함
 
 ## v0.0.2 · 모의 KYC와 NAV에 따른 차입 판정
 
