@@ -3,7 +3,7 @@ import test from 'node:test';
 import * as S from '@stellar/stellar-sdk';
 import {Engine} from '../console/engine.mjs';
 import {bindBook,checkOpening} from './bind.mjs';
-import {checkIsolation,loadBook,integrationFile,validateBook,prices} from './environments.mjs';
+import {checkIsolation,loadBook,integrationFile,validateBook,prices,feedConfig,checkFeed} from './environments.mjs';
 
 const book=await loadBook(integrationFile);
 const c=book.contracts;
@@ -33,7 +33,7 @@ test('통합 실행기는 다른 배포자나 이전 배포 상태를 거절함'
 });
 test('가격 실패 또는 자격 미달이면 거래를 제출하기 전에 거절함',async()=>{
   const e=new Engine();
-  const results={base_ratio:[10000000n,10000000n],is_lender_eligible:true,
+  const results={get_price:10000000n,base_ratio:[10000000n,10000000n],is_lender_eligible:true,
     is_eligible:true,openings_paused:false,nav_policy:{floor:9500000n},is_above_floor:true};
   e.read=async(id,method)=>results[method];
   await checkOpening(e,book);
@@ -46,4 +46,37 @@ test('가격 실패 또는 자격 미달이면 거래를 제출하기 전에 거
   await assert.rejects(checkOpening(e,book));
   results.base_ratio=undefined;
   await assert.rejects(prices(e,book));
+});
+
+test('통합 NAV와 담보 가격의 피드, 식별자, 유효 시간 및 기존 마켓 격리를 검사함',async()=>{
+  const nav=feedConfig(c);
+  const oracle={...nav,backend:{tag:'Sep40'},base:{tag:'Other',values:['USD']},bindings:[
+    {asset:c.collateral,feed_asset:nav.feed_asset},
+    {asset:c.cash,feed_asset:{tag:'Other',values:['USDC']}},
+    {asset:c.usdm1,feed_asset:{tag:'Other',values:['USDM1']}}
+  ]};
+  const data={
+    [c.nav_oracle]:c.price_feed_adapter,[c.legacy_nav_oracle]:c.local_nav,
+    [c.price_feed_adapter]:nav,[c.price_adapter]:{factory:c.market_factory,mode:{tag:'Oracle',values:[oracle]}}
+  };
+  const engine={read:async id=>data[id]};
+  await checkFeed(engine,c);
+  for(const [obj,key,bad] of [
+    [data,c.nav_oracle,c.local_nav],[data,c.legacy_nav_oracle,c.price_feed_adapter],
+    [nav,'feed',c.local_nav],[oracle,'feed',c.local_nav],[oracle,'max_age',60n],
+    [oracle.bindings[0],'feed_asset',oracle.bindings[1].feed_asset]
+  ]){
+    const original=obj[key];
+    obj[key]=bad;
+    await assert.rejects(checkFeed(engine,c));
+    obj[key]=original;
+  }
+});
+
+test('공통 피드의 가격 하락을 양쪽 현금 자산에 반영하고 가격 불일치를 거절함',async()=>{
+  let nav=8300000n;
+  const engine={read:async (_,method)=>method==='get_price'?nav:[8300000n,10000000n]};
+  assert.deepEqual(await prices(engine,book),{USDC:[8300000n,10000000n],USDM1:[8300000n,10000000n]});
+  nav=10000000n;
+  await assert.rejects(prices(engine,book));
 });

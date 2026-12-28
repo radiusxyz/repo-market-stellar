@@ -1,6 +1,6 @@
 #![no_std]
 
-// 통합 Testnet 전용 SEP-40 모의 가격. 신규 진입용 NAV와 담보 환산 가격을 독립적으로 제어함
+// 통합 Testnet 전용 SEP-40 모의 가격. 신규 마켓의 NAV와 담보 환산에 같은 WTGXX 가격과 관측 시각을 제공함
 use soroban_sdk::{contract, contractimpl, contracttype, symbol_short, Address, Env, Symbol};
 
 #[contracttype]

@@ -146,7 +146,8 @@ cargo test -p radius-integration-tests --locked --offline -- --exact test::vault
 
 - 공유 앱과 통합 검증은 [서로 다른 주소록](../config/README.md)을 사용함
 - `npm run testnet:status`는 서명 없이 원장과 두 주소록, 가격 및 예시 계정 자격을 대조함
-- `npm run testnet:test`는 네트워크 연결 없이 주소 혼용과 자격 오류 차단을 검사함
+- 신규 통합 마켓에서 `IntegrationPrice`의 WTGXX 가격이 NAV와 담보 환산에 함께 반영됨. `testnet:status`의 `feed`, `nav`, `aboveFloor`, `ratios`로 확인함
+- `npm run testnet:test`는 네트워크 연결 없이 주소 혼용, 가격원 불일치와 자격 오류 차단을 검사함
 - `node scripts/console/testnet-flows.mjs`는 통합 환경에서 만기·환매와 동결·복구 거래를 실행함
   - `RADIUS_INTEGRATION_KEYS_DIR`에 전용 `issuer`·`lender`·`borrower` 키 파일이 있는 비공개 디렉터리를 지정함
   - 모의 USDC 10개와 WTGXX 10개, 차입자 이자 지급용 현금, 유효한 승인 및 1 USD 가격이 필요함

@@ -295,6 +295,8 @@ Use [repo-market-frontend](https://github.com/radiusxyz/repo-market-frontend) th
 
 Run `npm ci` and `npm run testnet:status` to compare the [shared and integration deployments](config/README.md) without signing transactions.
 
+New WTGXX markets in the integration deployment use one mock SEP-40 feed. `IntegrationPrice` supplies both the NAV floor check through `PriceFeedAdapter` and `NavOracle`, and collateral valuation through `PriceAdapter`. Both paths reject prices older than 24 hours. The shared app and the three existing markets retain their fixed ratios and `LocalNav`.
+
 For an isolated RCASH/RCOLL deployment, build the contracts and prepare the CLI configuration. Skip this step when using the shared or integration deployments.
 
 ```bash
