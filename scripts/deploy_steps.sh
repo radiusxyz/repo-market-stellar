@@ -1,4 +1,5 @@
 # DEPLOY_LOCAL.sh와 DEPLOY_TESTNET.sh가 함께 쓰는 배포 단계. 직접 실행하지 않고 source로 불러옴.
+# 자산 발행자는 기본으로 배포자이며, 외부 자산을 쓸 때만 호출하는 쪽에서 *_issuer를 설정함.
 # 호출하는 쪽에서 issuer, issuer_key, salt_prefix, journal과 STELLAR_RPC_URL, STELLAR_NETWORK_PASSPHRASE를 설정함.
 
 modules=(collateral_vault collateral_vault_factory lending_vault permission_adapter
@@ -62,9 +63,12 @@ predict_contracts() {
         id=$(stellar contract id wasm --source-account "$issuer" --salt "$(salt "$name")")
         contracts=$(jq -c --arg name "$name" --arg id "$id" '.[$name]=$id' <<<"$contracts")
     done
-    cash=$(stellar contract id asset --asset "USDC:$issuer")
-    collateral=$(stellar contract id asset --asset "WTGXX:$issuer")
-    usdm1=$(stellar contract id asset --asset "USDM1:$issuer")
+    cash_issuer=${cash_issuer:-$issuer}
+    collateral_issuer=${collateral_issuer:-$issuer}
+    usdm1_issuer=${usdm1_issuer:-$issuer}
+    cash=$(stellar contract id asset --asset "USDC:$cash_issuer")
+    collateral=$(stellar contract id asset --asset "WTGXX:$collateral_issuer")
+    usdm1=$(stellar contract id asset --asset "USDM1:$usdm1_issuer")
     contracts=$(jq -c --arg collateral "$collateral" --arg cash "$cash" --arg usdm1 "$usdm1" \
         '. + {$collateral,$cash,$usdm1}' <<<"$contracts")
 }
@@ -135,9 +139,9 @@ invoke() {
     submit "$step" "$issuer_key" contract invoke --build-only --id "$(contract_id "$name")" -- "$@"
 }
 deploy_assets() {
-    submit asset-collateral "$issuer_key" contract asset deploy --build-only --asset "WTGXX:$issuer"
-    submit asset-cash "$issuer_key" contract asset deploy --build-only --asset "USDC:$issuer"
-    submit asset-usdm1 "$issuer_key" contract asset deploy --build-only --asset "USDM1:$issuer"
+    submit asset-collateral "$issuer_key" contract asset deploy --build-only --asset "WTGXX:$collateral_issuer"
+    submit asset-cash "$issuer_key" contract asset deploy --build-only --asset "USDC:$cash_issuer"
+    submit asset-usdm1 "$issuer_key" contract asset deploy --build-only --asset "USDM1:$usdm1_issuer"
 }
 
 # 계약을 배포하고 두 네트워크에 같은 정책을 설정함. 팩토리 승인은 호출하는 쪽에서 마지막에 실행함.
