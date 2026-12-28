@@ -273,6 +273,22 @@ fn instances(r: &impl Reader, targets: &mut Vec<Target>, ids: &[String]) -> Resu
     Ok(values)
 }
 
+// 아직 배포된 인스턴스가 없어도 Factory가 사용할 코드를 관리 대상으로 만듦
+fn stored_code(owner: &str, name: &str, value: &ScVal) -> Result<Target> {
+    let ScVal::Bytes(bytes) = value else {
+        return Err(format!("Factory WASM 해시 형식 오류 {name}"));
+    };
+    let hash = stellar_xdr::Hash(
+        bytes
+            .as_slice()
+            .try_into()
+            .map_err(|_| format!("Factory WASM 해시 길이 오류 {name}"))?,
+    );
+    let mut target = Target::code(owner, hash)?;
+    target.label = format!("{owner}:{name}:code");
+    Ok(target)
+}
+
 fn same(v: &ScVal, expected: &str) -> Result<()> {
     if id(v)? != expected {
         return Err(format!("등록된 연결 주소 불일치 {expected}"));
@@ -303,20 +319,13 @@ pub(super) fn discover(
     if let Some(code) = active {
         // 아직 신규 마켓이 없는 버전의 실행 코드도 유지함
         for field_name in ["market_hash", "vault_hash"] {
-            let ScVal::Bytes(bytes) = field(code, field_name)? else {
-                return Err(format!("Factory WASM 해시 형식 오류 {field_name}"));
-            };
-            let hash = stellar_xdr::Hash(
-                bytes
-                    .as_slice()
-                    .try_into()
-                    .map_err(|_| format!("Factory WASM 해시 길이 오류 {field_name}"))?,
-            );
-            let mut target = Target::code(mf, hash)?;
-            target.label = format!("{mf}:{field_name}:code");
-            targets.push(target);
+            targets.push(stored_code(mf, field_name, field(code, field_name)?)?);
         }
     }
+    // 첫 담보 볼트를 배포하기 전에도 볼트 코드를 유지함
+    targets.push(stored_code(vf, "Wasm", entry(&roots[2], "Wasm")?)?);
+    // 차입과 청산은 항상 Router를 거침
+    instances(r, targets, &[id(entry(&roots[1], "Router")?)?])?;
     let pr = id(entry(&roots[1], "Registry")?)?;
     let participant = instances(r, targets, &[pr])?;
     let permission = id(entry(&participant[0], "PermissionAdapter")?)?;
@@ -369,7 +378,7 @@ pub(super) fn discover(
     let policy = id(entry(&roots[1], "ProtocolConfig")?)?;
     instances(r, targets, &[permission.clone(), policy.clone()])?;
     let mut base_assets = BTreeSet::new();
-    let mut nav_adapters = BTreeSet::new();
+    let mut adapters = BTreeSet::new();
     let debts = pairs
         .iter()
         .map(|(_, lv)| data(lv, "Debt", &[]))
@@ -393,12 +402,18 @@ pub(super) fn discover(
         same(field(cfg, "vault_factory")?, vf)?;
         same(field(cfg, "lending_vault")?, lv)?;
         same(entry(&pair[1], "Market")?, market)?;
-        if active.is_some() {
-            let nav = entry(&pair[1], "NavPolicy")?;
-            nav_adapters.insert(id(field(nav, "adapter")?)?);
+        match entry(&pair[1], "NavPolicy") {
+            Ok(nav) => {
+                adapters.insert(id(field(nav, "adapter")?)?);
+            }
+            // NavPolicy 도입 전에 배포한 볼트만 생략을 허용함
+            Err(e) if active.is_some() => return Err(e),
+            Err(_) => {}
         }
         let params = field(cfg, "params")?;
         let collateral = id(field(params, "collateral")?)?;
+        // 차입·청산 견적이 호출하는 가격 어댑터
+        adapters.insert(id(field(params, "adapter")?)?);
         if field(cfg, "depth")? == &ScVal::U32(1) {
             base_assets.insert(collateral.clone());
         }
@@ -433,9 +448,9 @@ pub(super) fn discover(
             }
         }
     }
-    // 같은 Oracle 주소에서 교체된 코드의 해시를 원장으로부터 다시 읽음
-    if !nav_adapters.is_empty() {
-        instances(r, targets, &nav_adapters.into_iter().collect::<Vec<_>>())?;
+    // 가격·NAV 어댑터. 같은 Oracle 주소에서 교체된 코드의 해시를 원장으로부터 다시 읽음
+    if !adapters.is_empty() {
+        instances(r, targets, &adapters.into_iter().collect::<Vec<_>>())?;
     }
     for asset in base_assets {
         for tag in ["LltvCap", "Nav"] {

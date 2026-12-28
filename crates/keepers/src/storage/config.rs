@@ -12,8 +12,16 @@ pub(super) struct Config {
     pub network_passphrase: String,
     pub threshold: u32,
     pub extend_to: u32,
+    // 공유 코드에만 적용할 기준. 생략하면 데이터와 같은 기준을 사용함
+    code: Option<Ttl>,
     contracts: Vec<Contract>,
     pub discovery: Option<super::discovery::Discovery>,
+}
+// 남은 원장 수가 threshold 이하이면 extend_to까지 연장함
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+pub(super) struct Ttl {
+    pub threshold: u32,
+    pub extend_to: u32,
 }
 #[derive(Deserialize)]
 struct Contract {
@@ -41,6 +49,7 @@ pub(super) struct Target {
     pub label: String,
     pub key: String,
     pub args: Vec<String>,
+    code: bool,
 }
 
 pub(super) fn contract(id: &str) -> Result<ScAddress> {
@@ -76,6 +85,14 @@ pub(super) fn encode(v: &impl WriteXdr) -> Result<String> {
 }
 
 impl Config {
+    pub fn ttl(&self, target: &Target) -> Ttl {
+        let data = Ttl {
+            threshold: self.threshold,
+            extend_to: self.extend_to,
+        };
+        self.code.filter(|_| target.code).unwrap_or(data)
+    }
+
     pub fn inventory(&self) -> Result<Vec<Target>> {
         if self.network_passphrase.trim().is_empty()
             || self.rpc_url.trim().is_empty()
@@ -83,7 +100,10 @@ impl Config {
         {
             return Err("네트워크·계약 설정 누락".into());
         }
-        if self.threshold == 0 || self.threshold >= self.extend_to {
+        let invalid = |threshold, extend_to| threshold == 0 || threshold >= extend_to;
+        if invalid(self.threshold, self.extend_to)
+            || self.code.is_some_and(|c| invalid(c.threshold, c.extend_to))
+        {
             return Err("0 < threshold < extend_to 조건 확인 필요".into());
         }
         if let Some(d) = &self.discovery {
@@ -137,6 +157,7 @@ impl Target {
             label: format!("{id}:code"),
             key,
             args,
+            code: true,
         })
     }
 
@@ -163,6 +184,7 @@ impl Target {
             label: format!("{id}:{name}"),
             key,
             args,
+            code: false,
         })
     }
 }

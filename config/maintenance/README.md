@@ -20,6 +20,7 @@
 | `rpc_url`, `network_passphrase` | 같은 네트워크의 RPC와 passphrase. 실행 전 일치 검사 |
 | `threshold` | 이 값 이하로 남으면 연장할 원장 수 |
 | `extend_to` | 연장 후 목표 잔여 원장 수. 네트워크 최대 TTL 이내로 설정 |
+| `code.threshold`, `code.extend_to` | 컨트랙트 코드에만 적용할 기준. 생략하면 위의 두 값을 코드에도 사용함 |
 | `contracts[].id` | 관리할 배포 계약 주소 |
 | `wasm_hash` | 해당 계약이 사용하는 실제 배포 WASM 해시. 로컬 파일명이나 새 빌드 해시로 대체하지 않음 |
 | `lending_assets` | ProtocolConfig에 실제 등록한 대출 SAC 주소 목록 |
@@ -29,6 +30,18 @@
 - `collateral_assets[].nav`와 `lltv_cap`은 직접 등록한 정책 키를 필수 관리 대상으로 지정함. 할인율로 LLTV 상한을 계산하면 `lltv_cap`을 false로 유지함
 - 직접 지정한 키는 미조회 시 실행 모드에서 복원을 시도함. 철회·정산으로 삭제된 키는 목록에서 제거함
 - 인스턴스 내부의 Admin·Policy 등은 별도 키로 등록하지 않음. Temporary 지분 위임 한도는 관리하지 않음
+
+## 코드와 데이터의 연장 기준
+
+| 대상 | 예제 기준 | 원장당 5초 가정 | 만료된 경우 |
+|---|---|---|---|
+| 데이터 | 100,000개 이하이면 500,000개로 연장 | 5.8일 → 28.9일 | 다음 거래에서 자동 복원함 |
+| 코드 | 518,400개 이하이면 1,036,800개로 연장 | 30일 → 60일 | 한꺼번에 만료되면 차입과 청산이 거래의 쓰기 한도를 넘음 |
+
+- 컨트랙트도 코드가 100,000개 미만으로 남으면 사용자 거래에서 연장함. 코드 기준을 이보다 높게 두어 Keeper가 먼저 비용을 부담함
+- 코드는 같은 버전을 쓰는 모든 마켓이 공유하므로 마켓 수만큼 비용이 늘지 않음
+- 모든 코드가 만료된 배포는 인스턴스도 함께 만료되어 자동 탐색이 중단될 수 있음. 이때는 `discovery`를 생략하고 `contracts`에 주소와 `wasm_hash`를 명시한 설정을 `--execute`로 실행해 하나씩 복원함. 이후 차입이나 청산을 다시 제출함
+- [통합 테스트](../../tests/integration/src/ttl.rs)에서 한도 초과와 나눠 복원한 뒤의 차입을 확인함
 
 ## Registry와 이벤트 기반 자동 등록
 
@@ -41,6 +54,7 @@
 
 | 관리 대상 | 등록 및 해제 기준 |
 |---|---|
+| 공유 코드 | 각 인스턴스의 실행 코드와 Factory에 저장된 마켓·대여 볼트·담보 볼트 코드를 등록함. RepoRouter와 등록된 마켓의 가격·NAV 어댑터도 포함함. NavOracle이 참조하는 가격 소스의 코드는 `contracts`에 명시함 |
 | RepoMarket | 미상환 채무가 있으면 지정 또는 최초 차입자의 Position·PrincipalTimesStart·LastDraw를 등록함 |
 | LendingVault | Cash·Debt·Accrual을 유지함. 채무가 있을 때 Position·HolderAccrual도 유지함. 지분 잔액·총공급량·보류 수수료는 존재할 때 관리함 |
 | CollateralVault | Accounting에 자유 지분과 시장별 할당이 함께 저장됨. 공유 볼트는 한 번만 점검함 |

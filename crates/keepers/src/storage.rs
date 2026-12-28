@@ -136,7 +136,7 @@ fn maintain(b: &impl Backend, c: &Config, targets: &[Target], execute: bool) -> 
     let mut results = Vec::new();
     for (t, initial) in targets.iter().zip(b.scan(targets)?) {
         let mut row = initial
-            .and_then(|ttl| check(b, t, c.threshold, execute, ttl))
+            .and_then(|ttl| check(b, t, c.ttl(t).threshold, execute, ttl))
             .unwrap_or_else(|_| json!({"status":"failed"}));
         row["target"] = json!(t.label);
         results.push(row);

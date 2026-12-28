@@ -74,6 +74,13 @@ impl Fixture {
     fn instance(&mut self, n: u8, fields: &[(&str, ScVal)]) {
         self.put(n, ScVal::LedgerKeyContractInstance, map(fields, true));
     }
+    fn instance_with_code(&mut self, n: u8, code: u8) {
+        let mut value = map(&[], true);
+        if let ScVal::ContractInstance(ref mut i) = value {
+            i.executable = ContractExecutable::Wasm(Hash([code; 32]));
+        }
+        self.put(n, ScVal::LedgerKeyContractInstance, value);
+    }
     fn set_debt(&mut self, lo: u64) {
         self.put(
             8,
@@ -101,9 +108,13 @@ fn setup() -> (Fixture, Discovery) {
             ("VaultFactory", addr(3)),
             ("Registry", addr(4)),
             ("ProtocolConfig", addr(6)),
+            ("Router", addr(20)),
         ],
     );
-    r.instance(3, &[("MarketFactory", addr(2))]);
+    let vault_code = ScVal::Bytes(vec![43; 32].try_into().unwrap());
+    r.instance(3, &[("MarketFactory", addr(2)), ("Wasm", vault_code)]);
+    r.instance_with_code(20, 44);
+    r.instance_with_code(21, 45);
     r.instance(4, &[("PermissionAdapter", addr(5))]);
     r.instance(5, &[]);
     r.instance(6, &[]);
@@ -125,6 +136,7 @@ fn setup() -> (Fixture, Discovery) {
             ("lender", addr(9)),
             ("designated_borrower", ScVal::Void),
             ("collateral", addr(11)),
+            ("adapter", addr(21)),
         ],
         false,
     );
@@ -168,12 +180,17 @@ fn discovers_active_position_and_transferred_shares_then_reconciles_repayment() 
     let first = discover(&r, &d, &mut h, &mut targets).unwrap();
     assert_eq!(first["open_positions"], 1);
     assert_eq!(first["collateral_vaults"], 1);
+    // 공통 코드 42, 볼트 Factory가 배포할 코드 43, Router 44, 가격 어댑터 45
+    for code in 42..=45 {
+        let expected = Target::code(&name(1), Hash([code; 32])).unwrap();
+        assert_eq!(targets.iter().filter(|t| t.key == expected.key).count(), 1);
+    }
     assert_eq!(
         targets
             .iter()
             .filter(|t| t.label.ends_with(":code"))
             .count(),
-        1
+        4
     );
     for tag in [
         "Position",
@@ -270,11 +287,7 @@ fn keeps_active_code_before_first_use_and_old_market_history() {
             ("NavPolicy", map(&[("adapter", addr(22))], false)),
         ],
     );
-    let mut nav = map(&[], true);
-    if let ScVal::ContractInstance(ref mut i) = nav {
-        i.executable = ContractExecutable::Wasm(Hash([88; 32]));
-    }
-    r.put(22, ScVal::LedgerKeyContractInstance, nav);
+    r.instance_with_code(22, 88);
     let hash = |byte| ScVal::Bytes(vec![byte; 32].try_into().unwrap());
     let active = map(
         &[
@@ -291,6 +304,7 @@ fn keeps_active_code_before_first_use_and_old_market_history() {
             ("VaultFactory", addr(3)),
             ("Registry", addr(4)),
             ("ProtocolConfig", addr(6)),
+            ("Router", addr(20)),
             ("ActiveCode", active),
         ],
     );
@@ -304,4 +318,23 @@ fn keeps_active_code_before_first_use_and_old_market_history() {
     ] {
         assert!(targets.iter().any(|t| t.key == expected.key));
     }
+}
+
+// ActiveCode가 없는 기존 Factory의 마켓도 NAV 어댑터를 사용할 수 있음
+#[test]
+fn keeps_nav_adapter_code_without_active_code() {
+    let (mut r, d) = setup();
+    r.instance(
+        8,
+        &[
+            ("Market", addr(7)),
+            ("Lender", addr(9)),
+            ("NavPolicy", map(&[("adapter", addr(22))], false)),
+        ],
+    );
+    r.instance_with_code(22, 88);
+    let mut targets = vec![];
+    discover(&r, &d, &mut History::default(), &mut targets).unwrap();
+    let expected = Target::code(&name(22), Hash([88; 32])).unwrap();
+    assert!(targets.iter().any(|t| t.key == expected.key));
 }

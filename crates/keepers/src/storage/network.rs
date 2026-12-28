@@ -117,7 +117,7 @@ impl Backend for Network<'_> {
         ]);
         if action == Action::Extend {
             cmd.arg("--ledgers-to-extend")
-                .arg(self.config.extend_to.to_string());
+                .arg(self.config.ttl(t).extend_to.to_string());
         }
         let mut child = cmd
             .stdin(Stdio::null())
