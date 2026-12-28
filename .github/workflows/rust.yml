@@ -25,5 +25,7 @@ jobs:
       - name: Validate oracle configuration
         run: |
           python3 -m unittest discover -s scripts/tests -v
+      - name: Check generated browser documentation
+        run: make docs-check
       - name: Build and test contracts
         run: make test

@@ -214,6 +214,14 @@ npm run testnet:test
 
 `make test` rebuilds the WASMs, runs the local suites and writes `out/protocol-verification/protocol-validation.json` and the [implementation report](docs/protocol-implementation.ko.html). Open the HTML file locally to explore the contract map and call sequences. Run `make protocol-report` to regenerate it from the last results.
 
+Open the [repository browser](docs/visualizations/radius-stellar-browser.html#repository/generator) locally to explore Cargo dependencies, contract client references, integration tests and the last recorded suite results. A successful `make test` refreshes both HTML files in `docs/visualizations/` and `out/visualizations/`.
+
+| Command | Documentation |
+|---|---|
+| `make docs` | Refresh the browser from local source files, Testnet address books and saved test evidence |
+| `make docs-watch` | Regenerate on file changes until stopped with Ctrl+C. Reload the browser to see changes |
+| `make docs-check` | Check for stale generated sections without writing files |
+
 | Command | Checks |
 |---|---|
 | `make test-wasm` | End-to-end calls across compiled Soroban contracts |
@@ -286,6 +294,8 @@ The [standalone asset migration](scripts/README.md#stellar-testnet-assets) uses 
 Use [repo-market-frontend](https://github.com/radiusxyz/repo-market-frontend) through [Sandbox](#stellar-testnet-with-mock-assets) for browser access. The Node.js scripts in this repository run from the command line.
 
 Run `npm ci` and `npm run testnet:status` to compare the [shared and integration deployments](config/testnet/README.md) without signing transactions.
+
+New WTGXX markets in the integration deployment use one mock SEP-40 feed. `IntegrationPrice` supplies both the NAV floor check through `PriceFeedAdapter` and `NavOracle`, and collateral valuation through `PriceAdapter`. Both paths reject prices older than 24 hours. The shared app and the three existing markets retain their fixed ratios and `LocalNav`.
 
 For an isolated RCASH/RCOLL deployment, build the contracts and prepare the CLI configuration. Skip this step when using the shared or integration deployments.
 

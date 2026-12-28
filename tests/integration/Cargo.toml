@@ -16,6 +16,7 @@ soroban-sdk = { workspace = true }
 radius-repo-types = { workspace = true }
 
 [dev-dependencies]
+integration-price = { path = "../../mocks/integration_price" }
 radius-keepers = { path = "../../crates/keepers" }
 serde_json = "1"
 soroban-spec = "=29.0.1"

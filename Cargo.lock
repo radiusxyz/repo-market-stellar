@@ -1714,6 +1714,7 @@ dependencies = [
 name = "radius-integration-tests"
 version = "0.1.0"
 dependencies = [
+ "integration-price",
  "radius-collateral-vault",
  "radius-collateral-vault-factory",
  "radius-fixed-price-adapter",

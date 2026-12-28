@@ -44,7 +44,7 @@ export async function environments() {
   return {shared,integration};
 }
 
-export async function checkLedger(engine, book) {
+export async function checkLedger(engine, book, expectedNav=book.contracts.nav_oracle) {
   const c=book.contracts;
   const network=await engine.rpc.getNetwork();
   assert.equal(network.passphrase,S.Networks.TESTNET);
@@ -72,38 +72,66 @@ export async function checkLedger(engine, book) {
   }
   assert.equal(profile.collateral_vault_factory,c.collateral_vault_factory);
   assert.equal(profile.participants,c.participant_registry);
-  assert.equal(nav.adapter,c.nav_oracle);
-  return {ledger:latestLedger,count:rows.size,router:c.repo_router,factory:c.market_factory,profile};
+  assert.equal(nav.adapter,expectedNav);
+  return {ledger:latestLedger,count:rows.size,router:c.repo_router,factory:c.market_factory,profile,nav};
+}
+
+// 두 어댑터가 같은 WTGXX SAC와 동일한 관측 시각 제한을 사용해야 함
+export function feedConfig(c) {
+  return {collateral:c.collateral,feed:c.integration_price,
+    feed_asset:{tag:'Stellar',values:[c.collateral]},
+    network_id:S.hash(Buffer.from(S.Networks.TESTNET)),decimals:7,max_age:86400n};
+}
+
+export async function checkFeed(engine,c) {
+  const [config,source,nav,legacy]=await Promise.all([
+    engine.read(c.price_adapter,'config'),engine.read(c.nav_oracle,'active_source'),
+    engine.read(c.price_feed_adapter,'config'),engine.read(c.legacy_nav_oracle,'active_source')
+  ]);
+  assert.equal(source,c.price_feed_adapter);
+  assert.equal(legacy,c.local_nav);
+  assert.deepEqual(nav,feedConfig(c));
+  assert.equal(config.factory,c.market_factory);
+  assert.equal(config.mode.tag,'Oracle');
+  const oracle=config.mode.values[0];
+  assert.equal(oracle.backend.tag,'Sep40');
+  assert.deepEqual(oracle.base,{tag:'Other',values:['USD']});
+  for(const k of ['feed','network_id','decimals','max_age'])assert.deepEqual(oracle[k],nav[k],k);
+  for(const [key,code] of Object.entries(assets)){
+    const binding=oracle.bindings.find(b=>b.asset===c[key]);
+    assert.deepEqual(binding?.feed_asset,key==='collateral'?nav.feed_asset:{tag:'Other',values:[code]});
+  }
 }
 
 export async function checkIntegration(engine,book) {
   const c=book.contracts;
   const result=await checkLedger(engine,book);
-  assert.ok(c.integration_price && c.price_adapter);
   assert.equal(result.profile.price_adapter,c.price_adapter);
-  const [config,source,code,permissions]=await Promise.all([
-    engine.read(c.price_adapter,'config'),engine.read(c.nav_oracle,'active_source'),
-    engine.read(c.market_factory,'active_code'),engine.read(c.participant_registry,'permission_adapter')
+  assert.equal(result.nav.floor,9500000n);
+  const [code,permissions]=await Promise.all([
+    engine.read(c.market_factory,'active_code'),engine.read(c.participant_registry,'permission_adapter'),
+    checkFeed(engine,c)
   ]);
   assert.equal(permissions,c.permission_adapter);
-  assert.equal(config.factory,c.market_factory);
-  assert.equal(config.mode.tag,'Oracle');
-  assert.equal(config.mode.values[0].max_age,86400n);
-  assert.equal(config.mode.values[0].feed,c.integration_price);
-  assert.equal(source,c.local_nav);
   assert.equal(code.market_hash.toString('hex'),book.hashes.repo_market);
   assert.equal(code.vault_hash.toString('hex'),book.hashes.lending_vault);
   return result;
 }
 
-export async function prices(engine,book) {
+export async function priceSnapshot(engine,book) {
   const c=book.contracts;
   const results={};
+  const nav=await engine.read(c.nav_oracle,'get_price');
   for (const name of ['cash','usdm1']) {
     const pair=await engine.read(c.price_adapter,'base_ratio',{asset:c.collateral,cash:c[name]});
     assert.ok(Array.isArray(pair) && pair.length===2 && pair.every(n=>n>0n),
       assets[name]+' 환산 실패 · 모의 피드의 가격 및 갱신 시각 확인 필요');
+    assert.deepEqual(pair,[nav,10000000n],assets[name]+' 환산 가격과 NAV 불일치');
     results[assets[name]]=pair;
   }
-  return results;
+  return {nav,ratios:results};
+}
+
+export async function prices(engine,book) {
+  return (await priceSnapshot(engine,book)).ratios;
 }

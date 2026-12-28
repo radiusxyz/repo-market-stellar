@@ -9,12 +9,32 @@
 | `bash scripts/DEPLOY_TESTNET.sh` | Sandbox가 전달한 배포자 키로 Testnet에 모의 자산·계약·정책을 배포하고 v2 `state.json`을 저장함 | Testnet |
 | `make test` / `make protocol-test` | `verify_protocol.py`: 빌드·테스트·증빙 JSON·HTML 생성 | 없음 |
 | `make protocol-report` | `render_protocol_html.py`: 마지막 증빙으로 HTML 재생성 | 없음 |
+| `make docs` | 저장소와 주소록, 저장된 검증 기록을 HTML에 반영함 | 없음 |
+| `make docs-watch` | 실행 중 입력 파일 변경을 감지해 HTML을 갱신함 | 없음 |
+| `make docs-check` | 자동 생성 구간에 차이가 있으면 파일 수정 없이 실패함 | 없음 |
 | `python3 scripts/oracle_profiles.py validate --network testnet` | Testnet 오라클 카탈로그 설정 검사 | 없음 |
 | `python3 scripts/oracle_profiles.py validate --network mainnet` | Mainnet 오라클 카탈로그 설정 검사 | 없음 |
 | `python3 scripts/probe_oracles.py --network both` | 공개 RPC의 인터페이스·필수 함수·네트워크 조회 | 없음 |
 | `KEY_WALLET=로컬별칭 bash scripts/testnet-redstone.sh BTC` | 별도 BTC 피드 읽기 전용 시뮬레이션 | 없음 |
 
 `testnet-redstone.sh`는 WTGXX 가격이나 Radius 배포를 검증하지 않습니다. ABI 함수 확인은 실제 가격 지원·최신성 검증과 다릅니다. `oracle_profiles.py prepare`는 자산별 실제 지원 증빙과 설정이 완성되어야 성공합니다.
+
+### 저장소 구조와 테스트 결과 자동 갱신
+
+- `make docs` 실행 후 [Radius Stellar 구조 → 문서 자동 생성](../docs/visualizations/radius-stellar-browser.html#repository/generator)을 브라우저에서 엶
+- `make docs-watch`는 약 1초 간격으로 변경을 감지함. 브라우저에서 새로고침하고 작업 종료 시 Ctrl+C로 중지함
+- `scripts/browser_docs.py`는 `docs/visualizations/`와 `out/visualizations/`의 `radius-stellar-browser.html`에서 `<!-- AUTO 이름 -->`과 `<!-- END 이름 -->` 사이를 갱신함. 최초 실행 시 로컬 사본이 없으면 docs 원본으로 생성함
+- 설명과 발표 순서는 HTML에서 관리하고 공통 컨트랙트 구조도는 `scripts/contract-overview.html`에서 관리함. 구조도의 수동 배치와 정책 설명은 코드 변경 시 별도 검토함
+
+| 입력 | 반영 범위 |
+| --- | --- |
+| `Cargo.toml` · `contracts/` · `crates/` · `mocks/` | 오프라인 Cargo 메타데이터에서 모듈과 직접 의존성을 수집함. Rust의 `Client::new` 위치와 이름으로 참조 관계를 추정하며 동적 주소나 전체 실행 경로는 확정하지 않음 |
+| `config/testnet/integration.json` | 통합 Testnet 주소록의 네트워크, 준비 상태, C 주소 형식과 중복 여부를 검사함. 실제 배포 상태는 별도 확인함 |
+| `../repo-market-sandbox/deployments/stellar-testnet.json` | 공유 앱 주소를 별도로 갱신함. 파일이 없으면 기존 표시를 유지함. `RADIUS_SHARED_BOOK`으로 경로를 지정한 경우 파일이 없으면 실패함 |
+| `tests/integration/src/` | 소스의 `#[test]` 정의와 위치를 수집함. 조건부 컴파일과 모듈 등록에 따라 실행 수와 다를 수 있음 |
+| `out/protocol-verification/protocol-validation.json` | 마지막으로 저장된 로컬 검증 결과와 소스 해시를 대조함. 기록이 없으면 HTML에 포함된 결과를 유지함 |
+
+테스트 결과를 갱신하려면 `make test`를 실행함. 실패로 검증이 중단되면 이전 기록이 남을 수 있으므로 실행 로그를 확인함. 공개 Testnet 거래와 GitHub 이슈의 완료 여부는 자동으로 변경하지 않음
 
 ## Sandbox 로컬 배포
 
@@ -126,7 +146,8 @@ cargo test -p radius-integration-tests --locked --offline -- --exact test::vault
 
 - 공유 앱과 통합 검증은 [서로 다른 주소록](../config/testnet/README.md)을 사용함
 - `npm run testnet:status`는 서명 없이 원장과 두 주소록, 가격 및 예시 계정 자격을 대조함
-- `npm run testnet:test`는 네트워크 연결 없이 주소 혼용과 자격 오류 차단을 검사함
+- 신규 통합 마켓에서 `IntegrationPrice`의 WTGXX 가격이 NAV와 담보 환산에 함께 반영됨. `testnet:status`의 `feed`, `nav`, `aboveFloor`, `ratios`로 확인함
+- `npm run testnet:test`는 네트워크 연결 없이 주소 혼용, 가격원 불일치와 자격 오류 차단을 검사함
 - `node scripts/console/testnet-flows.mjs`는 통합 환경에서 만기·환매와 동결·복구 거래를 실행함
   - `RADIUS_INTEGRATION_KEYS_DIR`에 전용 `issuer`·`lender`·`borrower` 키 파일이 있는 비공개 디렉터리를 지정함
   - 모의 USDC 10개와 WTGXX 10개, 차입자 이자 지급용 현금, 유효한 승인 및 1 USD 가격이 필요함
