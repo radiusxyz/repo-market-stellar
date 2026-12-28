@@ -142,6 +142,26 @@ fn settlement_restores_archived_market_data_while_code_is_live() {
     }
 }
 
+// Keeper가 끝난 마켓을 제외해 코드와 데이터가 모두 보관돼도 담보와 대여금을 찾을 수 있음
+#[test]
+fn funds_can_be_claimed_from_an_ended_market_after_everything_is_archived() {
+    let f = network();
+    let p = terms(&f, 90);
+    let (market, lv) = start(&f, &p);
+    keep_code(&f, &market, &lv);
+    wait_until(&f, p.maturity);
+    f.market_at(&market).repay(&f.a, &f.a);
+    wait_until(&f, f.e.ledger().timestamp() + 200 * DAY);
+    assert!(code_ttls(&f).iter().all(|ttl| *ttl < 0));
+    for contract in [&market, &lv, &f.cv] {
+        assert!(entries(&f, contract).iter().all(|(_, ttl)| *ttl < 0));
+    }
+    let lending = radius_lending_vault::LendingVaultClient::new(&f.e, &lv);
+    let shares = lending.balance(&f.b);
+    assert!(lending.redeem(&shares, &f.b, &f.b, &f.b) > 20_000);
+    RepoRouterClient::new(&f.e, &f.router).withdraw(&f.a, &market, &10_000);
+}
+
 // 모든 코드가 보관된 뒤에는 한 거래의 쓰기 한도를 넘어 차입할 수 없음
 #[test]
 #[should_panic(expected = "ExceededLimit")]

@@ -43,6 +43,9 @@ pub(super) struct History {
     approvals: BTreeSet<(String, String)>,
     #[serde(skip)]
     created: BTreeSet<(String, String)>,
+    // 만기 후 채무가 없는 마켓. 다시 차입할 수 없으므로 이후 읽거나 연장하지 않음
+    #[serde(default)]
+    ended: BTreeSet<String>,
     pub vaults: BTreeSet<(String, String)>,
     pub holders: BTreeMap<String, BTreeSet<String>>,
 }
@@ -289,6 +292,43 @@ fn stored_code(owner: &str, name: &str, value: &ScVal) -> Result<Target> {
     Ok(target)
 }
 
+fn has_debt(v: &ScVal) -> Result<bool> {
+    match v {
+        ScVal::I128(n) if n.hi >= 0 => Ok(n.hi != 0 || n.lo != 0),
+        _ => Err("부채 원장 형식 오류".into()),
+    }
+}
+
+// 진행 중인 상위 마켓이 지분을 담보로 쓰는 하위 마켓은 채무가 없어도 끝난 것으로 보지 않음.
+// 상위 마켓은 항상 하위 마켓보다 나중에 등록되므로 역순으로 한 번만 확인함
+fn mark_ended(
+    r: &impl Reader,
+    h: &mut History,
+    now: u64,
+    markets: &[(String, String, ScVal)],
+) -> Result<()> {
+    let matured = |info: &ScVal| match field(info, "maturity")? {
+        ScVal::U64(at) => Ok::<_, String>(*at <= now),
+        _ => Err("만기 형식 오류".into()),
+    };
+    let mut in_use = BTreeSet::new();
+    for (market, lv, info) in markets.iter().rev() {
+        if h.ended.contains(market) {
+            continue;
+        }
+        if matured(info)?
+            && !in_use.contains(lv)
+            && !has_debt(&lookup(r, &[data(lv, "Debt", &[])?])?[0])?
+        {
+            h.ended.insert(market.clone());
+            h.holders.remove(lv);
+        } else {
+            in_use.insert(id(field(info, "collateral")?)?);
+        }
+    }
+    Ok(())
+}
+
 fn same(v: &ScVal, expected: &str) -> Result<()> {
     if id(v)? != expected {
         return Err(format!("등록된 연결 주소 불일치 {expected}"));
@@ -304,7 +344,12 @@ pub(super) fn discover(
     h: &mut History,
     targets: &mut Vec<Target>,
 ) -> Result<Value> {
-    let end = ledger(&r.call("getLatestLedger", json!({}))?["sequence"])?;
+    let latest = r.call("getLatestLedger", json!({}))?;
+    let end = ledger(&latest["sequence"])?;
+    let now: u64 = latest["closeTime"]
+        .as_str()
+        .and_then(|s| s.parse().ok())
+        .ok_or("원장 시각 오류")?;
     let start = h.next.max(d.from_ledger);
     if end < start {
         return Err("시작 원장 또는 네트워크 초기화 확인 필요".into());
@@ -316,11 +361,13 @@ pub(super) fn discover(
     same(entry(&roots[2], "MarketFactory")?, mf)?;
     // 기존 Factory에는 ActiveCode와 마켓별 배포 이력이 없음
     let active = entry(&roots[1], "ActiveCode").ok();
-    if let Some(code) = active {
-        // 아직 신규 마켓이 없는 버전의 실행 코드도 유지함
-        for field_name in ["market_hash", "vault_hash"] {
-            targets.push(stored_code(mf, field_name, field(code, field_name)?)?);
-        }
+    // 진행 중인 마켓이 없어도 신규 마켓이 사용할 코드를 유지함
+    for (field_name, old_key) in [("market_hash", "MarketHash"), ("vault_hash", "VaultHash")] {
+        let hash = match active {
+            Some(code) => field(code, field_name)?,
+            None => entry(&roots[1], old_key)?,
+        };
+        targets.push(stored_code(mf, field_name, hash)?);
     }
     // 첫 담보 볼트를 배포하기 전에도 볼트 코드를 유지함
     targets.push(stored_code(vf, "Wasm", entry(&roots[2], "Wasm")?)?);
@@ -332,9 +379,6 @@ pub(super) fn discover(
     let ScVal::U32(count) = *entry(&roots[0], "Count")? else {
         return Err("마켓 수 형식 오류".into());
     };
-    if count > d.max_markets {
-        return Err("마켓 수가 관리 한도를 초과함".into());
-    }
     let indexes = (0..count)
         .map(|n| data(reg, "Index", &[ScVal::U32(n)]))
         .collect::<Result<Vec<_>>>()?;
@@ -346,22 +390,34 @@ pub(super) fn discover(
         .collect::<Result<Vec<_>>>()?;
     let values = lookup(r, &records)?;
     targets.extend(records);
-    let mut pairs = Vec::new();
-    let mut shares = Vec::new();
+    let mut registered = Vec::new();
     for (market, record) in markets.iter().zip(values) {
         if id(field(&record, "factory")?)? != *mf {
             continue;
         }
-        let lv = field(field(&record, "info")?, "lending_vault")?;
-        let vault = id(lv)?;
+        let info = field(&record, "info")?;
+        let lv = id(field(info, "lending_vault")?)?;
+        registered.push((id(market)?, lv, info.clone()));
+    }
+    mark_ended(r, h, now, &registered)?;
+    let mut pairs = Vec::new();
+    let mut shares = Vec::new();
+    for (market, vault, info) in &registered {
+        if h.ended.contains(market) {
+            continue;
+        }
+        let lv = field(info, "lending_vault")?;
         let args = std::slice::from_ref(lv);
         shares.push(data(reg, "Share", args)?);
         targets.push(data(mf, "Asset", args)?);
         targets.push(data(mf, "ShareLender", args)?);
         if active.is_some() {
-            targets.push(data(mf, "DeployedCode", std::slice::from_ref(market))?);
+            targets.push(data(mf, "DeployedCode", &[address(market)?])?);
         }
-        pairs.push((id(market)?, vault));
+        pairs.push((market.clone(), vault.clone()));
+    }
+    if pairs.len() > d.max_markets as usize {
+        return Err("진행 중인 마켓 수가 관리 한도를 초과함".into());
     }
     let reverse = lookup(r, &shares)?;
     targets.extend(shares);
@@ -392,10 +448,7 @@ pub(super) fn discover(
         .zip(configs.chunks_exact(2))
         .enumerate()
     {
-        let outstanding = match &debts[i] {
-            ScVal::I128(n) if n.hi >= 0 => n.hi != 0 || n.lo != 0,
-            _ => return Err("부채 원장 형식 오류".into()),
-        };
+        let outstanding = has_debt(&debts[i])?;
         same(back, market)?;
         let cfg = entry(&pair[0], "Config")?;
         same(field(cfg, "market_factory")?, mf)?;
@@ -465,7 +518,9 @@ pub(super) fn discover(
             at = stop;
         }
     }
-    if !h.created.iter().all(|pair| pairs.contains(pair)) {
+    let known_pair =
+        |(market, lv): &(String, String)| registered.iter().any(|(m, v, _)| m == market && v == lv);
+    if !h.created.iter().all(known_pair) {
         return Err("생성 이벤트와 등록된 마켓·볼트 불일치".into());
     }
     for (who, asset) in &h.approvals {
@@ -549,7 +604,7 @@ pub(super) fn discover(
     h.next = end;
     Ok(
         json!({"start_ledger":start,"end_exclusive":end,"markets":pairs.len(),"lending_vaults":pairs.len(),
-        "review_missing":unresolved,"market_events":h.created.len(),"open_positions":open_positions,"collateral_vaults":vault_ids.len(),"optional_missing":missing,"targets":targets.len()}),
+        "review_missing":unresolved,"market_events":h.created.len(),"ended_markets":registered.len()-pairs.len(),"open_positions":open_positions,"collateral_vaults":vault_ids.len(),"optional_missing":missing,"targets":targets.len()}),
     )
 }
 
