@@ -78,7 +78,7 @@ pub struct AdapterConfig {
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 #[repr(u32)]
-pub enum Error {
+pub enum PriceAdapterError {
     InvalidConfig = 200,
     UnsupportedPrice = 201,
     MissingPrice = 202,
@@ -91,6 +91,9 @@ pub enum Error {
     InvalidUpdate = 209,
     Replay = 210,
 }
+// 기존 Rust 호출 경로를 유지하고 WASM에서는 공통 Error와 이름을 구분함
+pub use PriceAdapterError as Error;
+
 #[contracttype]
 #[derive(Clone)]
 enum Key {

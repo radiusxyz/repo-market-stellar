@@ -4,6 +4,7 @@ members = [
   "contracts/*",
   "crates/*",
   "tests/integration",
+  "mocks/integration_price",
 ]
 # LocalNav keeps its own manifest, lock file and release profile for the standalone ledger.
 exclude = ["mocks/local_nav", "vendor"]

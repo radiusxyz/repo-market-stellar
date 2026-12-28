@@ -7,6 +7,34 @@ use super::*;
 use radius_collateral_vault::CollateralVaultClient;
 use radius_lending_vault::LendingVaultClient;
 
+// 공통 Error와 어댑터 오류가 같은 이름으로 노출되면 SDK 바인딩에서 구분할 수 없음
+#[test]
+fn adapter_error_specs_have_distinct_names_and_stable_codes() {
+    use soroban_sdk::xdr::ScSpecEntry;
+    use std::string::ToString;
+
+    for (wasm, expected_name, codes) in [
+        (ADAPTER, "PriceAdapterError", 200..=210),
+        (NAV_ADAPTER, "PriceFeedAdapterError", 1..=6),
+    ] {
+        let mut common = 0;
+        let mut adapter = 0;
+        for entry in soroban_spec::read::from_wasm(wasm).unwrap() {
+            if let ScSpecEntry::UdtErrorEnumV0(error) = entry {
+                match error.name.to_string().as_str() {
+                    "Error" => common += 1,
+                    name if name == expected_name => {
+                        adapter += 1;
+                        assert!(error.cases.iter().map(|case| case.value).eq(codes.clone()));
+                    }
+                    name => panic!("unexpected error type {name}"),
+                }
+            }
+        }
+        assert_eq!((common, adapter), (1, 1), "{expected_name}");
+    }
+}
+
 mod accounting {
     use super::*;
 

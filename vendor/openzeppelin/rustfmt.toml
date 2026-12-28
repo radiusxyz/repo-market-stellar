@@ -1,0 +1,2 @@
+# 원본의 짧은 구조체와 함수 호출을 한 줄로 유지함
+use_small_heuristics = "Max"

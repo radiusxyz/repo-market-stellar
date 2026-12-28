@@ -18,9 +18,8 @@ jobs:
         run: rustup show
       - uses: stellar/actions/rust-cache@main
       - uses: stellar/stellar-cli@v30.0.1
-      # The workspace excludes vendor/, so this checks only our crates. --all would also format vendor/ path dependencies.
       - name: Check formatting
-        run: cargo fmt -- --check
+        run: cargo fmt --all -- --check
       - name: Fetch locked dependencies for offline Rust tests
         run: cargo fetch --locked
       - name: Validate oracle configuration

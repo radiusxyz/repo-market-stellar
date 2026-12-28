@@ -41,7 +41,7 @@ pub struct FeedConfig {
 #[contracterror]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
-pub enum Error {
+pub enum PriceFeedAdapterError {
     InvalidConfig = 1,
     FeedUnavailable = 2,
     InvalidPrice = 3,
@@ -49,6 +49,9 @@ pub enum Error {
     FuturePrice = 5,
     FeedMismatch = 6,
 }
+// 기존 Rust 호출 경로를 유지하고 WASM에서는 공통 Error와 이름을 구분함
+pub use PriceFeedAdapterError as Error;
+
 #[contracttype]
 #[derive(Clone)]
 enum Key {
