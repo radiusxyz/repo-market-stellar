@@ -55,7 +55,7 @@
 - 전용 계정의 유지보수 거래는 복원 1건과 연장 17건임. 합계 22.5371658 Testnet XLM을 지출함. 배포·거래 참여 계정의 비용은 제외함
 - 신규 배포에서 Wasm 13개, 인스턴스 13개, 영속 항목 27개를 식별함. 선택 항목 2개는 별도 제외함
 - 로그인 작업 설치 직후, 수동 재실행과 15시 05분 예약 실행이 성공함. 예약 실행에서 미상환 포지션 1건을 포함한 53개 항목이 모두 정상이라 추가 거래가 없었음
-- [설정과 장애 대응](README.md) · [Stellar 저장 방식 및 복원](https://developers.stellar.org/docs/build/guides/storage/choosing-the-right-storage)
+- [설정과 장애 대응](../../crates/keepers/examples/README.md) · [Stellar 저장 방식 및 복원](https://developers.stellar.org/docs/build/guides/storage/choosing-the-right-storage)
 
 ## 이전 배포 · 읽기 전용 탐색
 
@@ -77,4 +77,4 @@
 - MarketRegistry `CDD4BOZIXEEIDGMDVSA3AXLONZPWPJ22LFT4R4VKL4FDUTYFOGGNLVNK`
 - MarketFactory `CAJQRGKOXPQMTJOPLWYOON3P7A2LYPNHYN7T4LH3NUG3KHTUNJWFQ2LP`
 - CollateralVaultFactory `CDXWDCIRZO5JWTUHUTGAKI3BTV2IJMO2UE5T54QRDXCJL2YVEESOL5T7`
-- [설정과 재실행 방법](README.md) · [마켓 생성 거래](../../tests/integration/src/market_pricing/README.md)
+- [설정과 재실행 방법](../../crates/keepers/examples/README.md) · [마켓 생성 거래](../../tests/integration/src/market_pricing/README.md)

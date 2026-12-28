@@ -10,7 +10,7 @@ import { acquireLock } from './lock.mjs';
 
 const directory = ROOT + 'out/testnet-assets';
 const active = ROOT + 'out/wtgxx-sandbox-kyc/deployment/state.json';
-const profile = ROOT + 'config/assets/repo-wisdomtree-sandbox.json';
+const profile = ROOT + 'config/testnet-wisdomtree.json';
 const namespace = 'radius-testnet-usdc-usdm1-wtgxx-v1';
 const codes = {cash:'USDC', usdm1:'USDM1', collateral:'WTGXX'};
 const order = deploymentOrder.filter(n => !['permission_adapter','price_feed_adapter','nav_oracle'].includes(n));

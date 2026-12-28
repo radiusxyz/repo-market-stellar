@@ -69,7 +69,7 @@ cargo test --locked -p radius-integration-tests --lib wasm_mock_kyc_and_nav_gate
 
 ### 2026-12-24 공개 Testnet · 기존 모의 마켓 A
 
-[거래 해시와 시뮬레이션 기록](../../../../config/assets/v002-mock-nav-kyc.json)에서 금액과 가격은 소수점 7자리 기준 최소 단위로 기록함
+[거래 해시와 시뮬레이션 기록](../../../../docs/testnet-records/v002-mock-nav-kyc.json)에서 금액과 가격은 소수점 7자리 기준 최소 단위로 기록함
 
 | 원장 | 모의 KYC | WTGXX NAV (USD) | RepoRouter.open 시뮬레이션 |
 | ---: | --- | ---: | --- |

@@ -29,7 +29,7 @@
 | 입력 | 반영 범위 |
 | --- | --- |
 | `Cargo.toml` · `contracts/` · `crates/` · `mocks/` | 오프라인 Cargo 메타데이터에서 모듈과 직접 의존성을 수집함. Rust의 `Client::new` 위치와 이름으로 참조 관계를 추정하며 동적 주소나 전체 실행 경로는 확정하지 않음 |
-| `config/testnet/integration.json` | 통합 Testnet 주소록의 네트워크, 준비 상태, C 주소 형식과 중복 여부를 검사함. 실제 배포 상태는 별도 확인함 |
+| `config/testnet-integration.json` | 통합 Testnet 주소록의 네트워크, 준비 상태, C 주소 형식과 중복 여부를 검사함. 실제 배포 상태는 별도 확인함 |
 | `../repo-market-sandbox/deployments/stellar-testnet.json` | 공유 앱 주소를 별도로 갱신함. 파일이 없으면 기존 표시를 유지함. `RADIUS_SHARED_BOOK`으로 경로를 지정한 경우 파일이 없으면 실패함 |
 | `tests/integration/src/` | 소스의 `#[test]` 정의와 위치를 수집함. 조건부 컴파일과 모듈 등록에 따라 실행 수와 다를 수 있음 |
 | `out/protocol-verification/protocol-validation.json` | 마지막으로 저장된 로컬 검증 결과와 소스 해시를 대조함. 기록이 없으면 HTML에 포함된 결과를 유지함 |
@@ -50,7 +50,7 @@
 - 배포 단계와 정책은 로컬과 같으며 `deploy_steps.sh`를 함께 사용함. 배포자가 USDC·USDM1·WTGXX 모의 자산을 발행함
 - Sandbox는 `STELLAR_DEPLOYER_KEY`, `STELLAR_DEPLOYMENT_STATE_PATH`, `STELLAR_TESTNET_RPC_URL`을 전달함. 비밀키는 환경 변수로만 받고 출력과 `state.json`에 남기지 않음
 - 중단 후 다시 실행하면 이어서 진행함. 계약 WASM이 바뀌면 새 주소에 배포하고 자산은 그대로 사용함
-- 실제 자산을 쓰려면 `--profile profiles/stellar-testnet-wisdomtree.yaml deploy`를 실행함. Sandbox가 `STELLAR_TESTNET_ASSETS=wisdomtree`를 전달하고, 스크립트가 `config/assets/repo-wisdomtree-sandbox.json`의 Circle USDC, USDM1, WisdomTree Sandbox WTGXX를 등록함. 모의 배포와는 주소가 겹치지 않음
+- 실제 자산을 쓰려면 `--profile profiles/stellar-testnet-wisdomtree.yaml deploy`를 실행함. Sandbox가 `STELLAR_TESTNET_ASSETS=wisdomtree`를 전달하고, 스크립트가 `config/testnet-wisdomtree.json`의 Circle USDC, USDM1, WisdomTree Sandbox WTGXX를 등록함. 모의 배포와는 주소가 겹치지 않음
 - 실제 자산 배포도 담보 환산은 1:1 고정이고 NAV는 `LocalNav` 모의 값임. CollateralVault가 WTGXX를 보유하려면 WisdomTree의 주소 승인이 별도로 필요함
 - `--fund`는 모의 자산 배포에서만 동작함
 - `--fund G...`는 해당 계정에 모의 자산을 각 10,000씩 보내고 WTGXX 담보 사용을 승인함. 지갑에 세 자산의 신뢰선이 먼저 있어야 함
@@ -144,7 +144,7 @@ cargo test -p radius-integration-tests --locked --offline -- --exact test::vault
 
 브라우저 화면은 [repo-market-sandbox](https://github.com/radiusxyz/repo-market-sandbox)에서 `start --frontend`로 [repo-market-frontend](https://github.com/radiusxyz/repo-market-frontend)를 실행함. 이 저장소의 `scripts/console/`은 Node.js CLI와 검증 코드를 제공함
 
-- 공유 앱과 통합 검증은 [서로 다른 주소록](../config/testnet/README.md)을 사용함
+- 공유 앱과 통합 검증은 [서로 다른 주소록](../config/README.md)을 사용함
 - `npm run testnet:status`는 서명 없이 원장과 두 주소록, 가격 및 예시 계정 자격을 대조함
 - `npm run testnet:test`는 네트워크 연결 없이 주소 혼용과 자격 오류 차단을 검사함
 - `node scripts/console/testnet-flows.mjs`는 통합 환경에서 만기·환매와 동결·복구 거래를 실행함
@@ -175,7 +175,7 @@ node scripts/check_repo_feeds.mjs --network testnet --pair USDC/USD --max-age 86
 
 ## 운영 자동화와 Keeper
 
-[Rust Keeper 실행 안내](../crates/keepers/README.md) · [TTL 설정과 복원 절차](../config/maintenance/README.md)
+[Rust Keeper 실행 안내](../crates/keepers/README.md) · [TTL 설정과 복원 절차](../crates/keepers/examples/README.md)
 
 - `radius-keepers storage`는 지정한 RPC에서 코드·인스턴스·영구 키의 TTL을 검사함
 - `radius-keepers fee`와 `radius-keepers liquidation`은 Standalone 마켓의 보류 수수료와 청산 가능 포지션을 확인함
@@ -186,7 +186,7 @@ node scripts/check_repo_feeds.mjs --network testnet --pair USDC/USD --max-age 86
 
 ## Stellar Testnet assets
 
-- `config/assets/repo-wisdomtree-sandbox.json`에서 Circle USDC와 프런트엔드의 USDM1을 현금 자산으로, WisdomTree Sandbox WTGXX를 담보로 사용함
+- `config/testnet-wisdomtree.json`에서 Circle USDC와 프런트엔드의 USDM1을 현금 자산으로, WisdomTree Sandbox WTGXX를 담보로 사용함
 - 이 배포를 프론트에서 조회하려면 `out/wtgxx-sandbox-kyc/deployment/state.json` 경로를 frontend의 `STELLAR_TESTNET_STATE_PATH`로 지정함
 - 프런트엔드의 `STELLAR_TESTNET_USDM1_ISSUER`를 자산 프로필의 `usdm1.issuer`와 일치시킴
 - 배포 명령은 기존 KYC 배포를 보유한 환경에서만 사용함. 신규 환경은 검증할 Testnet 주소록을 먼저 준비함

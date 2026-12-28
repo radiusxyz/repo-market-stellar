@@ -84,7 +84,7 @@ export async function inspect(profile, {maxAge, source, pair}={}) {
 async function main() {
   const args=process.argv.slice(2);const option=(name,fallback)=>{const i=args.indexOf(name);return i<0?fallback:args[i+1];};
   const network=option('--network','mainnet');if(!['mainnet','testnet'].includes(network))throw Error('Invalid network');
-  const profile=JSON.parse(await readFile(option('--profile',`config/oracles/${network}.json`),'utf8'));
+  const profile=JSON.parse(await readFile(option('--profile',`config/oracles-${network}.json`),'utf8'));
   if(profile.network!==network)throw Error('Profile/network mismatch');
   const pair=option('--pair',undefined);
   if(args.includes('--pair') && (!pair || args.includes('--provider') || args.includes('--dataset')))

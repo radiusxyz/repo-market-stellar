@@ -181,7 +181,7 @@ Build [the Rust keeper binary](crates/keepers/README.md) with `cargo build --loc
 
 | Command | Purpose | Network |
 |---|---|---|
-| `radius-keepers storage` | Check TTL, restore archived entries and extend storage | [Configured RPC and passphrase](config/maintenance/README.md) |
+| `radius-keepers storage` | Check TTL, restore archived entries and extend storage | [Configured RPC and passphrase](crates/keepers/examples/README.md) |
 | `radius-keepers fee` | Retry deferred fees after the recipient regains authorization | Standalone |
 | `radius-keepers liquidation` | Preview and settle eligible positions within configured limits | Standalone |
 
@@ -275,7 +275,7 @@ profile=profiles/stellar-testnet.yaml
 
 ### Stellar Testnet assets
 
-The [asset profile](config/assets/repo-wisdomtree-sandbox.json) lists each issuer and its Stellar Asset Contract (SAC). The frontend and the sandbox must resolve the same three contract IDs.
+The [asset profile](config/testnet-wisdomtree.json) lists each issuer and its Stellar Asset Contract (SAC). The frontend and the sandbox must resolve the same three contract IDs.
 
 | Address book key | Role | Issuer source |
 |---|---|---|
@@ -293,7 +293,7 @@ The [standalone asset migration](scripts/README.md#stellar-testnet-assets) uses 
 
 Use [repo-market-frontend](https://github.com/radiusxyz/repo-market-frontend) through [Sandbox](#stellar-testnet-with-mock-assets) for browser access. The Node.js scripts in this repository run from the command line.
 
-Run `npm ci` and `npm run testnet:status` to compare the [shared and integration deployments](config/testnet/README.md) without signing transactions.
+Run `npm ci` and `npm run testnet:status` to compare the [shared and integration deployments](config/README.md) without signing transactions.
 
 For an isolated RCASH/RCOLL deployment, build the contracts and prepare the CLI configuration. Skip this step when using the shared or integration deployments.
 

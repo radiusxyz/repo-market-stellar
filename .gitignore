@@ -24,8 +24,3 @@ __pycache__/
 
 /artifacts/
 
-# Storage Keeper runtime state
-/config/maintenance/*.lock
-/config/maintenance/*.status.json
-/config/maintenance/*.discovery.json
-/config/maintenance/*.discovery.json.tmp

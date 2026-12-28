@@ -16,7 +16,7 @@ test('exact Stellar asset identity is encoded, never replaced with a ticker',()=
  assert.deepEqual(S.scValToNative(assetArg(address)),['Stellar',address]);
  assert.throws(()=>assetArg('USDM1'));
 });
-const profile=JSON.parse(readFileSync(new URL('../config/oracles/testnet.json',import.meta.url)));
+const profile=JSON.parse(readFileSync(new URL('../config/oracles-testnet.json',import.meta.url)));
 const feed=profile.providers.chainlink.contracts.find(c=>c.dataset==='data_feeds').feeds['USDC/USD'];
 test('USDC/USD reads only the configured Chainlink round and preserves precision',async()=>{
   const calls=[];

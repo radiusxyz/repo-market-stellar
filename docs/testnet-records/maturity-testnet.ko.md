@@ -66,5 +66,5 @@
 
 - `make protocol-test`로 통합 테스트 182건을 포함해 379건 통과함. 배포된 WASM 13개와 빌드 결과의 SHA-256을 대조함
 - 실행 당시 Testnet RPC에서 거래 10건의 해시·서명·호출·이벤트를 확인함. 시뮬레이션 24건은 거래로 제출하지 않음
-- `node --test config/maintenance/maturity-testnet.test.mjs`로 저장된 수량, 시각, 전송 내역과 잔액을 오프라인 대조함. 원본 서명은 저장하지 않음
+- `node --test docs/testnet-records/maturity-testnet.test.mjs`로 저장된 수량, 시각, 전송 내역과 잔액을 오프라인 대조함. 원본 서명은 저장하지 않음
 - 외부 발행 자산·실제 NAV·브라우저 지갑 승인 검증은 v0.0.3 범위임. [#16](https://github.com/radiusxyz/repo-market-stellar/issues/16)의 공개 Testnet 보관 데이터 복원 후 정산은 별도 배포에서 검증해야 함
