@@ -41,7 +41,9 @@
 - `make build` 후 `bash scripts/DEPLOY_LOCAL.sh --check`로 Stellar CLI와 그 버전, jq, curl, shasum과 프로토콜 WASM을 확인함
 - `repo-market-sandbox`에서 `--profile profiles/stellar-local.yaml start`를 실행하면 로컬 노드가 시작되고 Sandbox가 배포 스크립트를 호출함
 - Sandbox는 `STELLAR_SANDBOX_NETWORK=stellar-local`, `STELLAR_LOCAL_RUNTIME`과 배포 결과의 절대 경로 `STELLAR_LOCAL_STATE_PATH`를 전달함
-- 스크립트는 `http://127.0.0.1:8000/rpc`의 독립 원장을 확인하고 `scripts/local_nav`를 빌드함. 기존 계정과 호환되는 개발용 키로 USDC·USDM1·WTGXX를 발행하고 계약 초기화와 정책 등록을 수행함
+- 스크립트는 `http://127.0.0.1:8000/rpc`의 독립 원장을 확인하고 모의 가격 피드 `mocks/integration_price`를 빌드함. 기존 계정과 호환되는 개발용 키로 USDC·USDM1·WTGXX를 발행하고 계약 초기화와 정책 등록을 수행함
+- NAV는 `IntegrationPrice` 모의 피드 → PriceFeedAdapter → NavOracle 순서로 읽음. 가격은 1 USD로 시작하며 마지막 `set_price` 후 72시간(`deploy_steps.sh`의 `nav_max_age`)이 지나면 만료되어 신규 예치와 차입이 거절됨. 기존 상환에는 NAV 검사가 없음
+- 만료된 가격은 배포자 키로 `stellar contract invoke --id <integration_price 주소> -- set_price --price 10000000`을 호출해 갱신함. 주소는 `state.json`의 `contracts.integration_price`임. 자동 갱신은 없음
 - `steps.json`에 각 거래 진행 상태를 기록함. 중단 후 같은 프로필에서 `start`를 다시 실행하면 이전 거래를 확인하고 이어서 진행함. 완료 시 Sandbox가 `state.json`의 주소를 읽어 배포를 검증함
 
 ## Sandbox Testnet 배포
@@ -51,7 +53,7 @@
 - Sandbox는 `STELLAR_DEPLOYER_KEY`, `STELLAR_DEPLOYMENT_STATE_PATH`, `STELLAR_TESTNET_RPC_URL`을 전달함. 비밀키는 환경 변수로만 받고 출력과 `state.json`에 남기지 않음
 - 중단 후 다시 실행하면 이어서 진행함. 계약 WASM이 바뀌면 새 주소에 배포하고 자산은 그대로 사용함
 - 실제 자산을 쓰려면 `--profile profiles/stellar-testnet-wisdomtree.yaml deploy`를 실행함. Sandbox가 `STELLAR_TESTNET_ASSETS=wisdomtree`를 전달하고, 스크립트가 `config/testnet-wisdomtree.json`의 Circle USDC, USDM1, WisdomTree Sandbox WTGXX를 등록함. 모의 배포와는 주소가 겹치지 않음
-- 실제 자산 배포도 담보 환산은 1:1 고정이고 NAV는 `LocalNav` 모의 값임. CollateralVault가 WTGXX를 보유하려면 WisdomTree의 주소 승인이 별도로 필요함
+- 실제 자산 배포도 담보 환산은 1:1 고정이고 NAV는 `IntegrationPrice` 모의 값임. 가격 만료와 갱신 방법은 로컬 배포와 같음. CollateralVault가 WTGXX를 보유하려면 WisdomTree의 주소 승인이 별도로 필요함
 - `--fund`는 모의 자산 배포에서만 동작함
 - `--fund G...`는 해당 계정에 모의 자산을 각 10,000씩 보내고 WTGXX 담보 사용을 승인함. 지갑에 세 자산의 신뢰선이 먼저 있어야 함
 

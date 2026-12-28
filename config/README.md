@@ -54,7 +54,7 @@ IntegrationPrice · WTGXX/USD
 - 모의 피드는 7자리 정수로 가격을 기록함. 전용 관리자만 `set_price` 호출 가능함
 - 1 USD는 `10000000`, 0.83 USD는 `8300000`임. 갱신 후 24시간을 초과하면 두 경로 모두 조회를 거절함. 신규 진입과 가격 기반 청산 판단이 중단되며 기존 상환에는 NAV 검사가 없음
 - 가격 변경은 같은 피드를 사용하는 모든 마켓에 적용됨. 진행 중인 다른 거래를 먼저 확인하고 시나리오 간 기준 가격을 복원함. 자동 갱신은 설정하지 않음
-- 기존 마켓 A·B·C는 `legacy_nav_oracle → local_nav`와 FixedPriceAdapter를 유지함. 공유 앱의 가격 설정도 유지함. 새 설정은 이후 생성하는 WTGXX 기초 마켓에 적용됨
+- 기존 마켓 A·B·C는 `legacy_nav_oracle → local_nav`와 FixedPriceAdapter를 유지함. `local_nav`는 이미 배포된 컨트랙트이며 소스는 저장소에서 삭제함. 공유 앱의 가격 설정도 유지함. 새 설정은 이후 생성하는 WTGXX 기초 마켓에 적용됨
 
 ### 2026-12-28 공개 Testnet 변경 기록
 

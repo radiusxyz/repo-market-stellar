@@ -6,8 +6,7 @@ members = [
   "test-suites",
   "mocks/integration_price",
 ]
-# LocalNav keeps its own manifest, lock file and release profile for the standalone ledger.
-exclude = ["mocks/local_nav", "vendor"]
+exclude = ["vendor"]
 
 [workspace.package]
 version = "0.1.0"

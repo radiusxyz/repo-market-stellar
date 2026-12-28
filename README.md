@@ -107,7 +107,7 @@ debt_due × 10,000 < quoted_collateral_value × borrow_ltv_bps
 For example, the local adapter values 1,000 mock WTGXX at 1,000 mock USDC. At 92% LTV, the limit is 920 USDC. A 900 USDC draw at 6% APR for 30 days on ACT/360 owes 904.50 USDC at maturity and passes this check. A debt of exactly 920 USDC fails.
 
 - **Valuation.** The default adapter converts listed base assets at 1:1 after adjusting for decimals. For pledged shares, the market adds available cash to the smaller of the lower market’s net accrued receivable and collateral value. It applies the vault’s virtual asset and share offsets before valuing the pledged fraction.
-- **NAV floor.** Cash deposits, share mints and every draw require a positive NAV at or above the configured floor. A missing or stale feed blocks entry. The local deployment uses `LocalNav`. The standalone Testnet CLI expects a compatible on-chain USD feed.
+- **NAV floor.** Cash deposits, share mints and every draw require a positive NAV at or above the configured floor. A missing or stale feed blocks entry. The Sandbox deployments read the mock `IntegrationPrice` feed through `PriceFeedAdapter`, and its price expires 72 hours after the last `set_price`. The standalone Testnet CLI expects a compatible on-chain USD feed.
 - **Source changes.** The owner can propose a source, wait for the configured delay, approve it and activate it. All markets using that `NavOracle` then read the new source while retaining their own floor.
 
 ## Vaults and shares
@@ -173,7 +173,7 @@ An exhausted allocation still requires full payment. The legacy market entry poi
 
 Every contract folder uses the same source layout. `lib.rs` only declares the modules. `contract.rs` holds the contract type and all entry points. `storage.rs` holds the keys, stored types and TTL constants, and `errors.rs`, `events.rs` and `dependencies.rs` hold the error codes, events and clients of other contracts where a contract has them. Larger contracts add feature modules such as `accounting.rs`, `liquidation.rs` and `valuation.rs`. Unit tests stay in `test.rs`.
 
-The standard build produces 13 protocol WASMs and a separate [legacy price adapter](contracts/price_adapter/) for regression tests. The [local NAV contract](mocks/local_nav/) is built separately for standalone deployments.
+The standard build produces 13 protocol WASMs and a separate [legacy price adapter](contracts/price_adapter/) for regression tests. The deploy scripts build the [mock price feed](mocks/integration_price/) separately.
 
 New deployments support [restricted upgrades](docs/contract-upgrades.ko.md). Only `PermissionAdapter` and `NavOracle` can replace their code after at least 24 hours. Changes to shared adapters can affect existing markets. `MarketFactory` selects a versioned code pair for new markets. Existing markets and vaults keep their code.
 

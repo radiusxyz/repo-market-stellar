@@ -120,34 +120,11 @@ fn run_shock(dynamic: bool) {
 #[test]
 fn fixed_quote_blocks_entry_without_repricing() {
     run_shock(false);
-    // 기본 통합 빌드에 포함되지 않는 Standalone용 WASM이 지정되면 같은 검사를 한 번 더 수행함
-    if let Some(path) = std::env::var_os("LOCAL_NAV_TEST_WASM") {
-        standalone_local_nav_wasm_set_price(&std::fs::read(path).expect("read LocalNav WASM"));
-    }
 }
 
 #[test]
 fn dynamic_quote_reprices_and_allows_margin_settlement() {
     run_shock(true);
-}
-
-fn standalone_local_nav_wasm_set_price(wasm: &[u8]) {
-    let f = F::managed_nav();
-    let policy = LendingVaultClient::new(&f.e, &f.lv).nav_policy();
-    let oracle = NavOracleClient::new(&f.e, &policy.adapter);
-    let source = f.e.register(wasm, (f.admin.clone(), f.coll.clone()));
-    oracle.propose_source(&source);
-    f.e.ledger().set_timestamp(f.e.ledger().timestamp() + 60);
-    oracle.approve_source(&source);
-    oracle.set_active_source(&source);
-    compare(&f, false, |price| {
-        f.e.invoke_contract::<()>(
-            &source,
-            &soroban_sdk::Symbol::new(&f.e, "set_price"),
-            (price,).into_val(&f.e),
-        );
-        assert_eq!(oracle.get_price(), price);
-    });
 }
 
 // 두 가격원이 독립적인 경우 NAV 장애와 실제 환산 가격 장애를 구분함

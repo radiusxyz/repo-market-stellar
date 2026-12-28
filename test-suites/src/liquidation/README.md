@@ -64,14 +64,6 @@ RepoRouter.liquidate(market, request)
 - 동적 환산 테스트는 NAV와 담보 평가용 피드에 같은 관측값을 입력함. 0.83달러에서 청산자가 8.0011109 USDC를 내고 9.8366251 WTGXX를 받는지 확인함
 - 장애 테스트에서는 NAV만 누락되면 독립된 담보 가격으로 청산 견적을 조회함. 담보 가격까지 누락되면 청산 견적과 실행이 거절됨. 담보 보충, 만기 상환과 상환 후 인출은 성공함
 
-저장소 루트에서 `make protocol-build` 실행 후 아래 명령으로 기본 Standalone의 [LocalNav](../../../mocks/local_nav/src/lib.rs)까지 검증할 수 있음. `LOCAL_NAV_TEST_WASM`을 생략하면 고정 환산 테스트의 추가 `set_price` 검증만 생략됨
-
-```sh
-mkdir -p out/nav-constraints
-CARGO_TARGET_DIR="$PWD/target/protocol" stellar contract build --manifest-path mocks/local_nav/Cargo.toml --out-dir "$PWD/out/nav-constraints"
-LOCAL_NAV_TEST_WASM="$PWD/out/nav-constraints/local_nav.wasm" cargo test --offline --locked -p radius-integration-tests --lib test::liquidation::nav_shock
-```
-
 ## 재현
 
 저장소 루트에서 다음 명령을 실행함

@@ -17,7 +17,7 @@ export function validateBook(book) {
   const ids = Object.values(book.contracts);
   assert.equal(new Set(ids).size, ids.length);
   for (const field of ['market_factory','repo_router','market_registry','collateral_vault_factory',
-                       'protocol_config','participant_registry','permission_adapter','nav_oracle','local_nav','fixed_price_adapter']) {
+                       'protocol_config','participant_registry','permission_adapter','nav_oracle','fixed_price_adapter']) {
     assert.ok(S.StrKey.isValidContract(book.contracts[field]), field);
   }
   for (const [k,code] of Object.entries(assets)) {

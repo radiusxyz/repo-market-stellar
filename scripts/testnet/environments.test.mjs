@@ -10,6 +10,9 @@ const c=book.contracts;
 
 test('통합 주소록의 Testnet 식별자와 발행자별 SAC를 검증함',()=>{
   validateBook(book);
+  // 새 배포 스크립트의 주소록에는 local_nav가 없음
+  const {local_nav,...current}=c;
+  validateBook({...book,contracts:current});
   assert.throws(()=>validateBook({...book,network:'mainnet'}));
   assert.throws(()=>validateBook({...book,networkId:'other'}));
   assert.throws(()=>validateBook({...book,contracts:{...c,cash:c.usdm1,usdm1:c.cash}}));
