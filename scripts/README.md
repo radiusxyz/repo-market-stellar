@@ -4,7 +4,7 @@
 
 | 명령 | 실행 내용 | 네트워크 거래 제출 |
 | --- | --- | --- |
-| `make build` / `make protocol-build` | `build_protocol.sh`: 현재 프로토콜 WASM을 `artifacts/`에 빌드 | 없음 |
+| `make build` / `make protocol-build` | `build_protocol.sh`: 현재 프로토콜 WASM을 `artifacts/`에 빌드. Stellar CLI가 `stellar_cli.sh`에 정한 버전이 아니면 중단함 | 없음 |
 | `bash scripts/DEPLOY_LOCAL.sh` | Sandbox가 시작한 로컬 원장에서 Stellar CLI로 계정·모의 자산·계약·정책을 설정하고 v2 `state.json`을 저장함 | 로컬 전용 |
 | `bash scripts/DEPLOY_TESTNET.sh` | Sandbox가 전달한 배포자 키로 Testnet에 모의 자산·계약·정책을 배포하고 v2 `state.json`을 저장함 | Testnet |
 | `make test` / `make protocol-test` | `verify_protocol.py`: 빌드·테스트·증빙 JSON·HTML 생성 | 없음 |
@@ -18,7 +18,7 @@
 
 ## Sandbox 로컬 배포
 
-- `make build` 후 `bash scripts/DEPLOY_LOCAL.sh --check`로 Stellar CLI, jq, curl, shasum과 프로토콜 WASM을 확인함
+- `make build` 후 `bash scripts/DEPLOY_LOCAL.sh --check`로 Stellar CLI와 그 버전, jq, curl, shasum과 프로토콜 WASM을 확인함
 - `repo-market-sandbox`에서 `--profile profiles/stellar-local.yaml start`를 실행하면 로컬 노드가 시작되고 Sandbox가 배포 스크립트를 호출함
 - Sandbox는 `STELLAR_SANDBOX_NETWORK=stellar-local`, `STELLAR_LOCAL_RUNTIME`과 배포 결과의 절대 경로 `STELLAR_LOCAL_STATE_PATH`를 전달함
 - 스크립트는 `http://127.0.0.1:8000/rpc`의 독립 원장을 확인하고 `scripts/local_nav`를 빌드함. 기존 계정과 호환되는 개발용 키로 USDC·USDM1·WTGXX를 발행하고 계약 초기화와 정책 등록을 수행함

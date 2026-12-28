@@ -187,7 +187,7 @@ Build [the Rust keeper binary](crates/keepers/README.md) with `cargo build --loc
 
 ## Build and test
 
-Install Rust through rustup, Stellar CLI 30.0.1, Make and Python 3. The console also requires Node.js 22.23.4 or newer and npm. The [toolchain file](rust-toolchain.toml) selects Rust 1.91.1 and the `wasm32v1-none` target.
+Install Rust through rustup, Stellar CLI 30.0.1, Make and Python 3. The console also requires Node.js 22.23.4 or newer and npm. The [toolchain file](rust-toolchain.toml) selects Rust 1.91.1 and the `wasm32v1-none` target. `make build` and the deploy scripts stop on any other Stellar CLI version, because the CLI writes its own version into every WASM and that changes each hash.
 
 ```bash
 git clone https://github.com/radiusxyz/radius-stellar.git
