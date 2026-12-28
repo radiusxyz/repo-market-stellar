@@ -21,7 +21,8 @@ const walkthroughs=[
  step('repo_market','lending_vault','pay_out','holder: H, principal: 이번 원금, due: 약정 채무 증가분','고정 Market 직접 호출 권한','신규·추가 차입 원금을 지급해 내부 현금을 줄이고 원금·원금×실행 시각을 누적합니다. 만기 P2 증가분은 정산 증빙으로 별도 기록합니다.'),
  step('lending_vault','cash','transfer','from: LendingVault, to: H, amount: P1','LendingVault 직접 호출 권한','차입자에게 원금을 지급합니다.'),
  step('repo_router','repo_market','check_account_status','holder: H','공개 조회','기록된 마켓 할당과 P2의 차입 LTV를 확인하는 최종 검사입니다. 실제 잔고는 deposit/lock 또는 추가 담보 없는 경로의 sync_balance에서 동기화합니다.'),
- step('repo_market','fixed_price_adapter','quote','asset: collateral, cash: cash, amount: allocation','공개 조회','P2 × 10000 < 담보 가치 × borrow_ltv를 확인합니다. 동률은 거부하며 LTV 적용 전 교차 곱으로 소수 인정액을 보존합니다. 실패하면 이 거래의 예치·잠금·지급이 모두 롤백됩니다.') ]},
+ step('repo_market','collateral_vault','allocation','market: M','공개 조회','지급 후 마켓별 잠금 지분을 실제 담보 수량으로 환산합니다.'),
+ step('repo_market','fixed_price_adapter','base_ratio','asset: collateral, cash: cash','공개 조회','P2 × 10000 < 담보 가치 × borrow_ltv를 확인합니다. 동률은 거부하며 LTV 적용 전 교차 곱으로 소수 인정액을 보존합니다. 실패하면 이 거래의 예치·잠금·지급이 모두 롤백됩니다.') ]},
  {title:'상환과 퇴장',note:'만기 이후 repay(account, payer)로 납부자가 차입자 채무 전액을 상환합니다. Ethereum은 _msgSender()를 쓰지만 Stellar는 payer를 명시하고 승인합니다. 금액 인자와 부분 상환은 없으며, 수납·수수료 전송 후 담보 배정을 해제합니다. debtOf는 현재 발생액(만기 상한)을 조회하고 position.due는 만기 약정액을 유지합니다. 조기 상환은 Future TODO입니다.',steps:[
  step('user','repo_market','repay','account: H (차입자), payer: P (납부자)','payer.require_auth()','압류 중 아님·현재 시각 ≥ 만기·채무 존재를 검사합니다. 납부자 자금 전액 수납 후 포지션을 삭제합니다. 자격·가격 검사는 없고 토큰 송금 제한은 적용됩니다.'),
  step('repo_market','lending_vault','settle','holder: H, payer: P, paid: 실제 수납액, remaining: 0','고정 Market 직접 호출 권한 + payer.require_auth()','상환금을 내부 현금에 더하고 만기 P2·원금·가중 시각 기록을 정리합니다.'),
@@ -42,7 +43,7 @@ const walkthroughs=[
 ];
 // Share issuance is an internal part of deposit, not another transaction or public mint call.
 for(const index of [0,1]){
- const issuance=step('lending_vault','lending_vault','SEP-41 지분 발행 · 내부 처리','asset: 해당 Vault에 고정된 현금 SAC (Testnet RCASH / 파일럿 USDM1 예정), receiver: lender (고정 대여자만 허용), shares: S (13자리; 예치 전 순자산·지분 공급량으로 계산), symbol: rlVault (화면에서는 LV SHARE로 설명)','deposit에서 확인한 승인·수령 자격을 사용 · 별도 서명 없음','현금 전송 후 OpenZeppelin deposit_internal이 지분 총공급량을 S만큼 늘리고 receiver의 지분 잔액에 S를 더합니다. LendingVault 자체가 SEP-41 토큰 인터페이스를 제공하므로 지분 토큰 주소는 해당 LendingVault 주소입니다. 이후 실제 현금 증가량을 확인하고 내부 회계 현금에 예치액을 더해 Deposit 이벤트를 기록합니다. 직접 토큰 전송 기부는 이 회계에 더하지 않습니다. 검사 실패 시 현금 전송과 지분 발행이 함께 롤백됩니다.',index===0?1:2);
+ const issuance=step('lending_vault','lending_vault','SEP-41 지분 발행 · 내부 처리','asset: 해당 Vault에 고정된 현금 SAC (공유 Testnet 예시 · 모의 USDC 또는 USDM1), receiver: lender (고정 대여자만 허용), shares: S (13자리; 예치 전 순자산·지분 공급량으로 계산), symbol: rlVault (화면에서는 LV SHARE로 설명)','deposit에서 확인한 승인·수령 자격을 사용 · 별도 서명 없음','현금 전송 후 OpenZeppelin deposit_internal이 지분 총공급량을 S만큼 늘리고 receiver의 지분 잔액에 S를 더합니다. LendingVault 자체가 SEP-41 토큰 인터페이스를 제공하므로 지분 토큰 주소는 해당 LendingVault 주소입니다. 이후 실제 현금 증가량을 확인하고 내부 회계 현금에 예치액을 더해 Deposit 이벤트를 기록합니다. 직접 토큰 전송 기부는 이 회계에 더하지 않습니다. 검사 실패 시 현금 전송과 지분 발행이 함께 롤백됩니다.',index===0?1:2);
  issuance.internal=true;
  walkthroughs[index].steps.push(issuance);
  walkthroughs[index].note+=' 현금 수량은 7자리, 지분 수량은 13자리 최소 단위입니다. 빈 볼트에서 현금 1토큰(10^7)은 지분 1토큰(10^13)에 대응합니다. 예치 자산은 이 Vault의 query_asset()에 고정된 현금 SAC입니다. 테스트 콘솔은 USDM1 대용 RCASH를 사용합니다. 받는 것은 현금 SAC 토큰이 아니라 해당 Vault의 SEP-41 지분 토큰(실제 symbol: rlVault)입니다.';
@@ -66,14 +67,15 @@ const callPurposes={
  'repo_router:repo_market:open_position':'누가 얼마를 빌렸고 얼마를 갚아야 하는지를 시장의 포지션으로 확정하기 위해 호출합니다. Router 권한·보유자 승인과 담보 배정을 확인하고 약정 상환액을 기록한 뒤 원금 지급을 요청합니다.',
  'repo_market:lending_vault:pay_out':'시장이 검증한 대출에 대해서만 Vault의 현금을 지급하고 그에 대응하는 채권을 기록하기 위해 호출합니다. 고정 Market 권한을 요구하므로 사용자가 이 함수를 직접 호출해 원금을 꺼낼 수 없습니다.',
  'repo_router:repo_market:check_account_status':'대출 지급까지 반영된 상태에서 담보가 약정 상환액을 충분히 뒷받침하는지 최종 확인하기 위해 호출합니다. 단순히 담보가 예치되어 있다는 사실만으로는 대출의 담보비율 충족을 보장할 수 없습니다.',
- 'repo_market:fixed_price_adapter:quote':'담보 수량을 대출 현금과 비교할 수 있는 가치로 환산하기 위해 호출합니다. Market은 반환된 가치에 차입 LTV를 적용해 약정 상환액을 감당하는지 판단합니다.',
+ 'repo_market:collateral_vault:allocation':'실제 배정된 담보만 이 마켓의 차입 한도 계산에 포함합니다.',
+ 'repo_market:fixed_price_adapter:base_ratio':'담보 수량을 대출 현금과 비교할 수 있는 가치로 환산하기 위해 호출합니다. Market은 반환된 환산 비율과 담보 수량에 차입 LTV를 적용해 약정 상환액을 감당하는지 판단합니다.',
  'user:repo_market:repay':'시장이 정한 잔여 상환액을 지급하고 해당 대출을 종료하기 위해 호출합니다. 실제 수납과 채권 정산을 거친 뒤 담보를 해제하여, 현금을 갚지 않고 잠금만 풀 수 없게 합니다.',
  'repo_market:lending_vault:pay_fee':'생성 시 고정한 수수료 정책으로 상환 이자 수수료를 즉시 지급합니다. 전송 실패 시 LV에 보류하고 collect_fees로 나중에 지급합니다.',
  'repo_market:lending_vault:settle':'만기 전액 상환을 내부 현금에 반영하고 해당 포지션의 만기 P2·원금·가중 시각을 정리합니다. 부분 상환·청산 실행은 현재 지원하지 않습니다.',
  'repo_market:collateral_vault:unlock':'상환 등으로 더 이상 해당 시장의 담보로 묶어둘 필요가 없는 배정분을 자유 담보로 돌려주기 위해 호출합니다. 다른 시장의 배정분은 유지하며, 소유자는 해제된 담보를 다시 배정하거나 별도로 인출할 수 있습니다.',
  'user:collateral_vault:withdraw':'소유자가 자유 담보를 자신의 지갑으로 회수하기 위해 호출합니다. 소유자 승인과 자유 잔액 한도를 검사하여 대출에 잠긴 담보가 빠져나가지 않게 합니다.',
  'user:repo_market:isMatured':'현재 원장 시각이 만기 이상인지 읽습니다. 상환을 위해 별도 부도 선언 거래를 먼저 실행할 필요가 없습니다.',
- 'user:repo_market:liquidate':'현재 담보 청산은 LiquidationNotSupported로 거절하며 자산을 이동하지 않습니다.',
+ 'user:repo_market:liquidate':'기존 RepoMarket.liquidate 직접 호출은 거절합니다. 실제 정산은 RepoRouter.liquidate를 거칩니다.',
  'repo_market:fixed_price_adapter:quote / amount_for_value':'청산 가능한 상태인지 평가하고, 지급 가치에 대응하는 담보 수량을 계산하기 위해 호출합니다. 담보 가치·할인 조건과 수량 환산을 통해 지급액보다 과도한 담보를 가져가지 않도록 합니다.',
  'repo_market:collateral_vault:seize':'청산 대가로 이전할 담보를 해당 시장의 배정분에서만 꺼내기 위해 호출합니다. 등록 Market의 권한과 배정 한도를 검사하여 다른 시장의 담보까지 압류되는 것을 막습니다.',
  'user:collateral_vault:deposit':'소유자의 담보를 Vault에 보관하고 비양도성 CV 지분을 발행함. 발행한 자유 지분을 이후 Repo 담보로 배정함 예치만으로 특정 시장에 잠기거나 대출이 실행되지는 않습니다.',
@@ -120,7 +122,7 @@ const connectorRoles={
  'repo_router:repo_market:open_position':'RepoMarket이 담보 배정을 확인한 뒤 LendingVault에 지급을 요청하여 담보 측과 현금 측을 연결합니다. 단일 VaultConnector를 경유하는 대신 Market이 Vault를 직접 호출합니다.',
  'repo_market:lending_vault:pay_out':'LendingVault가 고정 Market 권한을 확인하고 원금을 지급합니다. 개시 거래 안에서 담보 잠금과 현금 지급이 연결되며, 뒤의 최종 검사가 실패하면 지급도 롤백됩니다.',
  'repo_router:repo_market:check_account_status':'RepoRouter가 마지막 검사 결과를 요구합니다. 담보비율이 부족하면 이번 개시 거래의 예치·잠금·지급·포지션 기록을 모두 롤백하는 연결 역할입니다.',
- 'repo_market:fixed_price_adapter:quote':'Market의 최종 담보 평가에 사용할 가치를 계산합니다. Router는 check_account_status 결과가 실패하면 전체 개시 거래를 거절합니다.',
+ 'repo_market:fixed_price_adapter:base_ratio':'Market의 최종 담보 평가에 사용할 가치를 계산합니다. Router는 check_account_status 결과가 실패하면 전체 개시 거래를 거절합니다.',
  'repo_market:lending_vault:pay_fee':'생성 시 고정한 수수료 정책으로 상환 이자 수수료를 즉시 지급합니다. 전송 실패 시 LV에 보류하고 collect_fees로 나중에 지급합니다.',
  'repo_market:lending_vault:settle':'RepoMarket이 현금 수납·잔여 채권 정산을 담보 해제 또는 압류와 같은 거래에서 연결합니다. 후속 담보 이전이 실패하면 같은 거래의 현금 정산도 롤백됩니다.',
  'repo_market:collateral_vault:unlock':'CollateralVault가 해당 등록 Market의 승인을 확인하고 그 시장 배정분만 해제합니다. 다른 시장에 잠긴 담보는 그대로 유지됩니다.',
@@ -209,9 +211,9 @@ walkthroughs.push({id:'configure-protocol',title:'11. ProtocolConfig 설정·유
  prepStep('user','protocol_config','keep_alive','asset: 등록된 자산 SAC','관리자 승인 불필요 · 제출자가 거래 비용 지급','정책·LTV와 인스턴스 TTL을 연장합니다. 값과 revision은 바꾸지 않습니다.','계약은 스스로 주기 실행되지 않습니다. 외부 Keeper가 등록된 코드·인스턴스·키의 TTL을 점검하고 필요 시 복원·연장합니다. 실제 운영 연결은 #16에서 진행합니다.',4)
 ]});
 
-// 만기 판정은 RepoMarket 조회로 통합하며 청산은 실행 경로로 표시하지 않는다.
+// 일반 만기 판정과 Router 청산 정산을 구분함
 oldFlows.maturity.title='6. 만기 확인 · isMatured';
-oldFlows.maturity.note='Ethereum main 07dd265 기준: 별도 Controller·부도 선언 없이 RepoMarket.isMatured()가 현재 시각 >= maturity를 판정합니다. 만기부터 예치·신규/추가 차입 금지, 전액 상환 허용, 이자 계산 종료를 적용합니다. 청산 실행은 미지원이며 Ethereum의 현재 liquidation precheck도 빈 stub입니다.';
+oldFlows.maturity.note='Ethereum main 07dd265 기준: 별도 Controller·부도 선언 없이 RepoMarket.isMatured()가 현재 시각 >= maturity를 판정합니다. 만기부터 예치·신규/추가 차입 금지, 전액 상환 허용, 이자 계산 종료를 적용합니다. 미상환 청산은 RepoRouter.preview_liquidation으로 별도 조건을 조회한 뒤 RepoRouter.liquidate를 통해 정산합니다.';
 oldFlows.maturity.steps=[
  prepStep('user','repo_market','isMatured','인자 없음','공개 조회','현재 원장 시각이 저장된 maturity 이상인지 반환합니다. 별도 상태·타임스탬프를 기록하지 않습니다.','같은 만기를 대출·상환 판단에 사용합니다.'),
  prepStep('user','repo_market','debtOf','account: 차입자 주소','공개 조회','원금 + min(현재 시각, 만기)까지의 발생 이자를 반환합니다. 만기 이후 추가 이자는 없고 전액 상환 후 0입니다.','만기 조회와 현재 채무 조회를 구분합니다.')
@@ -369,16 +371,18 @@ marketSetup.steps.splice(navLookupIndex,0,
 for(const f of walkthroughs){
  const expanded=[];
  for(const s of f.steps){
-  expanded.push(s);
-  if(s.to==='repo_market'&&s.fn==='open_position'){
+  // 기초 담보 예시에서는 RepoMarket의 can_borrow 재검사 후 지급 전 NAV를 확인함
+  if(f===oldFlows.open&&s.fn==='pay_out'){
    const tx=s.tx;
    expanded.push(
     {...prepStep('repo_market','repo_market','navAboveFloor · 내부 검사','현재 Market의 기초 NAV 정책','Market 내부 검사 · 추가 서명 없음','매 첫·추가 차입에서 NAV 조건을 확인합니다. false이면 NavUnavailable로 거래 전체를 취소합니다.','예치 이후 가격이 악화된 상태에서 차입하는 것을 막습니다.',tx),internal:true},
     prepStep('repo_market','lending_vault','nav_policy','현재 Market의 LendingVault','공개 조회','최하단에서 상속하여 이 LV에 고정한 NAV 어댑터·floor를 읽습니다.','하위 Market 체인을 재귀 조회하지 않습니다.',tx),
-    prepStep('repo_market','price_feed_adapter','get_price','LV 정책의 adapter 주소','공개 조회','가격이 양수이고 floor 이상이어야 차입을 허용합니다. 가격 조회 오류도 차입 거부로 처리합니다.','건전성 검사·상환·보충·출금에는 이 NAV 게이트를 적용하지 않습니다.',tx),
+    prepStep('repo_market','nav_oracle','get_price','LV 정책의 adapter가 NavOracle인 예시','공개 조회','활성 가격원의 승인을 확인합니다.','정책에 연결된 가격원을 사용합니다.',tx),
+    prepStep('nav_oracle','price_feed_adapter','get_price','활성 가격원이 PriceFeedAdapter인 예시','공개 조회','가격이 양수이고 floor 이상이어야 차입을 허용합니다. 가격 조회 오류도 차입 거부로 처리합니다.','건전성 검사·상환·보충·출금에는 이 NAV 게이트를 적용하지 않습니다.',tx),
     prepStep('price_feed_adapter','nav_feed','base / decimals / lastprice','feed_asset: 최하단 기초 담보 식별자','온체인 조회','USD 기준·정밀도·네트워크·양수 가격·관측 시각·최신성을 확인합니다.','고정 1:1 담보 환산과 별개인 진입 조건입니다.',tx)
    );
   }
+  expanded.push(s);
  }
  f.steps=expanded;
 }
@@ -429,6 +433,23 @@ for(const flow of walkthroughs){
   if(effects[st.fn]) st.effect=effects[st.fn];
  }
 }
+// 기초 담보 개설 예시. 지급 직전과 모든 관련 마켓 검사 후에 볼트 승인을 확인함
+const vaultCheck=caller=>[
+ prepStep(caller,'participant_registry','is_vault_authorized','vault: CV, collateral: WTGXX','공개 조회','기초 담보를 보유하는 볼트의 자격을 확인함','차입자 지갑과 볼트는 다른 주소임'),
+ prepStep('participant_registry','collateral','authorized','id: CV의 C 주소','공개 조회','미승인 또는 조회 실패 시 개설 전체를 취소함','기존 잠금만 사용해도 확인함')
+];
+const openSteps=oldFlows.open.steps;
+openSteps.splice(openSteps.findIndex(s=>s.fn==='open_position'),0,
+ prepStep('repo_router','collateral_vault','allocation','market: M','공개 조회','기존 잠금과 새 잠금을 합친 담보 수량을 읽음','이번에 추가한 양과 전체 배정량을 구분함'));
+openSteps.splice(openSteps.findIndex(s=>s.fn==='pay_out'),0,
+ ...vaultCheck('repo_market'),
+ prepStep('repo_market','collateral_vault','allocation','market: M','공개 조회','전달받은 배정량을 다시 대조함','최초 차입이면 최소 원금과 최소 차입 비율도 확인함'));
+openSteps.splice(openSteps.findIndex(s=>s.fn==='check_account_status'),0,
+ prepStep('repo_router','collateral_vault','sync_balance','현재 볼트','공개 호출','실제 토큰 잔액과 장부를 대조함','예치와 차입을 반영해 관련 마켓을 검사함'));
+const eligibilityStart=openSteps.findIndex(s=>s.fn==='can_borrow');
+const eligibilityEnd=openSteps.findIndex(s=>s.fn==='vault_of');
+openSteps.push(...openSteps.slice(eligibilityStart,eligibilityEnd).map(s=>({...s,purpose:'기초 담보 개설을 확정하기 전 차입자의 현재 자격을 다시 확인함'})),...vaultCheck('repo_router'));
+oldFlows.open.note+=' 기초 담보 예시이며 마지막 자격 검사까지 같은 거래로 실행함. 어느 단계든 실패하면 예치·잠금·지급·채무 기록을 모두 원복함.';
 const participantFlows=walkthroughs.filter(f=>!adminIds.has(f.id));
 walkthroughs.splice(0,walkthroughs.length,...participantFlows);
 for(const f of walkthroughs){
@@ -450,7 +471,15 @@ $('#edges').insertAdjacentHTML('beforeend','<path id="call-edge" marker-end="url
 // Labels sit above the node layer so the active function remains readable.
 $('.diagram svg').insertAdjacentHTML('beforeend','<g id="call-label" aria-label="현재 함수 호출"><rect rx="9"/><text class="call-function" text-anchor="middle" y="-5"></text><text class="call-authority" text-anchor="middle" y="17"></text><title></title></g>');
 const authorityLabel=s=>s.internal?'컨트랙트 내부 처리 · 별도 서명 없음':s.approvalTree?'대여자: deposit + transfer 승인':s.fn==='approve'?'lender 서명 → operator allowance':s.fn==='deposit'&&s.to==='collateral_vault'?'owner.require_auth() · 소유자 승인':s.fn==='deposit'?(s.args.includes('operator: operator')?'lender + operator 승인':'소유자 승인 (require_auth)'):s.fn==='transfer_from'?'operator 승인 + allowance 차감':s.auth.startsWith('공개 조회')?'별도 조회 서명 불필요':s.auth.split(' — ')[0].split(' · ')[0];
-let mapFlow=0,mapStep=0,mapTimer=null;
+let mapFlow=location.hash==='#open-flow'?flowIndex('open'):0,mapStep=0,mapTimer=null;
+function openTrace(){
+ stopMap();
+ mapFlow=flowIndex('open');
+ mapStep=0;
+ renderMap();
+}
+document.querySelectorAll('a[href="#open-flow"]').forEach(a=>a.addEventListener('click',openTrace));
+window.addEventListener('hashchange',()=>{if(location.hash==='#open-flow'&&mapFlow!==flowIndex('open'))openTrace();});
 function stopMap(){clearInterval(mapTimer);mapTimer=null;$('#map-play').textContent='▶ 자동 재생';$('#map-play').setAttribute('aria-pressed','false');}
 function renderMap(){
  const f=walkthroughs[mapFlow],s=f.steps[mapStep];

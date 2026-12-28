@@ -1,0 +1,303 @@
+<div class="co" aria-label="Radius 컨트랙트 연결과 거래 예시" role="group">
+<style>
+.co{container-type:inline-size;--co-ink:var(--foreground,var(--ink,#14283b));
+ --co-paper:var(--background,var(--paper,#fff));--co-line:var(--rs-border,var(--line,#dbe3dc));
+ --co-accent:var(--rs-accent,var(--green,#116651));--co-check:var(--rs-share,var(--green,#116651));
+ --co-lock:var(--rs-lock,var(--amber,#a56a16));--co-muted:var(--rs-detail,#49685f);
+ --co-edge:var(--rs-edge,#789a93);--co-soft:var(--rs-faint,#f5f9f8);--co-tint:var(--rs-row,#e3f3e9);
+ color:var(--co-ink);font-size:15px;line-height:1.55;word-break:keep-all;overflow-wrap:anywhere}
+.co *{box-sizing:border-box}
+.co .co-top,.co .co-foot,.co .co-read{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.co .co-top{margin:14px 0 10px}
+.co .co-top b{font-size:clamp(18px,2.2cqw,25px);letter-spacing:-.04em}
+.co .co-foot,.co .co-top a{color:var(--co-accent);font-size:13px;font-weight:650}
+.co .co-frame{background:var(--co-soft);border:1px solid var(--co-line);border-radius:16px;padding:14px}
+.co .co-map{position:relative;display:grid;grid-template-columns:28% 28% 28%;justify-content:space-between;grid-template-rows:repeat(3,1fr);row-gap:52px}
+.co .co-map svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.co .co-map path{fill:none;stroke:var(--co-edge);stroke-width:1.65}
+.co .co-map path.co-hot{stroke:var(--co-accent);stroke-width:3}
+.co .co-map text{font-size:12px;font-weight:700;text-anchor:middle;fill:var(--co-muted);paint-order:stroke;stroke:var(--co-soft);stroke-width:5px;stroke-linejoin:round}
+.co .co-map text.co-hot{fill:var(--co-accent)}
+.co .co-map button,.co .co-steps button,.co .co-foot button{font:inherit;cursor:pointer;white-space:normal;background:var(--co-paper);color:var(--co-ink);border:1px solid var(--co-line);border-radius:10px;line-height:1.45;letter-spacing:normal;margin:0}
+.co .co-map button{display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;gap:3px;padding:11px 4px;min-width:0;text-align:center;box-shadow:none}
+.co .co-map button b{font-size:clamp(14px,1.72cqw,19px);letter-spacing:-.03em}
+.co .co-map button small{font-size:clamp(12px,1.31cqw,15px);color:var(--co-muted);line-height:1.4}
+.co .co-map button[data-co-node=repo_router]{border-color:var(--co-accent);background:var(--co-tint)}
+.co .co-map button[data-co-node=repo_router] b{color:var(--co-accent)}
+.co .co-map button.co-hot,.co .co-map button:hover{box-shadow:0 0 0 1px var(--co-accent);border-color:var(--co-accent);background:var(--co-tint)}
+.co .co-foot{margin-top:11px;gap:6px;color:var(--co-muted);font-weight:500}
+.co .co-foot button,.co .co-steps button{font-size:13px;padding:6px 10px;font-weight:650}
+.co .co-steps{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.co .co-steps button[aria-pressed=true],.co .co-foot button:hover,.co .co-steps button:hover{background:var(--co-accent);color:var(--co-paper)}
+.co .co-read{background:var(--co-paper);border:1px solid var(--co-line);border-left:4px solid var(--co-accent);border-radius:10px;padding:13px 16px;margin:12px 0 0;gap:5px}
+.co .co-read b{color:var(--co-accent);font-size:17px}
+.co .co-read span{font-size:13px;font-weight:700;color:var(--co-muted)}
+.co .co-read div{flex-basis:100%}
+.co .co-read .co-state{color:var(--co-accent);font-weight:650;font-size:14px}
+.co .co-notes{margin-top:14px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 22px}
+.co .co-notes div{padding:10px 0;border-top:1px solid var(--co-line);font-size:14px}
+.co .co-notes b{display:block;margin-bottom:3px;color:var(--co-accent)}
+.presenting .co :is(.co-notes,.co-top,.co-foot),#contracts-panel .co-steps{display:none}
+.presenting .co .co-frame{margin-top:8px}
+@container(max-width:740px){
+ .co .co-map{grid-template-columns:1fr;grid-template-rows:auto;gap:6px}
+ .co .co-map svg{display:none}
+ .co .co-map button{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);text-align:left;padding:8px 10px;gap:9px}
+ .co .co-map button b{font-size:14px}
+ .co .co-map button small{font-size:13px}
+ .co .co-map button small:before{content:attr(data-via);display:block;color:inherit;font-weight:700}
+ .co .co-notes{grid-template-columns:1fr}
+ .co .co-frame{padding:8px}
+ .co .co-foot span{display:none}
+ .co .co-wrap{display:flex;flex-direction:column-reverse;gap:10px}
+ .co .co-read{margin:0;padding:10px}
+}
+.co .co-ops{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:8px;padding-top:10px;border-top:1px dashed var(--co-edge);margin-top:12px}
+.co .co-ops button{background:var(--co-paper);color:var(--co-ink);border:1px dashed var(--co-edge);border-radius:8px;padding:8px 5px;cursor:pointer;font:inherit;font-size:13px;line-height:1.45}
+.co .co-ops b{display:block;color:var(--co-accent)}
+.co .co-ops button:hover,.co .co-ops button[aria-pressed=true]{background:var(--co-tint);border-color:var(--co-accent)}
+.co .co-ops small{display:block;font-size:12px;color:var(--co-muted)}
+.co .co-timeline{margin-top:24px}
+.co .co-timeline .co-title{font-size:19px;letter-spacing:-.03em;font-weight:700}
+.co .co-intro{margin:4px 0 12px;font-size:14px;color:var(--co-muted)}
+.co .co-lanes{border:1px solid var(--co-line);border-radius:10px;background:var(--co-paper)}
+.co .co-lane-head,.co .co-event{display:grid;grid-template-columns:32% minmax(0,1fr);align-items:stretch}
+.co .co-lane-head{font-size:13px;text-align:center;background:var(--co-soft);border-radius:10px 10px 0 0}
+.co .co-lane-head>div{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));align-items:center}
+.co .co-lane-head b{padding:10px 2px;font-size:13px;letter-spacing:-.03em}
+.co .co-lane-head small{font-size:11px;display:block;font-weight:500;color:var(--co-muted)}
+.co .co-event{position:relative;border-top:1px solid var(--co-line);font-size:13px;line-height:1.45}
+.co .co-event.co-hot{background:var(--co-tint)}
+.co .co-event>div:first-child{padding:8px 10px;color:var(--co-muted)}
+.co .co-event b{display:block;color:var(--co-ink);font-size:14px}
+.co .co-event em{font-style:normal;font-size:12px;margin-right:8px;color:var(--co-accent);font-variant-numeric:tabular-nums}
+.co .co-wire{--tone:var(--co-accent);position:relative;display:grid;align-items:center;grid-template-columns:repeat(14,minmax(0,1fr));background:linear-gradient(90deg,transparent calc(50% - .5px),var(--co-line) calc(50% - .5px),var(--co-line) calc(50% + .5px),transparent calc(50% + .5px)) 0 0 / calc(100% / 7) 100%}
+.co .co-wire i{display:block;position:relative;border-top:2px solid var(--tone)}
+.co .co-wire i:before,.co .co-wire i:after{content:"";position:absolute}
+.co .co-wire i:before{left:-3px;top:-4px;width:6px;height:6px;border-radius:50%;background:var(--tone)}
+.co .co-wire i:after{right:-1px;top:-6px;border-left:8px solid var(--tone);border-block:5px solid transparent}
+.co .co-wire i.reverse{transform:scaleX(-1)}
+.co .co-wire span{position:absolute;top:calc(50% - 22px);font:600 12px/1.5 ui-monospace,monospace;color:var(--tone);text-align:center;white-space:nowrap;max-width:100%}
+.co .co-event[data-kind=lock] .co-wire{--tone:var(--co-lock)}
+.co .co-event[data-kind=check] .co-wire{--tone:var(--co-check)}
+.co .co-event[data-kind=check] i{border-top-style:dashed}
+.co .co-mobile{display:none}
+.co .co-result{border-left:3px solid var(--co-accent);background:var(--co-tint);padding:10px 14px;margin:12px 0;font-size:14px}
+.co .co-example{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-top:12px}
+.co .co-example>div{border:1px solid var(--co-line);border-radius:8px;padding:10px 12px;font-size:13px}
+.co .co-example b,.co .co-example span{display:block}
+.co .co-bar{display:flex;overflow:hidden;border-radius:4px;height:9px;background:var(--co-line);margin:8px 0}
+.co .co-bar span{background:var(--co-check)}
+.co .co-bar i{background:var(--co-lock);flex:1}
+.co .co-example .co-hot{border-color:var(--co-accent);background:var(--co-tint)}
+.co .co-storage{font-size:14px;padding:10px 12px;border:1px dashed var(--co-edge);border-radius:8px;margin-top:10px}
+.co .co-storage summary{cursor:pointer;font-weight:650;color:var(--co-accent)}
+.co .co-storage ol{padding-left:22px;margin:8px 0}
+.co .co-storage a{color:var(--co-accent)}
+.presenting .co:not([data-phase=open]) .co-timeline,.presenting .co .co-event:not(.co-hot),.presenting .co:not([data-phase=keeper]) .co-storage{display:none}
+.presenting .co:not([data-phase=keeper],[data-phase=all]) .co-ops{display:none}
+.presenting .co .co-map{row-gap:40px}
+.presenting .co .co-map button{padding:6px 4px}
+@container(max-width:840px){
+ .co .co-lane-head,.co .co-wire{display:none}
+ .co .co-event[data-kind=lock] .co-mobile{color:var(--co-lock)}
+ .co .co-event[data-kind=check] .co-mobile{color:var(--co-check)}
+ .co .co-event{display:block}
+ .co .co-event:nth-child(2){border:0}
+ .co .co-mobile{display:block;font-size:12px;color:var(--co-accent);margin-top:3px}
+ .co .co-ops{grid-template-columns:1fr}
+ .co .co-ops button{text-align:left;padding:8px 12px}
+}
+@container(max-width:580px){
+ .co .co-example{grid-template-columns:1fr}
+}
+</style>
+<div class="co-top"><b>담보는 어디에 남고, 현금은 누가 보낼까?</b><a href="__OPEN_FLOW__">개설 함수별 호출 순서 보기 ↗</a></div>
+<div class="co-steps" aria-label="컨트랙트 구조 단계"></div>
+<div class="co-wrap">
+<div class="co-frame">
+  <div class="co-map" aria-label="WTGXX 담보와 마켓별 USDC 또는 USDM1 대출의 주요 호출 관계">
+    <svg aria-hidden="true"><defs><marker id="co-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><polygon points="0,0 10,5 0,10" fill="var(--co-edge)"/></marker></defs><g></g></svg>
+    <button type="button" data-co-node="participant_registry" data-go="2"><b>{{participant_registry}}</b><small data-via="RepoRouter → 자격 조회">SAC 승인 확인<br>PermissionAdapter · KYC/KYB</small></button>
+    <button type="button" data-co-node="repo_router" data-go="2"><b>{{repo_router}}</b><small data-via="차입자 → open()">예치 · 잠금 · 차입 · 최종 검사</small></button>
+    <button type="button" data-co-node="user" data-go="2"><b>차입자 지갑</b><small data-via="서명 → RepoRouter">WTGXX 보유 · 만기와 금액 서명</small></button>
+    <button type="button" data-co-node="collateral_vault" data-go="3"><b>{{collateral_vault}}</b><small data-via="RepoRouter → 예치·잠금">{{collateral_vault_factory}}에서 생성<br>자유 지분 · 마켓별 잠금 지분</small></button>
+    <button type="button" data-co-node="repo_market" data-go="5"><b>{{repo_market}}</b><small data-via="RepoRouter → 개설">{{market_factory}}에서 생성<br>원금 P1 · 만기 채무 P2 기록</small></button>
+    <button type="button" data-co-node="lending_vault" data-go="1"><b>{{lending_vault}}</b><small data-via="RepoMarket → 지급">{{market_factory}}에서 생성<br>대여자 현금 보관 · 대여 지분 발행</small></button>
+    <button type="button" data-co-node="collateral" data-go="3"><b>WTGXX SAC</b><small data-via="CollateralVault → transfer">차입자 지갑 → 담보 볼트</small></button>
+    <button type="button" data-co-node="price" data-go="6"><b>{{fixed_price_adapter}}</b><small data-via="RepoMarket → base_ratio">담보 가치를 현금 단위로 환산</small></button>
+    <button type="button" data-co-node="cash" data-go="5"><b>USDC, USDM1 SAC</b><small data-via="LendingVault → transfer">마켓별 한 자산만 사용<br><span data-cash-leg>대여 볼트 → 차입자 지갑</span></small></button>
+  </div>
+  <div class="co-ops" role="group" aria-label="오프체인 Rust Keeper가 각자 접근하는 대상">
+    <button type="button" data-go="8" data-operation="storage"><b>Storage Keeper → Stellar RPC</b>Wasm · 인스턴스 · 영속 데이터<small>마켓 · 두 볼트 · 등록 및 승인 기록 등의 TTL 관리</small></button>
+    <button type="button" data-go="8" data-operation="fee"><b>Fee Keeper → RepoMarket</b>보류 수수료 재지급<small>collect_fees()</small></button>
+    <button type="button" data-go="8" data-operation="liquidation"><b>Liquidation Keeper → RepoRouter</b>청산 견적 확인 후 정산 요청<small>preview_liquidation() → liquidate()</small></button>
+  </div>
+  <div class="co-foot"><span>실선은 주요 호출임. 점선 영역에서 Keeper를 선택하면 조회 대상과 실행 조건을 확인할 수 있음</span><button type="button" data-go="0">전체 연결 보기</button></div>
+</div>
+<div class="co-read" aria-live="polite" aria-atomic="true"><b></b><span></span><div></div><div class="co-state"></div></div>
+</div>
+<div class="co-timeline" role="group" aria-label="차입 거래 시퀀스 다이어그램">
+  <div class="co-title">담보 예치부터 잠금·현금 지급까지</div>
+  <div class="co-intro">위에서 아래로 읽는 RepoRouter.open 한 건의 주요 호출 순서임. 실선은 실행, 주황색은 잠금, 녹색 점선은 조회·검사를 나타냄</div>
+  <div class="co-lanes">
+    <div class="co-lane-head"><b>호출 순서와 장부 변화</b><div>
+      <b>차입자<small>Wallet</small></b><b>라우터<small>RepoRouter</small></b><b>자격<small>Registry</small></b><b>담보 볼트<small>CV</small></b><b>마켓<small>RepoMarket</small></b><b>대여 볼트<small>LV</small></b><b>자산<small>SAC</small></b>
+    </div></div>
+  </div>
+  <div class="co-example" aria-label="담보 볼트의 자유 담보와 잠긴 담보 변화">
+    <div data-balance="3"><b>예치 직후 · 120 WTGXX</b><div class="co-bar"><span style="width:100%"></span></div><span>자유 120 · 잠금 0</span></div>
+    <div data-balance="4"><b>잠금 직후 · 120 WTGXX</b><div class="co-bar"><span style="width:16.6667%"></span><i></i></div><span>자유 20 · 이 마켓에 잠금 100</span></div>
+    <div data-balance="7"><b>만기 상환 후 · 인출 전</b><div class="co-bar"><span style="width:100%"></span></div><span>자유 120 · 잠금 0 · 채무 0</span></div>
+  </div>
+  <div class="co-result"><b>잠금은 볼트 안의 지분 배정임.</b> 잠글 때 WTGXX는 마켓으로 이동하지 않음. 같은 거래에서 최종 검사가 실패하면 예치·잠금·현금 지급·채무 기록이 모두 취소됨. 만기 상환과 인출은 이후 별도 거래임</div>
+</div>
+<details class="co-storage">
+  <summary>Storage Keeper는 어떤 원장 항목을 연장할까?</summary>
+  <ol>
+    <li><b>점검 대상 구성</b>　운영자가 지정한 키를 읽음. 자동 탐색을 켜면 이벤트와 MarketRegistry, 두 Factory의 등록 정보를 대조해 관련 키를 추가함</li>
+    <li><b>계약과 장부 조회</b>　Wasm 코드와 인스턴스, RepoMarket의 포지션, LendingVault의 현금·채무·발생 이자·지분·보류 수수료, CollateralVault의 담보 장부, PermissionAdapter의 승인 기록 등이 대상임</li>
+    <li><b>복원과 연장</b>　Stellar RPC의 getLedgerEntries로 남은 원장 수를 확인함. 기본 모드는 조회만 수행함. 실행 모드에서는 대상 키가 조회되지 않으면 복원을 먼저 시도하고, 복원됐거나 남은 수명이 기준 이하면 연장 후 다시 확인함</li>
+  </ol>
+  <div><b>저장된 Testnet 기록</b>　담보 장부의 마지막 유효 원장이 6,534,636에서 6,913,711로 늘어남. 채무 P2, 거래 만기와 KYC 승인 만료 시각은 TTL 연장으로 변경되지 않음　<a href="__STORAGE_PROOF__">검증 기록 보기 ↗</a></div>
+</details>
+<div class="co-notes">
+  <div><b>배포와 등록</b>{{market_factory}}가 {{protocol_config}}의 조건을 읽고 RepoMarket과 LendingVault를 함께 배포해 {{market_registry}}에 등록함. {{collateral_vault_factory}}는 보유자와 자산 조합마다 담보 볼트 하나를 생성함</div>
+  <div><b>현금 자산과 SAC</b><a href="https://developers.stellar.org/docs/tokens/stellar-asset-contract" target="_blank" rel="noopener">SAC는 Stellar Asset Contract의 약자임</a>. USDC와 USDM1은 각각 별도의 SAC가 있음. 마켓을 만들 때 LendingVault에 한 자산을 지정하고 예치·차입·상환·환매에 같은 자산을 사용함</div>
+  <div><b>마켓별 예시</b>USDC 마켓의 LendingVault는 USDC SAC를 호출하고, USDM1 마켓의 LendingVault는 USDM1 SAC를 호출함. 단계별 금액은 USDC 마켓 기준임</div>
+  <div><b>자격과 자산 보유 승인</b>대여자는 해당 마켓의 현금 SAC 승인만 확인함. 차입자는 기초 담보 SAC 승인과 {{permission_adapter}}의 유효한 KYC/KYB 기록이 필요함. WTGXX를 보관할 볼트 C 주소의 승인도 따로 확인함</div>
+  <div><b>가격과 차입 한도</b>개설할 때 LendingVault에 설정된 NAV 가격이 양수이고 하한 이상인지 확인함. {{nav_oracle}}을 쓰는 경우 승인된 가격원에서 값을 읽으며 {{price_feed_adapter}}가 가격원으로 쓰일 수 있음. 담보 가치 환산은 마켓의 가격 어댑터가 담당하며 고정가 예시는 {{fixed_price_adapter}}임</div>
+  <div><b>Keeper 실행 환경</b>Storage는 설정한 RPC를 사용함. 현재 Rust Fee·Liquidation Keeper는 Standalone 전용임. 모의 Testnet에서 청산 거래를 검증한 것과 Keeper를 Testnet에 상시 연결하는 것은 구분함</div>
+</div>
+<script>
+(()=>{
+ const panel=document.currentScript.parentElement
+ const map=panel.querySelector('.co-map'), read=panel.querySelector('.co-read')
+ // 기존 구현 보고서의 노드 ID와 사용자 흐름을 사용함. 수치는 설명용이며 원장 조회를 하지 않음
+ const stages=[
+  ['전체 연결','거래의 중심은 RepoRouter임. 담보와 현금은 각각 다른 볼트에서 관리함','전체 구조','RepoRouter가 한 거래에 필요한 호출 순서를 정함. ParticipantRegistry는 자격을 판정하고 RepoMarket은 채무를 기록함. Keeper는 거래가 끝난 뒤 별도로 동작함','설명용 예시 · 120 WTGXX 예치 → 100 잠금 → 80 USDC 차입 → 만기 80.8 USDC 상환',''],
+  ['볼트 준비','담보 볼트는 보유자와 자산별로 만들고 대여 볼트는 마켓별로 만듦','개설 전 · 별도 거래','두 Factory가 마켓과 볼트를 준비함. LendingVault마다 USDC 또는 USDM1 중 한 자산을 사용함. 이 예시에서 대여자는 100 USDC를 예치하고 대여 지분을 받음. 차입자는 미리 승인된 자기 WTGXX 볼트를 사용함','예시 조건 · 담보 1개당 1 USDC, 차입 한도 90%, 연 12%, 30일, ACT/360, 최초 차입 기준 충족','repo_market collateral_vault lending_vault cash'],
+  ['서명과 자격','차입자가 서명한 만기와 자격을 확인한 뒤 예치를 시작함','open · 1 / 5','차입자가 RepoRouter.open에 예치 120, 추가 잠금 100, 원금 80과 만기를 지정함. 등록 마켓과 설정을 대조하고 ParticipantRegistry.can_borrow로 개설 중지 여부, 차입자 SAC 승인과 KYC/KYB 기록을 확인함','vault_of로 기존 볼트 조회 · 서명한 만기가 마켓과 일치하고 현재 시각이 만기 전이어야 함','user repo_router participant_registry'],
+  ['담보 예치','예치하면 WTGXX가 지갑에서 담보 볼트로 이동함','open · 2 / 5','CollateralVault.deposit이 기존 장부와 실제 잔액을 맞춘 뒤 WTGXX SAC에 120 WTGXX 전송을 요청함. 수령량을 대조하고 보유자에게 양도할 수 없는 rcVAULT 지분을 발행함','기존 잔액 0 기준 · 지갑 −120 WTGXX / 볼트 +120 WTGXX / 자유 담보 120 / 잠금 0','repo_router collateral_vault collateral'],
+  ['마켓별 잠금','담보를 옮기지 않고 이 마켓이 사용할 몫만 잠금','open · 3 / 5','CollateralVault.lock은 100 WTGXX에 필요한 지분을 올림 계산해 해당 마켓에만 배정함. 자유 지분이 부족하거나 새 할당이 10개 한도를 넘으면 개설을 거절함','볼트 보유량 120 WTGXX 유지 · 자유 20 / 이 마켓 잠금 100 · 표시량은 지분을 담보 단위로 환산한 값임','repo_router collateral_vault'],
+  ['차입과 지급','채무는 RepoMarket이 기록하고 현금은 LendingVault가 지급함','open · 4 / 5','RepoMarket.open_position이 차입 자격, NAV 조건, 볼트 승인, 담보 배정과 최소 차입 조건을 검사함. RepoMarket이 P2를 기록하면 LendingVault.pay_out이 USDC SAC를 통해 차입자에게 80 USDC를 보냄','이자 80 × 12% × 30/360 = 0.8 USDC · 만기 채무 80.8 USDC · 대여 볼트 현금 20 USDC','repo_router repo_market lending_vault cash'],
+  ['최종 검사','같은 볼트를 이용한 마켓까지 확인해야 개설이 확정됨','open · 5 / 5','sync_balance 후 관련 마켓마다 check_account_status를 호출함. 기초 담보 차입자의 자격과 볼트 승인을 다시 확인함. 한 항목이라도 실패하면 이번 거래의 예치·잠금·채무 기록·현금 지급이 함께 취소됨','P2 80.8 < 차입 한도 100 × 90% = 90 USDC · 한도와 같아도 개설 거절','repo_router repo_market collateral_vault participant_registry price'],
+  ['만기 상환','만기 상환으로 잠금이 풀리고 담보 인출은 별도로 진행함','만기 이후 · 별도 거래','납부자가 전액을 상환하면 RepoMarket이 LendingVault에서 정산하고 이 마켓의 잠금을 해제함. 수수료는 이자에서 차감함. 차입자는 자유 지분을 소각해 담보를 인출할 수 있음','다른 거래나 손실이 없을 때 · 상환 80.8 USDC / 채무 0 / 잠금 0 / 인출 전 자유 담보 120 WTGXX','repo_market collateral_vault lending_vault cash'],
+  ['Keeper 점검','Keeper는 개설·상환과 독립적으로 원장을 점검함','운영 · 별도 실행','Storage는 저장 수명을 확인하고 Fee는 보류액이 있으면 collect_fees를 재시도함. 미상환 포지션의 청산은 RepoRouter.preview_liquidation으로 조건을 검토한 뒤 실행 모드에서 liquidate를 제출함','정상 상환한 예시에는 청산할 채무가 없음 · Keeper가 KYC 유효기간을 갱신하지 않음','keeper']
+ ]
+ const links=[
+  ['user','repo_router','서명'],['repo_router','participant_registry','자격'],
+  ['repo_router','collateral_vault','예치 · 잠금'],['repo_router','repo_market','개설 · 검사'],
+  ['repo_market','collateral_vault','배정 조회'],['repo_market','lending_vault','지급'],
+  ['collateral_vault','collateral','담보 전송'],['lending_vault','cash','현금 전송'],['repo_market','price','환산 비율']
+ ]
+ const nodes=[...map.querySelectorAll('[data-co-node]')]
+ // 개설 한 건의 대표 호출만 표시함. 보유자의 담보와 대여자의 현금은 각 SAC가 전송함
+ const actors=['차입자','RepoRouter','ParticipantRegistry','CollateralVault','RepoMarket','LendingVault','SAC']
+ const events=[
+   [2,0,1,'open','개설 조건 서명','예치 120 · 잠금 100 · 차입 80 · 만기'],
+   [2,1,2,'can_borrow','차입자 자격 확인','신규 개설 중지 여부, WTGXX 승인과 KYC/KYB 기록 확인','check'],
+   [3,1,3,'deposit','담보 예치 요청','기존 볼트와 서명한 만기를 확인한 뒤 예치 요청'],
+   [3,3,6,'transfer','WTGXX 120개 이동','차입자 → 담보 볼트. 수령량을 대조하고 자유 지분 발행'],
+   [4,1,3,'lock','마켓에 100개 배정','라우터와 소유자의 권한, 마켓과 자산을 확인한 뒤 자유 지분을 잠금','lock'],
+   [4,1,3,'allocation','잠근 담보 수량 조회','이 마켓의 잠금 지분을 WTGXX 단위로 환산','check'],
+   [5,1,4,'open_position','포지션 개설 요청','배정 담보 100 WTGXX와 원금 80 USDC 전달'],
+   [5,4,2,'can_borrow','차입 자격 재확인','마켓이 차입자 자격과 만기를 다시 확인함','check'],
+   [5,4,2,'is_vault_authorized','담보 볼트 자격 확인','NAV 하한 확인 후 볼트 C 주소의 SAC 승인 확인','check'],
+   [5,4,5,'pay_out','만기 채무 기록과 지급 요청','배정과 최소 차입 조건 확인 후 P2 80.8 USDC 기록'],
+   [5,5,6,'transfer','USDC 80개 이동','대여 볼트 → 차입자. 최종 검사까지 미확정'],
+   [6,1,3,'sync_balance','담보 장부 대조','WTGXX SAC 잔액과 대조해 볼트 기록을 갱신함'],
+   [6,1,4,'check_account_status','관련 마켓 한도 검사','예시 마켓 P2 80.8 < 한도 90 USDC','check'],
+   [6,1,2,'can_borrow','차입자 최종 검사','차입 자격이 계속 유효한지 재확인','check'],
+   [6,1,2,'is_vault_authorized','볼트 승인 최종 검사','기초 담보 볼트까지 통과하면 한 거래로 확정','check']
+ ]
+ const lanes=panel.querySelector('.co-lanes')
+ events.forEach(([stage,from,to,fn,name,detail,kind='call'],i)=>{
+   const row=document.createElement('div')
+   row.className='co-event'
+   row.dataset.stage=stage
+   row.dataset.kind=kind
+   const start=2*Math.min(from,to)+2,end=2*Math.max(from,to)+2
+   const center=Math.min(85,Math.max(15,(from+to+1)*100/14))
+   const route=actors[from]+' → '+actors[to]+' · '+fn+'()'
+   row.innerHTML='<div><b><em>'+String(i+1).padStart(2,'0')+'</em>'+name+'</b>'+detail+
+     '<span class="co-mobile">'+route+'</span></div>'+
+     '<div class="co-wire" role="img" aria-label="'+route+'"><i class="'+(to<from?'reverse':'')+
+     '" style="grid-column:'+start+'/'+end+'"></i><span style="left:'+center+'%;transform:translateX(-50%)">'+fn+'()</span></div>'
+   lanes.append(row)
+ })
+ const stepBar=panel.querySelector('.co-steps')
+ stages.forEach(([name],i)=>{
+   const button=document.createElement('button')
+   button.type='button';button.dataset.go=i;button.textContent=(i+1)+' · '+name
+   stepBar.append(button)
+ })
+ const operations={
+   storage:['Storage Keeper','Stellar RPC · TTL','지정한 키와 자동 탐색한 계약·장부를 조회함. 남은 수명이 기준 이하면 필요한 키만 연장하고 결과를 다시 확인함','TTL 연장으로 상환 기한이나 차입자의 KYC 유효기간이 바뀌지 않음'],
+   fee:['Fee Keeper','Standalone · 보류 수수료','LendingVault.deferred_fees로 보류액을 읽고 현금 SAC에서 수령자의 승인을 확인함. 보류액이 양수이고 수령이 가능할 때 실행 모드에서 RepoMarket.collect_fees를 호출함','보류액이 0이거나 승인이 철회된 상태이면 재지급 거래를 제출하지 않음'],
+   liquidation:['Liquidation Keeper','Standalone · 청산','미상환 포지션과 RepoRouter.preview_liquidation 견적을 대조함. 납부 한도와 최소 수령량을 만족하면 실행 모드에서 RepoRouter.liquidate를 요청함','청산자는 직접 납부함. 견적을 확인할 수 없거나 채무가 정산된 경우에는 제출하지 않음']
+ }
+ let selected=0
+ function draw(){
+   if(!map.offsetWidth||!map.querySelector('svg').clientWidth)return
+   const bounds=map.getBoundingClientRect()
+   const boxes=Object.fromEntries(nodes.map(n=>{
+     const r=n.getBoundingClientRect()
+     return [n.dataset.coNode,{x:r.x-bounds.x,y:r.y-bounds.y,w:r.width,h:r.height}]
+   }))
+   const active=stages[selected][5].split(' ')
+   const repayment=selected===7
+   map.querySelector('svg g').innerHTML=links.map(([from,to,label])=>{
+     if(repayment&&from==='repo_market'&&to!=='price')label=to==='collateral_vault'?'해제':'정산'
+     if(selected===4&&to==='collateral_vault'&&from==='repo_router')label='잠금'
+     if(selected===3&&to==='collateral_vault'&&from==='repo_router')label='예치'
+     if(selected===6&&from==='repo_router'&&to==='collateral_vault')label='잔액 대조'
+     if(selected===6&&from==='repo_router'&&to==='repo_market')label='최종 검사'
+     const a=boxes[from],b=boxes[to],down=b.y>a.y,right=b.x>a.x
+     const diagonal=from==='repo_router'&&to==='collateral_vault'
+     let x=a.x+a.w/2,y=a.y+a.h/2,u=b.x+b.w/2,v=b.y+b.h/2
+     if(a.y===b.y){
+       x=a.x+(right?a.w:0);u=b.x+(right?-5:b.w+5)
+     }else{
+       y=a.y+(down?a.h:0);v=b.y+(down?-5:b.h+5)
+       if(diagonal){x=a.x+16;u=b.x+b.w-16}
+     }
+     const relevant=selected!==1||to==='cash'
+     const hot=relevant&&active.includes(from)&&active.includes(to)?'co-hot':''
+     return '<path class="'+hot+'" d="M'+x+' '+y+' L'+u+' '+v+'" marker-end="url(#co-head)"/><text class="'+hot+'" x="'+((x+u)/2)+'" y="'+((y+v)/2+(a.y===b.y?-8:4))+'">'+label+'</text>'
+   }).join('')
+ }
+ function show(i){
+   selected=i
+   map.querySelector('[data-cash-leg]').textContent=i===1?'대여자 지갑 → 대여 볼트':i===7?'납부자 지갑 → 대여 볼트':'대여 볼트 → 차입자 지갑'
+   map.querySelector('[data-co-node=lending_vault] small').dataset.via=i===7?'RepoMarket → 정산':i===1?'대여자 → 현금 예치':'RepoMarket → 지급'
+   panel.dataset.phase=i===8?'keeper':i===0?'all':i>=2&&i<=6?'open':'other'
+   panel.querySelectorAll('[data-operation]').forEach(button=>button.setAttribute('aria-pressed','false'))
+   panel.querySelector('.co-storage').open=i===8
+   panel.querySelectorAll('[data-stage]').forEach(row=>row.classList.toggle('co-hot',Number(row.dataset.stage)===i))
+   panel.querySelectorAll('[data-balance]').forEach(card=>card.classList.toggle('co-hot',Number(card.dataset.balance)===i))
+   const [name,,phase,description,state,ids]=stages[i]
+   ;[name,phase,description,state].forEach((text,n)=>read.children[n].textContent=text)
+   nodes.forEach(n=>n.classList.toggle('co-hot',ids.split(' ').includes(n.dataset.coNode)))
+   Array.from(stepBar.children).forEach((b,n)=>b.setAttribute('aria-pressed',String(i===n)))
+   draw()
+ }
+ panel.addEventListener('click',e=>{
+   const button=e.target.closest('[data-go]')
+   if(!button)return
+   const index=+button.dataset.go
+   if(panel.closest('.presenting'))panel.dispatchEvent(new CustomEvent('co-slide',{detail:index}))
+   else show(index)
+   const op=button.dataset.operation
+   if(op){
+     button.setAttribute('aria-pressed','true')
+     panel.querySelector('.co-storage').open=op==='storage'
+     operations[op].forEach((text,n)=>read.children[n].textContent=text)
+   }
+ })
+ panel.contractGuide={show,slides:stages.map(([name,lead])=>[name,lead,'contracts'])}
+ new ResizeObserver(draw).observe(map)
+ show(0)
+})()
+</script>
+</div>
