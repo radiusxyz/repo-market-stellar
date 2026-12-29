@@ -1,6 +1,6 @@
 # CollateralVault 지분 회계
 
-[구현 구조 HTML](../../docs/visualizations/radius-stellar-browser.html#contracts) · [통합 테스트](../../test-suites/README.md)
+[구현 구조 HTML](../../docs/visualizations/radius-stellar-browser.html#contracts) · [통합 테스트](../../tests/README.md)
 
 - 기준: repo-market v0.0.1의 CollateralVault 지분 발행·소각·환산 모델
 - 지분: Radius Collateral Vault / rcVAULT
@@ -36,7 +36,7 @@
 - 마지막 장부 잔액에서 실제 잔액을 뺀 순부족액을 볼트 단위로 정산함. 동기화 사이의 기부와 회수는 상계됨
 - 회수 전 환율로 부족액에 해당하는 자유 지분을 올림 소각함. 자유 담보 가치보다 손실이 크면 자유 지분을 모두 소각함
 - 남은 손실은 잠긴 지분의 공통 환율을 낮춰 마켓별 할당 비율로 반영함. 잠긴 지분 수량과 마켓의 채무는 그대로 유지함
-- 자유 담보 50, A 100, B 150에서 80을 회수하면 초과 손실 30 중 A가 12, B가 18을 부담함. [검증 사례](../../test-suites/src/vault_connector/README.md)
+- 자유 담보 50, A 100, B 150에서 80을 회수하면 초과 손실 30 중 A가 12, B가 18을 부담함. [검증 사례](../../tests/src/vault_connector/README.md)
 - 잔액과 지분 조회는 동기화 후 예상값을 반환함. `recorded_total`은 마지막으로 저장한 잔액임
 - `sync_balance()` 또는 다음 입출금·잠금·해제·압류 시 장부에 반영함. 자유 지분 소각은 `ShareBurned`, 전체 잔액 차이는 `Synced`로 한 번씩 기록함
 - 손실 정산에는 가격 조회와 LLTV가 필요하지 않음. 마켓의 차입 한도 검사는 별도로 진행함

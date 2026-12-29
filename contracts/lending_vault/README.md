@@ -86,15 +86,15 @@ make protocol-test
 ```
 
 `redeem(amount, receiver, owner, operator)`의 amount는 현금이 아니라 소각할 지분 수량입니다.
-[직접 환매 WASM 테스트](../../test-suites/src/market_pricing/redeem_acceptance.rs)는 실행자 승인·allowance 부족/만료,
+[직접 환매 WASM 테스트](../../tests/src/market_pricing/redeem_acceptance.rs)는 실행자 승인·allowance 부족/만료,
 0·음수·초과 수량, 제3자 수령, SAC 동결 및 자기 수령 실패 시 전체 회계 복원,
 CV에 잠긴 지분의 직접 환매 우회 거부를 검증합니다. 준비 이후에는 명시한 승인 트리만 허용합니다.
 
 ```sh
-CARGO_TARGET_DIR=target cargo test --manifest-path test-suites/Cargo.toml --locked --offline redeem_acceptance
+CARGO_TARGET_DIR=target cargo test --manifest-path tests/Cargo.toml --locked --offline redeem_acceptance
 ```
 
-[환매 통합 테스트](../../test-suites/src/market_pricing/redeem_acceptance.rs)에서 검증 항목을 확인할 수 있음 단위 테스트에는 의존 계약 대역이 있고, 통합 테스트는 실제 구현과 WASM 연결을 사용합니다. Testnet·실피드·운영 완료를 뜻하지 않습니다.
+[환매 통합 테스트](../../tests/src/market_pricing/redeem_acceptance.rs)에서 검증 항목을 확인할 수 있음 단위 테스트에는 의존 계약 대역이 있고, 통합 테스트는 실제 구현과 WASM 연결을 사용합니다. Testnet·실피드·운영 완료를 뜻하지 않습니다.
 
 LendingTerms 생성자 인자·내부 현금/발생 채무 저장 구조·지분 정밀도가 바뀌었습니다. 기존 배포를 자동 업그레이드하지 않고 신규 배포와 Factory·바인딩·콘솔 수량 변환을 함께 갱신해야 합니다. 콘솔 bootstrap 전체 ABI 전환은 Task #10의 잔여 작업입니다.
 

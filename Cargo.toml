@@ -3,7 +3,7 @@ resolver = "2"
 members = [
   "contracts/*",
   "crates/*",
-  "test-suites",
+  "tests",
   "mocks/integration_price",
 ]
 

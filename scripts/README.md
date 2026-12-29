@@ -42,7 +42,7 @@ Sandbox
 
 ## 관련 경로
 
-- [Rust 지갑 조회 도구](../test-suites/src/wallet_check/)
+- [Rust 지갑 조회 도구](../tests/src/wallet_check/)
 - [빌드와 배포 절차](../README.md#deploy)
-- [Rust 통합 테스트와 배포 전 검사](../test-suites/README.md)
+- [Rust 통합 테스트와 배포 전 검사](../tests/README.md)
 - [Rust Keeper](../crates/keepers/README.md)

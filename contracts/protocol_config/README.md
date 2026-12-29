@@ -40,7 +40,7 @@ make test-protocol-config
 
 # 최신 WASM 빌드 후 Config와 Factory 배포·TTL 연동
 make protocol-build
-CARGO_TARGET_DIR=target cargo test --manifest-path test-suites/Cargo.toml --locked --offline protocol_config_
+CARGO_TARGET_DIR=target cargo test --manifest-path tests/Cargo.toml --locked --offline protocol_config_
 
 # 전체 회귀 검증과 보고서 갱신
 make protocol-test

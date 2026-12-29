@@ -146,7 +146,7 @@ A wallet marked Approved in WisdomTree Connect does not establish either on-chai
 
 - `RepoMarket.liquidation_status(holder)` compares P2 with the current allocation value in cash units. The position crosses its LLTV when `P2 × 10,000 > collateral_value × liquidation_ltv`. Equality stays within the threshold. Outstanding debt with zero allocated collateral qualifies.
 - A failed market evaluation returns an unavailable entry in the router report. Retry with `assess_vault` after prices recover or if the vault was already synced. An empty report from `sync_and_assess` means no new allocation loss triggered a check.
-- The [two-market test](test-suites/src/vault_connector/clawback.rs) covers separate thresholds, debt preservation and full collateral loss.
+- The [two-market test](tests/src/vault_connector/clawback.rs) covers separate thresholds, debt preservation and full collateral loss.
 
 **Direct liquidation runs through the router.** The administrator can set a base collateral LLTV cap. The lender chooses a fixed threshold within that cap and the discount limit. New re-pledge markets must inherit the threshold and meet the current cap. Existing markets retain their terms.
 
@@ -154,7 +154,7 @@ A wallet marked Approved in WisdomTree Connect does not establish either on-chai
 2. The liquidator authorizes `RepoRouter.liquidate(market, request)` with a recipient, maximum cash, maximum shares and minimum collateral receipt. The router verifies the market and the market recalculates the quote. Margin breaches bypass lender priority. For nonpayment, the lender can act after the grace period and eligible third parties after the priority period.
 3. Withdraw available lower-vault cash first. Cover the balance with current-market shares and cash. Transfer collateral only up to the allocation, release the remainder and close the position atomically. A failed fee transfer becomes a deferred fee.
 
-An exhausted allocation still requires full payment. The legacy market entry points `liquidate` and `settle_exhausted` remain disabled. See the [local settlement tests and accounting examples](test-suites/src/liquidation/README.md). These changes require a fresh deployment.
+An exhausted allocation still requires full payment. The legacy market entry points `liquidate` and `settle_exhausted` remain disabled. See the [local settlement tests and accounting examples](tests/src/liquidation/README.md). These changes require a fresh deployment.
 
 ## Contracts
 
@@ -169,13 +169,13 @@ An exhausted allocation still requires full payment. The legacy market entry poi
 | [`participant_registry`](contracts/participant_registry/), [`permission_adapter`](contracts/permission_adapter/) | Entry checks, issuer authorization and expiring KYC records |
 | [`fixed_price_adapter`](contracts/fixed_price_adapter/) | Base asset and lending share valuation |
 | [`nav_oracle`](contracts/nav_oracle/), [`price_feed_adapter`](contracts/price_feed_adapter/) | NAV source selection and SEP-40 USD feed validation |
-| [`repo_types`](crates/repo_types/), [`test-suites`](test-suites/) | Shared types, contract clients, arithmetic and cross-contract tests |
+| [`repo_types`](crates/repo_types/), [`tests`](tests/) | Shared types, contract clients, arithmetic and cross-contract tests |
 
 Every contract folder uses the same source layout. `lib.rs` only declares the modules. `contract.rs` holds the contract type and all entry points. `storage.rs` holds the keys, stored types and TTL constants. `errors.rs` names the contract's error type, which is either its own codes or the shared protocol errors from [`repo_types`](crates/repo_types/src/lib.rs). `events.rs` and `dependencies.rs` hold the events and the clients of other contracts where a contract has them. Larger contracts add feature modules such as `accounting.rs`, `liquidation.rs` and `valuation.rs`. Unit tests stay in `test.rs`.
 
 The standard build produces 13 protocol WASMs and a separate [legacy price adapter](contracts/price_adapter/) for regression tests. The deploy scripts build the [mock price feed](mocks/integration_price/) separately.
 
-New deployments support [restricted upgrades](test-suites/src/upgrades.rs). Only `PermissionAdapter` and `NavOracle` can replace their code after at least 24 hours. Changes to shared adapters can affect existing markets. `MarketFactory` selects a versioned code pair for new markets. Existing markets and vaults keep their code.
+New deployments support [restricted upgrades](tests/src/upgrades.rs). Only `PermissionAdapter` and `NavOracle` can replace their code after at least 24 hours. Changes to shared adapters can affect existing markets. `MarketFactory` selects a versioned code pair for new markets. Existing markets and vaults keep their code.
 
 ## Keepers
 
@@ -283,7 +283,7 @@ In Sandbox, select `profiles/stellar-testnet-wisdomtree.yaml` to use the [extern
 
 ### Testnet CLI
 
-Use the [read-only Rust tool](test-suites/src/wallet_check/main.rs) to compare Horizon balances and trustlines with SAC authorization. Pass one or more public account addresses or set `STELLAR_TESTNET_ACCOUNTS`. Set `RADIUS_WALLET_BOOK` to an external-asset Testnet address book to check Radius eligibility. See the [wallet check guide](test-suites/src/wallet_check/README.md) for output fields and address book selection.
+Use the [read-only Rust tool](tests/src/wallet_check/main.rs) to compare Horizon balances and trustlines with SAC authorization. Pass one or more public account addresses or set `STELLAR_TESTNET_ACCOUNTS`. Set `RADIUS_WALLET_BOOK` to an external-asset Testnet address book to check Radius eligibility. See the [wallet check guide](tests/src/wallet_check/README.md) for output fields and address book selection.
 
 ```bash
 cargo run --locked --bin wallet-check -- "$PUBLIC_ADDRESS"

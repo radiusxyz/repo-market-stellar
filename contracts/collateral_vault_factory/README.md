@@ -2,7 +2,7 @@
 
 보유자·자산별 Vault 배포와 주소 예측. 생성된 Vault의 출처도 기록합니다.
 
-[구현 구조 HTML](../../docs/visualizations/radius-stellar-browser.html#contracts) · [통합 테스트](../../test-suites/README.md)
+[구현 구조 HTML](../../docs/visualizations/radius-stellar-browser.html#contracts) · [통합 테스트](../../tests/README.md)
 
 ## 공개 인터페이스
 
@@ -28,7 +28,7 @@
 make protocol-test
 ```
 
-`test-suites`에서 실제 컨트랙트와 Factory가 배포한 WASM을 연결합니다.
+`tests`에서 실제 컨트랙트와 Factory가 배포한 WASM을 연결합니다.
 9개 전체 WASM 경로도 실행합니다. 네트워크 배포·외부 감사는 별도입니다.
 공통 오류 코드는 [repo_types](../../crates/repo_types/src/lib.rs)를 참고하세요.
 
