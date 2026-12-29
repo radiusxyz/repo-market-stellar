@@ -75,6 +75,12 @@ impl Router {
         owner.require_auth();
         vault::Client::new(&env, &vault).lock(&market, &amount);
     }
+    // 실제 Router의 open처럼 최상위에서 소유자 승인을 받고, 자신의 연결 정보를 넘겨 볼트 생성을 요청한다.
+    pub fn create(env: Env, factory: Address, owner: Address, asset: Address) -> Address {
+        owner.require_auth();
+        let links = Self::router_links(env.clone());
+        CollateralVaultFactoryClient::new(&env, &factory).deploy_from_router(&owner, &asset, &links)
+    }
 }
 // 실제 Factory와 배포용 담보 볼트 WASM을 준비한다. 주변 출처 조회·Router는 Mock을 사용한다.
 fn setup() -> (Env, Address, Address, Address, Address, Address) {
@@ -236,4 +242,155 @@ fn wasm_ten_allocation_clawback_resource_measurement() {
     for a in c.allocations().iter() {
         assert_eq!(c.allocated_shares(&a.market), 100_000_000);
     }
+}
+
+// [유형: Factory 단위·담보 볼트 WASM 배포 · 권한]
+// 검증 대상: 고정 Router가 요청하면 소유자 승인만으로 예상 주소에 볼트를 만든다.
+// 사전 조건: 볼트가 없는 소유자와 연결이 맞는 Router·팩토리를 준비한다.
+// 실행: Router를 거쳐 정확한 소유자 승인 트리로 deploy_from_router를 호출한다.
+// 기대 결과: 예상 주소에 배포되고 출처가 등록되며, 두 번째 요청과 deploy는 거부된다.
+#[test]
+fn router_request_deploys_at_the_predicted_address_with_exact_owner_auth() {
+    let (env, owner, asset, router, registry, factory) = setup();
+    let f = CollateralVaultFactoryClient::new(&env, &factory);
+    let predicted = f.compute_address(&owner, &asset);
+    let links = RouterClient::new(&env, &router).router_links();
+    env.mock_auths(&[]);
+    let deployed = RouterClient::new(&env, &router)
+        .mock_auths(&[MockAuth {
+            address: &owner,
+            invoke: &MockAuthInvoke {
+                contract: &router,
+                fn_name: "create",
+                args: (&factory, &owner, &asset).into_val(&env),
+                sub_invokes: &[MockAuthInvoke {
+                    contract: &factory,
+                    fn_name: "deploy_from_router",
+                    args: (&owner, &asset, &links).into_val(&env),
+                    sub_invokes: &[MockAuthInvoke {
+                        contract: &predicted,
+                        fn_name: "__constructor",
+                        args: (&owner, &asset, &router, &registry).into_val(&env),
+                        sub_invokes: &[],
+                    }],
+                }],
+            },
+        }])
+        .create(&factory, &owner, &asset);
+    assert_eq!(deployed, predicted);
+    let v = vault::Client::new(&env, &deployed);
+    assert_eq!(v.owner(), owner);
+    assert_eq!(v.asset(), asset);
+    assert_eq!(v.router(), router);
+    assert_eq!(v.market_factory(), registry);
+    assert_eq!(f.vault_of(&owner, &asset), Some(deployed.clone()));
+    assert_eq!(
+        f.vault_identity(&deployed),
+        Some((owner.clone(), asset.clone()))
+    );
+    env.mock_all_auths();
+    assert!(RouterClient::new(&env, &router)
+        .try_create(&factory, &owner, &asset)
+        .is_err());
+    assert!(f.try_deploy(&owner, &asset).is_err());
+}
+// [유형: Factory 단위 · 권한]
+// 검증 대상: 고정 Router가 아닌 호출자는 소유자 승인이 있어도 deploy_from_router를 쓸 수 없다.
+// 사전 조건: 팩토리에 연결되지 않은 다른 Router 대역과 소유자를 준비한다.
+// 실행: 소유자가 직접, 그리고 다른 Router를 거쳐 호출한다.
+// 기대 결과: 둘 다 거부되고 볼트와 매핑이 남지 않는다.
+#[test]
+fn only_the_configured_router_can_request_a_vault() {
+    let (env, owner, asset, router, registry, factory) = setup();
+    let f = CollateralVaultFactoryClient::new(&env, &factory);
+    let links = RouterClient::new(&env, &router).router_links();
+    let other = env.register(Router, ());
+    RouterClient::new(&env, &other).set_links(&registry, &factory);
+    env.mock_auths(&[]);
+    let predicted = f.compute_address(&owner, &asset);
+    let constructor = [MockAuthInvoke {
+        contract: &predicted,
+        fn_name: "__constructor",
+        args: (&owner, &asset, &router, &registry).into_val(&env),
+        sub_invokes: &[],
+    }];
+    let request = MockAuthInvoke {
+        contract: &factory,
+        fn_name: "deploy_from_router",
+        args: (&owner, &asset, &links).into_val(&env),
+        sub_invokes: &constructor,
+    };
+    // 소유자가 직접 호출: 소유자 승인은 있지만 Router의 승인이 없다.
+    assert!(f
+        .mock_auths(&[MockAuth {
+            address: &owner,
+            invoke: &request,
+        }])
+        .try_deploy_from_router(&owner, &asset, &links)
+        .is_err());
+    // 다른 Router가 호출: 소유자가 그 호출 전체를 승인해도 고정 Router가 아니므로 거부한다.
+    let requests = [request.clone()];
+    assert!(RouterClient::new(&env, &other)
+        .mock_auths(&[MockAuth {
+            address: &owner,
+            invoke: &MockAuthInvoke {
+                contract: &other,
+                fn_name: "create",
+                args: (&factory, &owner, &asset).into_val(&env),
+                sub_invokes: &requests,
+            },
+        }])
+        .try_create(&factory, &owner, &asset)
+        .is_err());
+    assert_eq!(f.vault_of(&owner, &asset), None);
+    assert!(!predicted.exists());
+}
+// [유형: Factory 단위 · 권한]
+// 검증 대상: Router의 요청만으로는 부족하며 소유자 승인이 없으면 볼트를 만들지 않는다.
+// 사전 조건: 연결이 맞는 Router·팩토리를 준비하고 모의 승인을 비운다.
+// 실행: 소유자 승인 없이 Router를 거쳐 요청한다.
+// 기대 결과: 거부되고 볼트와 매핑이 남지 않는다.
+#[test]
+fn router_request_without_owner_auth_cannot_deploy() {
+    let (env, owner, asset, router, _, factory) = setup();
+    env.mock_auths(&[]);
+    assert!(RouterClient::new(&env, &router)
+        .try_create(&factory, &owner, &asset)
+        .is_err());
+    let f = CollateralVaultFactoryClient::new(&env, &factory);
+    assert_eq!(f.vault_of(&owner, &asset), None);
+}
+// [유형: Factory 단위 · 설정 검사]
+// 검증 대상: Router가 넘긴 연결 정보가 MarketFactory의 연결과 다르면 InvalidConfig로 거부한다.
+// 사전 조건: 넘기는 연결 정보나 MarketFactory의 연결을 하나씩 다른 주소로 바꾼다.
+// 실행: 각 경우에 Router 승인을 모의해 직접, 그리고 Router 대역을 거쳐 요청한다.
+// 기대 결과: deploy와 같은 설정 검사가 적용되어 볼트를 만들지 않는다.
+#[test]
+fn router_request_with_mismatched_links_is_refused() {
+    let (env, owner, asset, router, registry, factory) = setup();
+    let f = CollateralVaultFactoryClient::new(&env, &factory);
+    let stranger = Address::generate(&env);
+    let r = RouterClient::new(&env, &router);
+    let refused = || {
+        assert_eq!(
+            f.try_deploy_from_router(&owner, &asset, &r.router_links()),
+            Err(Ok(crate::errors::Error::InvalidConfig))
+        );
+        // Router를 거치면 팩토리의 오류가 Router 호출의 실패로 전파된다.
+        assert!(r.try_create(&factory, &owner, &asset).is_err());
+        assert_eq!(f.vault_of(&owner, &asset), None);
+    };
+    for (market_factory, vault_factory) in [(&stranger, &factory), (&registry, &stranger)] {
+        r.set_links(market_factory, vault_factory);
+        refused();
+    }
+    // MarketFactory가 다른 Router를 가리키는 경우
+    r.set_links(&registry, &factory);
+    RegistryClient::new(&env, &registry).set_links(&stranger, &factory);
+    refused();
+    RegistryClient::new(&env, &registry).set_links(&router, &factory);
+    assert_eq!(
+        r.create(&factory, &owner, &asset),
+        f.compute_address(&owner, &asset)
+    );
 }

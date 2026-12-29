@@ -135,6 +135,28 @@ impl MockServices {
         }
         Some(e.current_contract_address())
     }
+    // 실제 VaultFactory처럼 고정 Router의 호출만 받고, Router가 넘긴 연결 정보를 기록 전에 검사한다.
+    pub fn deploy_from_router(
+        e: Env,
+        _owner: Address,
+        asset: Address,
+        links: RouterLinks,
+    ) -> Address {
+        cfg(&e).router.require_auth();
+        record(&e, "deploy");
+        assert_eq!(asset, cfg(&e).params.collateral);
+        let here = e.current_contract_address();
+        assert_eq!(
+            links,
+            RouterLinks {
+                market_factory: here.clone(),
+                participants: here.clone(),
+                vault_factory: here.clone(),
+            }
+        );
+        fail_if(&e, 6);
+        here
+    }
     pub fn deposit(e: Env, amount: i128) {
         record(&e, "deposit");
         e.storage().instance().set(&MockKey::Deposited, &amount);
@@ -460,6 +482,69 @@ fn mock_missing_position_rejects_top_up() {
         f.router().try_top_up(&f.holder, &f.services, &10, &10),
         Err(Ok(Error::NoPosition.into()))
     );
+    assert_eq!(f.mock().balances(), (0, 0, 0));
+}
+
+// [유형: Mock 호출 순서]
+// 검증 대상: 볼트가 없는 보유자의 개시가 자격 검사 뒤, 예치 전에 볼트를 만드는지 확인한다.
+// 사전 조건: VaultFactory 대역이 볼트 없음을 반환한다.
+// 실행: 예치 100·잠금 80·원금 50으로 개시한다.
+// 기대 결과: 중지·자격 조회 → 볼트 조회 → 생성 → 예치 → 잠금 → 개시 → 최종 검사 순서다.
+#[test]
+fn mock_open_creates_a_missing_vault_after_the_eligibility_checks() {
+    let f = Fixture::new();
+    f.e.as_contract(&f.services, || {
+        f.e.storage().instance().set(&MockKey::MissingVault, &true);
+    });
+    f.router()
+        .open(&f.holder, &f.services, &100, &80, &50, &200);
+    f.trace(&[
+        "market_info",
+        "config",
+        "pause",
+        "eligible",
+        "vault_of",
+        "deploy",
+        "deposit",
+        "lock",
+        "open",
+        "check",
+        "pause",
+        "eligible",
+        "vault_sac",
+    ]);
+    assert_eq!(f.mock().balances(), (100, 80, 50));
+}
+
+// [유형: Mock 실패 전파·롤백]
+// 검증 대상: 중지·자격 미달이면 볼트를 만들지 않고, 생성 실패는 개시 전체를 취소한다.
+// 사전 조건: VaultFactory 대역이 볼트 없음을 반환한다.
+// 실행: 중지, 자격 미달, 생성 실패 상태에서 각각 개시한다.
+// 기대 결과: 앞의 두 경우는 Registry 오류로 끝나고, 어느 경우에도 호출 기록과 상태가 남지 않는다.
+#[test]
+fn mock_missing_vault_is_not_created_when_opening_is_refused() {
+    let f = Fixture::new();
+    f.e.as_contract(&f.services, || {
+        f.e.storage().instance().set(&MockKey::MissingVault, &true);
+    });
+    f.mock().policy(&0, &true, &true);
+    assert_eq!(
+        f.router()
+            .try_open(&f.holder, &f.services, &100, &80, &50, &200),
+        Err(Ok(Error::Paused.into()))
+    );
+    f.mock().policy(&0, &false, &false);
+    assert_eq!(
+        f.router()
+            .try_open(&f.holder, &f.services, &100, &80, &50, &200),
+        Err(Ok(Error::Ineligible.into()))
+    );
+    f.mock().policy(&6, &false, &true);
+    assert!(f
+        .router()
+        .try_open(&f.holder, &f.services, &100, &80, &50, &200)
+        .is_err());
+    f.trace(&[]);
     assert_eq!(f.mock().balances(), (0, 0, 0));
 }
 
