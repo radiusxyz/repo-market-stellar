@@ -12,7 +12,7 @@ Sandbox
 
 | 파일 | 역할 |
 | --- | --- |
-| [build_protocol.sh](build_protocol.sh) | `make build`로 프로토콜 13종과 회귀 테스트용 `price_adapter`를 빌드함 |
+| [build_protocol.sh](build_protocol.sh) | `make build`로 프로토콜 13종과 기본 배포에 포함하지 않는 외부 가격 피드용 `price_adapter`를 빌드함 |
 | [stellar_cli.sh](stellar_cli.sh) | 빌드와 배포에 사용할 Stellar CLI 버전을 확인함 |
 | [DEPLOY_LOCAL.sh](DEPLOY_LOCAL.sh) | Sandbox의 Standalone 배포 진입점임 |
 | [DEPLOY_TESTNET.sh](DEPLOY_TESTNET.sh) | Sandbox의 Testnet 배포 진입점임 |

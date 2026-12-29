@@ -1,6 +1,8 @@
 # PriceAdapter
 
-> 2026-11-13: 이 계약은 별도 외부 피드 회귀 테스트용이다. 기본 9종 배포는 [FixedPriceAdapter](../fixed_price_adapter/README.md)를 사용한다.
+> 외부 가격 피드로 담보를 평가하는 계약이며 기본 배포에는 포함하지 않음. 기본 배포는 [FixedPriceAdapter](../fixed_price_adapter/README.md)로 담보를 1:1 환산함.
+> 가격에 따른 담보 평가와 가격 하락 청산은 이 계약을 연결한 [통합 테스트](../../tests/src/market_pricing/README.md)에서 검증함.
+> Fixed 모드는 FixedPriceAdapter와 역할이 겹침. 실제 WTGXX 가격 피드를 확인하기 전이라 두 어댑터를 어느 쪽으로 합칠지는 정하지 않았음.
 
 하나의 가격 어댑터 코드에서 **Fixed 또는 Oracle 모드**를 선택합니다.
 모드·가격 정책·오라클 주소·자산 매핑은 생성자에서 고정되며 변경 API가 없습니다.

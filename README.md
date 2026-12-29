@@ -168,12 +168,13 @@ An exhausted allocation still requires full payment. The legacy market entry poi
 | [`protocol_config`](contracts/protocol_config/) | Asset listings, day-count conventions, limits and fee policy |
 | [`participant_registry`](contracts/participant_registry/), [`permission_adapter`](contracts/permission_adapter/) | Entry checks, issuer authorization and expiring KYC records |
 | [`fixed_price_adapter`](contracts/fixed_price_adapter/) | Base asset and lending share valuation |
+| [`price_adapter`](contracts/price_adapter/) | Collateral valuation from an external SEP-40 price feed. Not part of the default deployment |
 | [`nav_oracle`](contracts/nav_oracle/), [`price_feed_adapter`](contracts/price_feed_adapter/) | NAV source selection and SEP-40 USD feed validation |
 | [`repo_types`](crates/repo_types/), [`tests`](tests/) | Shared types, contract clients, arithmetic and cross-contract tests |
 
 Every contract folder uses the same source layout. `lib.rs` only declares the modules. `contract.rs` holds the contract type and all entry points. `storage.rs` holds the keys, stored types and TTL constants. `errors.rs` names the contract's error type, which is either its own codes or the shared protocol errors from [`repo_types`](crates/repo_types/src/lib.rs). `events.rs` and `dependencies.rs` hold the events and the clients of other contracts where a contract has them. Larger contracts add feature modules such as `accounting.rs`, `liquidation.rs` and `valuation.rs`. Unit tests stay in `test.rs`.
 
-The standard build produces 13 protocol WASMs and a separate [legacy price adapter](contracts/price_adapter/) for regression tests. The deploy scripts build the [mock price feed](mocks/integration_price/) separately.
+The standard build produces 13 protocol WASMs and the [`price_adapter`](contracts/price_adapter/) WASM. The default deployment values collateral through `fixed_price_adapter` and does not deploy `price_adapter`. The integration tests use it to value collateral from a price feed and to liquidate after a price drop. The deploy scripts build the [mock price feed](mocks/integration_price/) separately.
 
 New deployments support [restricted upgrades](tests/src/upgrades.rs). Only `PermissionAdapter` and `NavOracle` can replace their code after at least 24 hours. Changes to shared adapters can affect existing markets. `MarketFactory` selects a versioned code pair for new markets. Existing markets and vaults keep their code.
 
