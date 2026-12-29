@@ -103,14 +103,8 @@ test-properties: protocol-build
 test-protocol-config:
 	cargo test --manifest-path contracts/protocol_config/Cargo.toml --locked --offline
 
-.PHONY: test-storage-keeper
-# TTL 유지 계약과 오프체인 복원·연장·실패 보고 흐름 검증
-test-storage-keeper: test-protocol-config
+.PHONY: test-keep-alive
+# 컨트랙트의 TTL 유지 진입점 검증. 오프체인 복원·연장은 별도 운영 저장소의 Keeper가 담당함
+test-keep-alive: test-protocol-config
 	cargo test -p radius-repo-market -p radius-lending-vault --locked --offline keep_alive
 	cargo test -p radius-permission-adapter --locked --offline storage_retention_does_not_extend_kyc_validity
-	cargo test -p radius-keepers --locked --offline storage::
-
-.PHONY: test-keepers
-test-keepers: protocol-build
-	cargo test -p radius-keepers --locked --offline
-	cargo test -p radius-integration-tests --locked --offline --lib test::keepers

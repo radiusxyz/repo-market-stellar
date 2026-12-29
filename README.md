@@ -83,7 +83,7 @@ If the protocol fee transfer fails, the vault sets the fee aside and repayment s
 
 ### Market terms
 
-The [creation request](crates/repo_types/src/lib.rs) has eleven fields. `MarketFactory.create_market` returns the market and lending vault addresses together.
+The [creation request](packages/repo_types/src/lib.rs) has eleven fields. `MarketFactory.create_market` returns the market and lending vault addresses together.
 
 | Fields | How to set them |
 |---|---|
@@ -170,9 +170,9 @@ An exhausted allocation still requires full payment. The legacy market entry poi
 | [`fixed_price_adapter`](contracts/fixed_price_adapter/) | Base asset and lending share valuation |
 | [`price_adapter`](contracts/price_adapter/) | Collateral valuation from an external SEP-40 price feed. Not part of the default deployment |
 | [`nav_oracle`](contracts/nav_oracle/), [`price_feed_adapter`](contracts/price_feed_adapter/) | NAV source selection and SEP-40 USD feed validation |
-| [`repo_types`](crates/repo_types/), [`tests`](tests/) | Shared types, contract clients, arithmetic and cross-contract tests |
+| [`repo_types`](packages/repo_types/), [`tests`](tests/) | Shared types, contract clients, arithmetic and cross-contract tests |
 
-Every contract folder uses the same source layout. `lib.rs` only declares the modules. `contract.rs` holds the contract type and all entry points. `storage.rs` holds the keys, stored types and TTL constants. `errors.rs` names the contract's error type, which is either its own codes or the shared protocol errors from [`repo_types`](crates/repo_types/src/lib.rs). `events.rs` and `dependencies.rs` hold the events and the clients of other contracts where a contract has them. Larger contracts add feature modules such as `accounting.rs`, `liquidation.rs` and `valuation.rs`. Unit tests stay in `test.rs`.
+Every contract folder uses the same source layout. `lib.rs` only declares the modules. `contract.rs` holds the contract type and all entry points. `storage.rs` holds the keys, stored types and TTL constants. `errors.rs` names the contract's error type, which is either its own codes or the shared protocol errors from [`repo_types`](packages/repo_types/src/lib.rs). `events.rs` and `dependencies.rs` hold the events and the clients of other contracts where a contract has them. Larger contracts add feature modules such as `accounting.rs`, `liquidation.rs` and `valuation.rs`. Unit tests stay in `test.rs`.
 
 The standard build produces 13 protocol WASMs and the [`price_adapter`](contracts/price_adapter/) WASM. The default deployment values collateral through `fixed_price_adapter` and does not deploy `price_adapter`. The integration tests use it to value collateral from a price feed and to liquidate after a price drop. The deploy scripts build the [mock price feed](mocks/integration_price/) separately.
 
@@ -180,13 +180,9 @@ New deployments support [restricted upgrades](tests/src/upgrades.rs). Only `Perm
 
 ## Keepers
 
-Build [the Rust keeper binary](crates/keepers/README.md) with `cargo build --locked -p radius-keepers`. Run one of three commands per process. All start in read-only mode. Use `--execute` to allow Stellar CLI submissions and `--watch SECONDS` to repeat a scan.
+The contracts extend storage TTL when they are used, and six of them expose a permissionless `keep_alive` entry point. Entries and code that nobody touches still need an off-chain keeper to extend or restore them. Deferred fees and liquidations also need someone to submit the transaction.
 
-| Command | Purpose | Network |
-|---|---|---|
-| `radius-keepers storage` | Check TTL, restore archived entries and extend storage | [Configured RPC and passphrase](crates/keepers/README.md) |
-| `radius-keepers fee` | Retry deferred fees after the recipient regains authorization | Standalone |
-| `radius-keepers liquidation` | Preview and settle eligible positions within configured limits | Standalone |
+The keeper (`radius-keepers`) is no longer part of this repository. It moved to the operator repository `repo-market-operator-stellar`, which is private. The contract side is covered here by the [TTL tests](tests/src/ttl.rs).
 
 ## Build and test
 
@@ -213,7 +209,7 @@ make test
 make test-deployment
 ```
 
-`make test` and `make protocol-test` build the WASMs and run `cargo test --workspace --locked --offline`. This includes the protocol contracts, Rust integration tests, keepers, wallet CLI and IntegrationPrice mock. The Rust test path leaves the reports unchanged.
+`make test` and `make protocol-test` build the WASMs and run `cargo test --workspace --locked --offline`. This includes the protocol contracts, Rust integration tests, wallet CLI and IntegrationPrice mock. The Rust test path leaves the reports unchanged.
 
 ### Targeted tests
 

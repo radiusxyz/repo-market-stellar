@@ -22,7 +22,6 @@ stellar-strkey = "0.0.16"
 
 [dev-dependencies]
 integration-price = { path = "../mocks/integration_price" }
-radius-keepers = { path = "../crates/keepers" }
 radius-repo-types = { workspace = true }
 soroban-spec = "=30.1.0"
 radius-nav-oracle = { workspace = true }
