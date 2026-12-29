@@ -65,6 +65,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
       <button type="button" class="btn" data-scene="stellar" aria-pressed="true" aria-controls="stellar-panel">Stellar의 특성</button>
       <button type="button" class="btn" data-scene="repository" aria-pressed="false" aria-controls="repository-panel">Radius Stellar 구조</button>
       <button type="button" class="btn" data-scene="contracts" aria-pressed="false" aria-controls="contracts-panel">컨트랙트 구조</button>
+      <button type="button" class="btn" data-scene="singleton" aria-pressed="false" aria-controls="singleton-panel">마켓 구조와 TTL</button>
       <button type="button" class="btn" data-scene="status" aria-pressed="false" aria-controls="implementation-panel">구현 현황</button>
       <button type="button" class="btn" data-scene="constraints" aria-pressed="false" aria-controls="constraints-panel">연동 제약사항</button>
       <button type="button" class="sg-nav-toggle" aria-expanded="false" aria-controls="sg-domains detail-topics">상세 구조 펼치기 ＋</button>
@@ -96,6 +97,85 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
     <div class="topic-pages" role="group" aria-label="단계별 보기"></div>
     <button type="button" class="sg-all" aria-expanded="false" aria-controls="stellar-panel">전체 내용 펼치기 ＋</button>
   </section>
+  <section class="sg" id="singleton-panel" hidden aria-label="마켓 구조와 저장 수명">
+    <section data-title="마켓 연결 구조" data-lead="같은 Factory와 코드 버전의 마켓은 RepoMarket 하나를 공유함. 채무와 담보 할당은 마켓 ID로 구분하고 현금은 전용 볼트에 보관함">
+      <h4><small>01</small> 한 컨트랙트에서 세 마켓을 어떻게 구분할까?</h4>
+      <p>한 차입자가 WTGXX 300을 예치하고 대여자 세 명에게 각각 차입한 예시임. 각 마켓은 별도 영속 키에 약정과 채무를 기록함</p>
+      <div class="mk-map" role="group" aria-label="공유 RepoMarket 한 개, 영속 키와 대여 볼트 각 세 개, 담보 볼트 한 개">
+        <div class="mk-source"><b>MarketFactory</b><span>버전별 첫 생성 시 엔진 배포</span><i>→</i><b>MarketRegistry</b><span>ID별 엔진·대여 볼트 연결 기록</span></div>
+        <div class="mk-flow"><b>차입자 서명</b><i>→</i><b>RepoRouter.open</b><i>→</i><b>등록된 엔진에 ID 전달</b></div>
+        <div class="mk-source"><b>공통 RepoMarket · Singleton Dictionary</b><span>인스턴스 1개에 Factory 주소 저장</span></div>
+        <div class="mk-branches" aria-hidden="true"></div>
+        <div class="mk-lanes">
+          <div><strong>Market(A)</strong><span>약정 A · 채무 A</span><b>LendingVault A</b><em>대여자 A · USDC</em><b>할당 A · 100</b></div>
+          <div><strong>Market(B)</strong><span>약정 B · 채무 B</span><b>LendingVault B</b><em>대여자 B · USDC</em><b>할당 B · 80</b></div>
+          <div><strong>Market(C)</strong><span>약정 C · 채무 C</span><b>LendingVault C</b><em>대여자 C · USDC</em><b>할당 C · 60</b></div>
+        </div>
+        <div class="mk-base"><b>공유 CollateralVault · WTGXX</b><span>예치 300 ＝ 할당 240 ＋ 자유 담보 60</span></div>
+      </div>
+      <p class="sg-note"><b>A만 전액 상환하면</b>　A의 채무가 0이 되고 할당 100이 풀림. 자유 담보는 160으로 늘고 B·C의 채무, 지분과 할당량은 유지됨</p>
+      <details><summary>주소와 ID를 구분하는 방법</summary>
+        <ul><li>Factory의 반환값은 마켓 ID와 전용 LendingVault 주소임. ID는 기존과 같은 C… 주소 형식으로 계산하며 이 ID에 코드를 배포하지 않음</li>
+        <li><code>market_info(id).engine</code>에서 실제 호출 주소를 읽고 <code>RepoMarket.position(id, holder)</code>처럼 호출함. 이벤트도 마켓 ID로 분류함</li>
+        <li>Registry는 등록 시 Factory와 엔진, 마켓 ID와 볼트의 연결을 대조함. 코드 버전이 바뀌면 신규 마켓부터 새 엔진을 사용함</li>
+        <li>신규 코드의 로컬 WASM 검증 결과임. 기존 Testnet 배포는 유지되며 새 ABI를 사용하는 배포와 클라이언트 변경이 필요함</li></ul>
+      </details>
+    </section>
+    <section data-title="권한과 장부 분리" data-lead="요청에 서명한 ID, Registry의 연결 정보, 지급할 볼트가 모두 일치해야 함">
+      <h4><small>02</small> A에 동의한 서명으로 B의 장부를 바꿀 수 있을까?</h4>
+      <div class="mk-flow"><b>서명한 ID</b><i>→</i><b>등록된 엔진</b><i>→</i><b>Market(ID)</b><i>→</i><b>해당 볼트와 할당</b></div>
+      <div class="mk-pair">
+        <div class="mk-card"><b>차입·상환·청산 권한</b><p>Router가 개설과 청산을 조율함. 만기 상환 시 납부자가 ID와 계정을 승인함. LendingVault는 저장된 ID와 호출 엔진의 권한을 모두 확인함</p></div>
+        <div class="mk-card mk-new"><b>마켓별 저장과 복원</b><p>약정, 고정 차입자와 대출 장부를 ID마다 영속 키 하나로 저장함. B가 보관되어도 A를 사용할 수 있고, B만 복원할 수 있음</p></div>
+      </div>
+      <table class="mk-checks"><caption>로컬 WASM에서 검증한 경계</caption><thead><tr><th scope="col">시도</th><th scope="col">확인 결과</th></tr></thead><tbody>
+        <tr><td>동일 채무의 A 승인으로 B 상환</td><td>거절 · B 승인으로 재시도하면 B만 정산됨</td></tr>
+        <tr><td>공통 엔진이 A 볼트에 B ID 전달</td><td>지급·정산·수수료 지급과 재수령 거절</td></tr>
+        <tr><td>다른 호출자 또는 A 할당 초과 압류</td><td>거절 · A 할당 범위에서만 차감됨</td></tr>
+        <tr><td>기존 ID 재생성 또는 미등록 ID 조회</td><td>거절 · 기존 약정 유지</td></tr>
+      </tbody></table>
+      <p class="sg-note"><b>공유되는 신뢰 범위</b>　CollateralVault는 ID에 연결된 엔진의 권한을 확인함. 같은 엔진은 여러 ID를 처리할 권한이 있어, 엔진의 결함이 해당 버전 전체에 영향을 줄 수 있음</p>
+      <a href="../../tests/src/singleton.rs">마켓 분리 테스트</a> · <a href="../../tests/src/vault_connector/limits.rs">담보 압류 한도 테스트</a>
+    </section>
+    <section data-title="만기별 TTL 연장" data-lead="활성 마켓의 만료 원장을 점검하고 만기와 정산 여유 기간을 고려해 필요한 시점에 연장함">
+      <h4><small>03</small> 360일 만기까지 장부를 어떻게 유지할까?</h4>
+      <p>TTL은 원장 데이터가 활성 상태로 남는 기간임. 거래의 만기는 약정 시각으로 고정됨. 아래는 Mainnet 설정을 적용한 로컬 WASM 검증 예시임</p>
+      <div class="mk-flow"><b>외부 Storage Keeper</b><i>→</i><b>RPC로 만료 원장 확인</b><i>→</i><b>필요할 때 keep_alive 제출</b><i>→</i><b>연장 결과 재조회</b></div>
+      <div class="mk-timeline">
+        <div><small>생성 시점</small><b>초기 수명 약 120일</b>활성 장부와 마켓 설정이 하나의 TTL을 공유함</div>
+        <div><small>114.25일째 · 1차</small><b>약 294.25일까지</b>남은 만기가 길어 네트워크가 허용하는 최대 약 180일로 연장함</div>
+        <div><small>288.5일째 · 2차</small><b>367일째까지</b>남은 71.5일에 정산 여유 7일을 더해 78.5일로 연장함</div>
+        <div><small>360일째 · 만기</small><b>정산 여부 확인</b>만기 도달만으로 채무가 사라지거나 담보가 풀리지 않음</div>
+      </div>
+      <div class="mk-pair">
+        <div class="mk-card mk-new"><b>상환·청산 완료</b><p>마켓의 Loan 삭제를 확인함. 담보 인출, 대여 지분 환매, 보류 수수료 등 남은 청구권은 각각 계속 점검함</p></div>
+        <div class="mk-card"><b>미상환 상태</b><p>만기 후에도 채무가 남으면 잔여 TTL이 기준에 도달할 때 500,000개 원장까지 다시 연장함. 7일은 데이터 보존 여유이며 청산 유예 기간과 별개임</p></div>
+      </div>
+      <details><summary>연장 조건과 외부 운영 범위</summary>
+        <ul><li>6시간마다 조회한다고 가정함. 잔여 수명이 100,000개 원장 이하일 때 연장함. 5초 간격에서 약 5.79일에 해당함</li>
+        <li>만기 전 목표는 남은 기간에 7일을 더해 원장 수로 올림하고 네트워크 상한으로 제한함. 실제 원장 속도가 달라질 수 있어 만료 원장을 재확인함</li>
+        <li>차입자 주소를 대조한 뒤 <code>keep_alive(id, holder)</code>가 해당 영속 키와 공통 인스턴스·코드 연장을 요청함. 일반 거래의 기존 TTL 연장과 장기 보존 호출은 구분됨</li>
+        <li>조회와 시뮬레이션만으로는 연장이 기록되지 않음. 외부 운영자가 실제 거래를 제출해야 함. 이 검증에서 상시 운영을 활성화하지 않음</li>
+        <li>대여 볼트, 담보 볼트, 등록 정보, 지분은 별도 점검함. TTL 연장은 KYC 승인 기한이나 P2를 바꾸지 않음</li></ul>
+        <a href="../../tests/src/ttl.rs">WASM 통합 테스트</a> · <a href="https://developers.stellar.org/docs/build/guides/archival/keep-data-alive">Stellar TTL 안내</a>
+      </details>
+    </section>
+    <section data-title="저장량과 비용" data-lead="같은 마켓 수와 만기로 기존 구조, 개별 인스턴스 장부, 공유 엔진 장부의 임대료을 비교함">
+      <h4><small>04</small> 마켓 수와 만기에 따라 얼마나 달라질까?</h4>
+      <div class="mk-options"><div role="group" aria-label="활성 마켓 수"><b>활성 마켓</b><button type="button" data-mk-n="100">100개</button><button type="button" data-mk-n="1000">1,000개</button></div>
+        <div role="group" aria-label="만기 일수"><b>만기</b><button type="button" data-mk-d="180">180일</button><button type="button" data-mk-d="360">360일</button><button type="button" data-mk-d="365">365일</button></div></div>
+      <div aria-live="polite" id="mk-metrics"></div>
+      <p>활성 장부 1개당 1,812 B와 공통 인스턴스 176 B를 로컬 WASM에서 측정함. 같은 Factory·코드 버전에서 마켓을 함께 생성한 경우임. 실제 약정과 차입자 설정에 따라 크기는 달라질 수 있음</p>
+      <details><summary>산정 기준과 제외 비용</summary>
+        <ul><li>기존 방식은 개별 인스턴스와 포지션 키 3개로 2,072 B를 사용하며 잔여 100,000개 원장 이하에서 500,000개로 연장함</li>
+        <li>개별 통합 방식은 인스턴스당 1,792 B임. 두 만기 기준 방식은 같은 7일 여유 기간을 적용함. 기존 방식은 최종 보존 기간이 다름</li>
+        <li>2026-12-29 Mainnet 설정 스냅샷 기준으로 5초당 원장 1개, 초기 2,073,600개, 최대 3,110,400개, 6시간 간격 점검을 가정함</li>
+        <li>Soroban Host 30.0.1의 <code>compute_rent_fee</code>에 50개 단위로 입력해 임대료와 TTL 기록비를 추정함. 초기 비용은 활성 크기를 가정함</li>
+        <li>공통 WASM, Factory·Registry, 두 종류의 볼트, 배포·실행·복원 비용은 제외함. 실제 네트워크 납부액과 차이가 있을 수 있음</li></ul>
+        <a href="https://developers.stellar.org/docs/learn/fundamentals/fees-resource-limits-metering">Stellar 수수료 산정</a>
+      </details>
+    </section>
+  </section>
   <section class="sg" id="repository-panel" aria-label="Radius Stellar 저장소 구조" hidden>
     <section data-topic-name="전체 구조" data-lead="저장소에서 폴더를 선택하면 해당 코드와 설정이 어느 단계에 쓰이는지 볼 수 있음">
       <h4><small>01</small> Radius Stellar 저장소 한눈에 보기</h4>
@@ -108,7 +188,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
         <button type="button" data-dir="contracts" data-node="contracts"><i data-art="factory"></i><span><b>contracts/</b>스마트 컨트랙트 14종</span></button>
         <button type="button" data-dir="scripts" data-node="scripts"><i data-art="router"></i><span><b>scripts/</b>빌드 · 배포</span></button>
         <button type="button" data-dir="repo-market-operator-stellar" data-node="keepers"><i data-art="oracle"></i><span><b>운영 저장소</b>Keeper · 별도 저장소</span></button>
-        <button type="button" data-dir="tests" data-node="tests"><i data-art="filter"></i><span><b>tests/</b>통합 테스트 188건</span></button>
+        <button type="button" data-dir="tests" data-node="tests"><i data-art="filter"></i><span><b>tests/</b>통합 테스트 195건</span></button>
         <button type="button" data-dir="artifacts" data-node="wasm"><i data-art="market"></i><span><b>artifacts/</b>프로토콜 WASM</span></button>
         <div data-node="network"><i data-art="registry"></i><span><b>Stellar Network</b>Standalone / Testnet</span></div>
         <button type="button" data-dir="out" data-node="out"><i data-art="participant"></i><span><b>out/</b>검증 결과 · 실행 기록</span></button>
@@ -280,7 +360,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
     <section data-repository="generator" data-topic-name="계약과 테스트" data-lead="모듈별 호출 관계와 저장된 테스트 결과를 확인함">
       <h4><small>05</small> 어떤 모듈이 연결되고 어떤 테스트로 확인했을까?</h4>
       <p class="sg-note">2026년 12월 29일에 저장한 내용임. 이후 코드와 배포 주소의 변경 사항은 자동으로 반영되지 않음</p>
-      <div id="repo-inventory" hidden>{"packages":[{"path":"contracts/collateral_vault","name":"CollateralVault","deps":["soroban-sdk =30.1.0"],"calls":{"token::Client":["SEP-41 토큰","contracts/collateral_vault/src/accounting.rs",30],"MarketRegistryClient":["MarketFactory","contracts/collateral_vault/src/contract.rs",22],"LowerVaultClient":["LendingVault","contracts/collateral_vault/src/contract.rs",352]}},{"path":"contracts/collateral_vault_factory","name":"CollateralVaultFactory","deps":["radius-repo-types","soroban-sdk =30.1.0"],"calls":{"FactoryClient":["MarketFactory","contracts/collateral_vault_factory/src/contract.rs",85],"MarketRegistryClient":["MarketRegistry","contracts/collateral_vault_factory/src/contract.rs",89]}},{"path":"contracts/fixed_price_adapter","name":"FixedPriceAdapter","deps":["radius-repo-types","soroban-sdk =30.1.0"],"calls":{"token::Client":["SEP-41 토큰","contracts/fixed_price_adapter/src/contract.rs",19],"FactoryClient":["MarketFactory","contracts/fixed_price_adapter/src/contract.rs",27],"LendingClient":["LendingVault","contracts/fixed_price_adapter/src/contract.rs",80]}},{"path":"contracts/lending_vault","name":"LendingVault","deps":["radius-repo-types","soroban-sdk =30.1.0","stellar-tokens"],"calls":{"token::Client":["SEP-41 토큰","contracts/lending_vault/src/accounting.rs",21],"RegistryClient":["MarketFactory","contracts/lending_vault/src/eligibility.rs",10],"NavClient":["NAV 가격원 (정책에 따라 결정)","contracts/lending_vault/src/eligibility.rs",21]}},{"path":"contracts/market_factory","name":"MarketFactory","deps":["radius-repo-types","soroban-sdk =30.1.0"],"calls":{"VaultFactoryClient":["CollateralVaultFactory","contracts/market_factory/src/contract.rs",58],"MarketRegistryClient":["MarketRegistry","contracts/market_factory/src/contract.rs",108],"RegistryClient":["ParticipantRegistry","contracts/market_factory/src/contract.rs",132],"ProtocolConfigClient":["ProtocolConfig","contracts/market_factory/src/contract.rs",207],"MarketClient":["RepoMarket","contracts/market_factory/src/contract.rs",239],"LendingClient":["LendingVault","contracts/market_factory/src/contract.rs",354],"NavClient":["NAV 가격원 (정책에 따라 결정)","contracts/market_factory/src/contract.rs",362]}},{"path":"contracts/market_registry","name":"MarketRegistry","deps":["radius-repo-types","soroban-sdk =30.1.0"],"calls":{"MarketClient":["RepoMarket","contracts/market_registry/src/contract.rs",150],"LendingClient":["LendingVault","contracts/market_registry/src/contract.rs",156]}},{"path":"contracts/nav_oracle","name":"NavOracle","deps":["radius-repo-types","soroban-sdk =30.1.0"],"calls":{"NavClient":["NAV 가격원 (정책에 따라 결정)","contracts/nav_oracle/src/contract.rs",24]}},{"path":"contracts/participant_registry","name":"ParticipantRegistry","deps":["radius-repo-types","soroban-sdk =30.1.0"],"calls":{"token::StellarAssetClient":["SAC","contracts/participant_registry/src/contract.rs",12],"FactoryClient":["MarketFactory","contracts/participant_registry/src/contract.rs",79],"PermissionAdapterClient":["PermissionAdapter","contracts/participant_registry/src/contract.rs",90]}},{"path":"contracts/permission_adapter","name":"PermissionAdapter","deps":["radius-repo-types","soroban-sdk =30.1.0"],"calls":{}},{"path":"contracts/price_adapter","name":"PriceAdapter","deps":["radius-repo-types","soroban-sdk =30.1.0"],"calls":{"token::Client":["SEP-41 토큰","contracts/price_adapter/src/contract.rs",56],"FactoryClient":["MarketFactory","contracts/price_adapter/src/contract.rs",158],"LendingClient":["LendingVault","contracts/price_adapter/src/contract.rs",164],"OracleClient":["외부 가격원","contracts/price_adapter/src/providers.rs",65],"BandClient":["Band","contracts/price_adapter/src/providers.rs",108],"DiaClient":["Dia","contracts/price_adapter/src/providers.rs",117],"ChainlinkClient":["Chainlink","contracts/price_adapter/src/providers.rs",126],"RedStoneClient":["RedStone","contracts/price_adapter/src/providers.rs",137]}},{"path":"contracts/price_feed_adapter","name":"PriceFeedAdapter","deps":["radius-repo-types","soroban-sdk =30.1.0"],"calls":{"FeedClient":["SEP-40 가격원","contracts/price_feed_adapter/src/contract.rs",16]}},{"path":"contracts/protocol_config","name":"ProtocolConfig","deps":["radius-repo-types","soroban-sdk =30.1.0"],"calls":{"NavClient":["NAV 가격원 (정책에 따라 결정)","contracts/protocol_config/src/contract.rs",253]}},{"path":"contracts/repo_market","name":"RepoMarket","deps":["radius-repo-types","soroban-sdk =30.1.0"],"calls":{"RegistryClient":["ParticipantRegistry","contracts/repo_market/src/contract.rs",92],"CollateralClient":["CollateralVault","contracts/repo_market/src/contract.rs",105],"LendingClient":["LendingVault","contracts/repo_market/src/contract.rs",110],"token::Client":["SEP-41 토큰","contracts/repo_market/src/contract.rs",238],"FactoryClient":["MarketFactory","contracts/repo_market/src/liquidation.rs",93],"NavClient":["NAV 가격원 (정책에 따라 결정)","contracts/repo_market/src/position.rs",12],"VaultFactoryClient":["CollateralVaultFactory","contracts/repo_market/src/position.rs",16],"AdapterClient":["가격 어댑터 (마켓별 설정)","contracts/repo_market/src/valuation.rs",29],"MarketClient":["RepoMarket","contracts/repo_market/src/valuation.rs",73]}},{"path":"contracts/repo_router","name":"RepoRouter","deps":["radius-repo-types","soroban-sdk =30.1.0"],"calls":{"MarketClient":["RepoMarket","contracts/repo_router/src/contract.rs",44],"CollateralClient":["CollateralVault","contracts/repo_router/src/contract.rs",74],"FactoryClient":["MarketFactory","contracts/repo_router/src/contract.rs",260],"VaultFactoryClient":["CollateralVaultFactory","contracts/repo_router/src/validation.rs",19],"RegistryClient":["ParticipantRegistry","contracts/repo_router/src/validation.rs",26]}},{"path":"packages/repo_types","name":"repo_types","deps":["soroban-sdk =30.1.0"],"calls":{}},{"path":"mocks/integration_price","name":"IntegrationPrice","deps":["soroban-sdk =30.1.0"],"calls":{}},{"path":"tests","name":"tests","deps":["reqwest ^0.12","serde ^1","serde_json ^1","stellar-strkey ^0.0.16"],"calls":{}}],"tests":[["tests/src/ttl.rs",110,"settlement_restores_archived_market_data_while_code_is_live"],["tests/src/ttl.rs",146,"funds_can_be_claimed_from_an_ended_market_after_everything_is_archived"],["tests/src/ttl.rs",166,"a_borrow_cannot_restore_all_archived_code_at_once"],["tests/src/ttl.rs",178,"a_borrow_succeeds_after_restoring_code_in_batches"],["tests/src/ttl.rs",199,"archived_maturity_and_deferred_fee_match_live_redemption"],["tests/src/upgrades.rs",24,"adapter_upgrade_requires_code_admin_exact_hash_and_delay"],["tests/src/upgrades.rs",83,"adapter_missing_wasm_rolls_back_and_proposal_can_be_cancelled"],["tests/src/upgrades.rs",102,"oracle_owner_change_cancels_pending_code_and_preserves_feed"],["tests/src/upgrades.rs",135,"factory_versions_only_new_pairs_and_preserves_existing_settlement"],["tests/src/upgrades.rs",229,"oracle_code_delay_respects_longer_source_policy"],["tests/src/upgrades.rs",248,"unavailable_new_code_cannot_partially_register_a_market"],["tests/src/upgrades.rs",278,"only_permission_and_nav_can_replace_code"],["tests/src/liquidation/mod.rs",14,"deadlines_priority_and_exact_payment_limits"],["tests/src/liquidation/mod.rs",75,"margin_precedes_maturity_and_rechecks_recipient"],["tests/src/liquidation/mod.rs",97,"zero_allocation_still_requires_full_payment"],["tests/src/liquidation/mod.rs",112,"local_margin_cash_settlement_and_no_replay"],["tests/src/liquidation/mod.rs",185,"local_rechecks_price_and_payment_after_preview"],["tests/src/liquidation/mod.rs",211,"local_zero_collateral_and_mixed_shares"],["tests/src/liquidation/mod.rs",230,"local_repledge_collects_cash_before_discount"],["tests/src/liquidation/mod.rs",268,"local_partial_lower_cash_is_not_discounted_or_collected_twice"],["tests/src/liquidation/mod.rs",312,"local_deferred_fee_and_release_after_liquidation"],["tests/src/liquidation/mod.rs",343,"unavailable_quote_keeps_debt_and_maturity_repayment_open"],["tests/src/liquidation/mod.rs",374,"three_levels_reprice_after_collateral_loss_and_recovery"],["tests/src/liquidation/mod.rs",443,"collateral_cap_preserves_existing_market_and_applies_to_new_levels"],["tests/src/liquidation/mod.rs",501,"lender_redemption_and_borrower_release_across_shortfalls"],["tests/src/liquidation/mod.rs",534,"share_only_and_repayment_first_never_charge_twice"],["tests/src/liquidation/mod.rs",568,"zero_lower_cash_transfers_only_pledged_shares"],["tests/src/liquidation/nav_shock.rs",120,"fixed_quote_blocks_entry_without_repricing"],["tests/src/liquidation/nav_shock.rs",125,"dynamic_quote_reprices_and_allows_margin_settlement"],["tests/src/liquidation/nav_shock.rs",131,"missing_nav_and_missing_valuation_have_different_effects"],["tests/src/market_pricing/market_creation.rs",10,"three_depth_limit_and_maturity_order_are_enforced"],["tests/src/market_pricing/market_creation.rs",48,"year_basis_rejects_unsupported_configuration"],["tests/src/market_pricing/market_creation.rs",74,"protocol_config_wasm_snapshots_policy_and_adapter_per_market"],["tests/src/market_pricing/market_creation.rs",133,"protocol_config_allows_fee_settings_but_rejects_incompatible_profiles"],["tests/src/market_pricing/market_creation.rs",162,"protocol_config_applies_base_profile_and_depth_specific_ltv"],["tests/src/market_pricing/market_creation.rs",191,"protocol_config_wasm_keep_alive_preserves_policy_without_admin_auth"],["tests/src/market_pricing/market_creation.rs",213,"collateral_market_must_match_registered_share_provenance"],["tests/src/market_pricing/market_creation.rs",246,"market_maturity_view_matches_terms_without_a_position"],["tests/src/market_pricing/market_creation.rs",264,"max_term_creation_boundary_and_snapshot"],["tests/src/market_pricing/market_creation.rs",307,"borrow_ltv_accepts_one_basis_point"],["tests/src/market_pricing/market_creation.rs",312,"borrow_ltv_accepts_one_basis_point_below_cap"],["tests/src/market_pricing/market_creation.rs",318,"selected_ltv_and_first_draw_creation_boundaries"],["tests/src/market_pricing/market_creation.rs",352,"creation_apr_limit_and_distinct_designated_borrower"],["tests/src/market_pricing/market_creation.rs",380,"market_registry_records_and_revocation_preserves_existing_exit"],["tests/src/market_pricing/market_creation.rs",427,"market_registry_lower_provenance_and_factory_auth"],["tests/src/market_pricing/market_creation.rs",453,"market_registry_rejects_forged_factory_and_vault_links"],["tests/src/market_pricing/market_creation.rs",473,"rehypothecation_requires_equal_terms_and_strictly_lower_ltv"],["tests/src/market_pricing/market_creation.rs",523,"registry_rechecks_lower_market_terms"],["tests/src/market_pricing/market_creation.rs",584,"liquidation_threshold_is_above_borrow_limit_and_fixed_per_market"],["tests/src/market_pricing/maturity_matrix.rs",37,"first_draw_checks_the_greater_of_minimum_debt_and_rounded_cash_fraction"],["tests/src/market_pricing/maturity_matrix.rs",80,"deposits_and_first_draws_close_at_maturity"],["tests/src/market_pricing/maturity_matrix.rs",111,"additional_draws_close_at_maturity"],["tests/src/market_pricing/maturity_matrix.rs",136,"repayment_unlocks_only_at_maturity_and_redeems_at_the_same_quote_afterwards"],["tests/src/market_pricing/maturity_matrix.rs",191,"idle_cash_exits_remain_available_across_maturity"],["tests/src/market_pricing/nav_governance.rs",9,"wasm_source_switch_reaches_existing_markets_and_preserves_floor"],["tests/src/market_pricing/nav_governance.rs",108,"wasm_source_management_auth_and_ownership"],["tests/src/market_pricing/pricing.rs",10,"price_and_act360_reference_cases"],["tests/src/market_pricing/pricing.rs",34,"arithmetic_property_sequences_preserve_rounding_and_monotonicity"],["tests/src/market_pricing/pricing.rs",58,"fixed_share_conversion_ignores_direct_cash_donations"],["tests/src/market_pricing/pricing.rs",89,"fixed_adapter_wasm_is_immutable_one_to_one_and_rejects_unknown_assets"],["tests/src/market_pricing/pricing.rs",115,"fixed_adapter_values_only_the_immediate_lending_vault"],["tests/src/market_pricing/pricing.rs",140,"fixed_adapter_rejects_duplicate_assets"],["tests/src/market_pricing/pricing.rs",161,"fixed_adapter_rejects_empty_policy"],["tests/src/market_pricing/pricing.rs",179,"unified_fixed_mode_uses_immutable_explicit_ratios"],["tests/src/market_pricing/pricing.rs",207,"oracle_mode_prices_both_sides_and_resolves_share_underlying"],["tests/src/market_pricing/pricing.rs",233,"missing_zero_negative_future_and_stale_prices_fail_without_fixed_fallback"],["tests/src/market_pricing/pricing.rs",283,"oracle_precision_or_base_change_is_rejected"],["tests/src/market_pricing/pricing.rs",306,"unsupported_feed_mapping_and_large_intermediates_fail_closed"],["tests/src/market_pricing/pricing.rs",340,"empty_fixed_policy_is_rejected_at_deployment"],["tests/src/market_pricing/pricing.rs",359,"duplicate_fixed_asset_is_rejected_at_deployment"],["tests/src/market_pricing/pricing.rs",382,"onchain_nav_feed_gates_all_rungs_and_preserves_repayment"],["tests/src/market_pricing/pricing.rs",432,"nav_policy_snapshot_and_missing_configuration"],["tests/src/market_pricing/pricing.rs",468,"margin_uses_unrounded_price_ratio"],["tests/src/market_pricing/pricing.rs",503,"pledged_shares_limit_receivables_to_lower_collateral"],["tests/src/market_pricing/pricing_parity.rs",15,"wasm_nav_max_age_upper_boundary"],["tests/src/market_pricing/pricing_parity.rs",34,"wasm_nav_max_age_below_minimum_is_rejected"],["tests/src/market_pricing/pricing_parity.rs",44,"wasm_nav_max_age_above_maximum_is_rejected"],["tests/src/market_pricing/pricing_parity.rs",55,"wasm_lending_value_accrues_net_interest_and_excludes_donations_through_redemption"],["tests/src/market_pricing/pricing_parity.rs",155,"wasm_nav_gates_first_and_additional_draws_but_preserves_health_and_exits"],["tests/src/market_pricing/pricing_parity.rs",286,"wasm_share_precision_handles_large_quotes_and_conservative_inverse_rounding"],["tests/src/market_pricing/provider_tests.rs",138,"band_dia_chainlink_redstone_wire_formats_normalize_prices_and_time"],["tests/src/market_pricing/provider_tests.rs",162,"provider_policy_is_bound_to_network_at_read_time"],["tests/src/market_pricing/provider_tests.rs",177,"mixed_provider_identifier_is_rejected_at_deployment"],["tests/src/market_pricing/redeem_acceptance.rs",42,"wasm_redeem_rejects_missing_wrong_auth_and_invalid_allowance"],["tests/src/market_pricing/redeem_acceptance.rs",81,"wasm_redeem_owner_and_delegate_pay_receiver_and_consume_exact_allowance"],["tests/src/market_pricing/redeem_acceptance.rs",110,"wasm_redeem_amount_boundaries_preserve_authorization_and_rounding"],["tests/src/market_pricing/redeem_acceptance.rs",146,"wasm_redeem_frozen_cash_restores_supply_shares_allowance_and_balances"],["tests/src/market_pricing/redeem_acceptance.rs",164,"wasm_redeem_self_receiver_reverts_all_state_on_cash_delta_mismatch"],["tests/src/market_pricing/redeem_acceptance.rs",181,"wasm_redeem_cannot_bypass_locked_share_vault_custody"],["tests/src/market_pricing/registry_nav.rs",21,"wasm_registry_nav_mismatches_rollback_entire_registration_call"],["tests/src/market_pricing/repayment.rs",10,"real_factories_open_repay_and_exit"],["tests/src/market_pricing/repayment.rs",39,"repaid_position_rejects_repayment_and_stays_debt_free_after_maturity"],["tests/src/market_pricing/repayment.rs",66,"matured_repayment_returns_collateral_and_redeems_all_lender_shares"],["tests/src/market_pricing/repayment.rs",105,"batch_late_withdraw_failure_rolls_back_repayment"],["tests/src/market_pricing/repayment.rs",127,"protocol_config_fee_is_paid_from_interest"],["tests/src/market_pricing/repayment.rs",159,"maturity_boundaries_allow_full_third_party_repayment_and_keep_liquidation_disabled"],["tests/src/market_pricing/repayment.rs",229,"configured_day_basis_applies_to_open_and_maturity_repayment"],["tests/src/market_pricing/repayment.rs",279,"collateral_deficit_preserves_debt_and_allows_full_maturity_repayment"],["tests/src/market_pricing/repayment.rs",301,"lending_deposit_maturity_boundary_preserves_exit"],["tests/src/market_pricing/repayment.rs",329,"mature_full_repayment_unlocks_collateral"],["tests/src/market_pricing/repayment.rs",362,"full_repayment_transfer_failure_rolls_back"],["tests/src/market_pricing/repayment.rs",380,"third_party_repayment_insufficient_funds_preserves_position"],["tests/src/market_pricing/repayment.rs",397,"full_repayment_emits_repaid_then_position_closed_once"],["tests/src/market_pricing/repayment.rs",430,"debt_query_tracks_elapsed_interest_and_stops_at_maturity"],["tests/src/market_pricing/repayment.rs",479,"maturity_fee_is_floored_paid_immediately_and_snapshotted"],["tests/src/market_pricing/repayment.rs",531,"fee_transfer_failure_defers_fee_without_blocking_repay"],["tests/src/market_pricing/repayment.rs",600,"later_batch_failure_restores_fee_and_repayment"],["tests/src/market_pricing/repayment.rs",658,"testnet_terms_replayed_locally_at_exact_maturity"],["tests/src/market_pricing/rounding.rs",42,"interest_rounds_up_then_fee_rounds_down_at_one_unit_boundary"],["tests/src/market_pricing/rounding.rs",81,"vault_previews_match_execution_for_exact_and_fractional_conversions"],["tests/src/market_pricing/shared_feed.rs",85,"one_update_controls_nav_and_health_only_for_new_markets"],["tests/src/market_pricing/shared_feed.rs",136,"shared_feed_reprices_liquidation_and_settles_once"],["tests/src/market_pricing/shared_feed.rs",181,"expired_shared_feed_preserves_maturity_exit"],["tests/src/market_pricing/usdc_p2.rs",72,"same_maturity_one_second_apart"],["tests/src/market_pricing/usdc_p2.rs",85,"act360_across_terms_and_rates"],["tests/src/market_pricing/usdc_wtgxx.rs",6,"usdc_wtgxx_pilot_from_funding_to_redemption"],["tests/src/market_pricing/wasm_scenarios.rs",11,"adapter_error_specs_have_distinct_names_and_stable_codes"],["tests/src/market_pricing/wasm_scenarios.rs",46,"open_and_repay_reconcile_cash_receivables_shares_and_collateral"],["tests/src/repo_router/eligibility.rs",8,"cash_sac_alone_allows_lending_but_not_receiving_collateral"],["tests/src/repo_router/eligibility.rs",46,"revoked_cash_cannot_fall_through_to_collateral_eligibility"],["tests/src/repo_router/eligibility.rs",67,"lender_borrowing_against_shares_requires_live_base_approval"],["tests/src/repo_router/eligibility.rs",108,"wasm_mock_kyc_and_nav_gate_cash_receipt_independently"],["tests/src/repo_router/exits.rs",81,"holder_only_freeze_preserves_released_collateral_until_reauthorized"],["tests/src/repo_router/exits.rs",86,"vault_only_freeze_preserves_released_collateral_until_reauthorized"],["tests/src/repo_router/exits.rs",91,"both_freezes_require_both_restorations_even_during_openings_pause"],["tests/src/repo_router/exits.rs",97,"revoked_kyc_allows_atomic_repayment_and_withdrawal_with_live_sac"],["tests/src/repo_router/exits.rs",131,"rejected_top_ups_preserve_cash_collateral_allocations_and_debt"],["tests/src/repo_router/opening.rs",10,"final_check_failure_reverts_collateral_cash_and_position"],["tests/src/repo_router/opening.rs",27,"signed_maturity_and_asset_freeze_are_enforced"],["tests/src/repo_router/opening.rs",45,"three_actual_open_positions_keep_original_tokens_at_the_bottom"],["tests/src/repo_router/opening.rs",102,"expired_markets_and_unregistered_sources_cannot_open_or_create"],["tests/src/repo_router/opening.rs",124,"batch_open_repay_withdraw_wasm"],["tests/src/repo_router/opening.rs",155,"batch_final_failure_and_orphan_lock_roll_back"],["tests/src/repo_router/opening.rs",179,"protocol_config_min_debt_rejects_open_and_preserves_existing_terms"],["tests/src/repo_router/opening.rs",226,"additional_draw_closes_at_maturity_and_interest_stops_accruing"],["tests/src/repo_router/opening.rs",257,"first_successful_borrower_is_sticky_and_failed_open_rolls_back"],["tests/src/repo_router/opening.rs",291,"first_draw_rounds_up_and_uses_cash_before_payout"],["tests/src/repo_router/opening.rs",316,"first_draw_min_debt_uses_principal_not_interest"],["tests/src/repo_router/opening.rs",345,"additional_draw_weights_interest_and_reconciles_vault"],["tests/src/repo_router/opening.rs",376,"additional_draw_failure_restores_existing_position"],["tests/src/repo_router/opening.rs",405,"opened_event_reports_draw_and_total_repayment"],["tests/src/repo_router/permissions.rs",7,"pause_blocks_opening_but_not_repayment_withdrawal"],["tests/src/repo_router/permissions.rs",44,"exact_borrower_tree_and_router_bypass_rejection"],["tests/src/repo_router/permissions.rs",103,"lender_without_collateral_approval_can_create_fund_and_redeem"],["tests/src/repo_router/permissions.rs",151,"registry_authority_revocation_delegates_and_canonical_vault_policy"],["tests/src/repo_router/permissions.rs",188,"frozen_collateral_still_allows_cash_repayment_and_unlock"],["tests/src/repo_router/permissions.rs",210,"review_revoked_holder_can_repay_and_receive_own_lender_shares"],["tests/src/repo_router/permissions.rs",258,"all_new_privileged_entries_reject_missing_authority"],["tests/src/repo_router/permissions.rs",280,"batch_requires_exact_holder_authorization_and_bounds"],["tests/src/repo_router/permissions.rs",323,"batch_exact_auth_tree_succeeds"],["tests/src/repo_router/permissions.rs",353,"designated_borrower_is_enforced_and_rejection_is_atomic"],["tests/src/repo_router/permissions.rs",386,"designated_borrower_preflight_and_live_revocation"],["tests/src/repo_router/permissions.rs",421,"kyc_preflight_revocation_and_repayment_exit"],["tests/src/repo_router/permissions.rs",453,"repay_account_requires_own_authorization_and_uses_own_cash"],["tests/src/repo_router/permissions.rs",509,"third_party_repayment_requires_only_payer_authorization"],["tests/src/repo_router/wasm_scenarios.rs",17,"each_open_stage_restores_balances_shares_debt_and_allocation"],["tests/src/repo_router/wasm_scenarios.rs",73,"unsigned_open_and_factory_creation_are_rejected"],["tests/src/testnet/abi.rs",8,"deployment_and_contract_arguments_match_wasm"],["tests/src/testnet/mod.rs",10,"deployment_checks_testnet_sac_addresses"],["tests/src/testnet/mod.rs",89,"deployment_uses_one_feed_for_nav_and_liquidation"],["tests/src/vault_connector/approved_deposit.rs",8,"approved_vault_deposits_300_and_releases_only_market_a"],["tests/src/vault_connector/approved_deposit.rs",61,"revoked_vault_rejects_deposit_until_restored"],["tests/src/vault_connector/approved_deposit.rs",91,"holder_approval_does_not_authorize_a_fresh_vault"],["tests/src/vault_connector/clawback.rs",6,"clawback_protects_both_markets_until_free_is_exhausted"],["tests/src/vault_connector/clawback.rs",56,"sync_and_assess_splits_only_excess_and_flags_only_b"],["tests/src/vault_connector/clawback.rs",101,"free_only_loss_equality_excess_and_zero_collateral"],["tests/src/vault_connector/clawback.rs",130,"unavailable_price_preserves_sync_and_can_be_retried"],["tests/src/vault_connector/draw_authorization.rs",66,"first_draw_from_free_collateral_requires_both_approvals"],["tests/src/vault_connector/draw_authorization.rs",71,"zero_deposit_additional_draw_requires_both_approvals"],["tests/src/vault_connector/draw_authorization.rs",76,"batch_first_and_additional_draw_require_both_approvals"],["tests/src/vault_connector/draw_authorization.rs",111,"lookup_errors_before_payout_and_final_rejection_roll_back_the_draw"],["tests/src/vault_connector/limits.rs",6,"ten_active_markets_are_assessed_and_an_eleventh_cannot_lock"],["tests/src/vault_connector/limits.rs",50,"vault_seize_requires_own_market_and_honors_exact_limit"],["tests/src/vault_connector/limits.rs",79,"vault_freeze_blocks_withdrawal_but_not_repayment"],["tests/src/vault_connector/shared_vault.rs",8,"direct_cv_withdraw_cannot_bypass_router_health_check"],["tests/src/vault_connector/shared_vault.rs",48,"unhealthy_withdraw_rolls_back_but_partial_top_up_succeeds"],["tests/src/vault_connector/shared_vault.rs",89,"missing_price_allows_cures_and_debt_free_exit_but_blocks_live_withdraw"],["tests/src/vault_connector/shared_vault.rs",121,"omitted_shared_market_blocks_exit_and_rolls_back_repayment"],["tests/src/vault_connector/shared_vault.rs",170,"withdrawal_strict_ltv_boundary_and_fractional_headroom"],["tests/src/vault_connector/shared_vault.rs",210,"equality_in_shared_market_rolls_back_repay_and_withdraw"],["tests/src/vault_connector/shared_vault.rs",274,"distinct_lenders_repay_only_a"],["tests/src/vault_connector/wasm_scenarios.rs",19,"three_level_chain_keeps_base_tokens_at_bottom_and_fully_unwinds"],["tests/src/vault_connector/wasm_scenarios.rs",151,"cv_share_redemption_after_repayment_and_final_health_rollback"],["tests/src/vault_connector/wiring.rs",94,"sequential_wasm_queries_preserve_prediction_and_both_mappings"],["tests/src/vault_connector/wiring.rs",126,"mixed_links_leave_no_vault_or_forward_or_reverse_registration"],["tests/src/vault_connector/wiring.rs",188,"unsupported_asset_constructor_failure_leaves_both_mappings_empty"],["tests/src/vault_connector/wiring.rs",200,"empty_vault_creation_is_independent_of_borrower_eligibility"],["tests/src/vault_connector/wiring.rs",275,"outer_failure_reverts_vault_and_both_written_mappings"]],"diagrams":7,"results":{"suites":[["collateral_vault",27,0],["collateral_vault_factory",5,0],["fixed_price_adapter",11,0],["integration_price",1,0],["integration_tests",188,0],["lending_vault",25,0],["market_factory",13,0],["market_registry",4,0],["nav_oracle",8,0],["participant_registry",14,0],["permission_adapter",5,0],["price_adapter",2,0],["price_feed_adapter",8,0],["protocol_config",15,0],["repo_market",14,0],["repo_router",10,0],["repo_types",9,0],["wallet_check",5,0]],"skip_build":false,"passed":364,"failed":0}}</div>
+      <div id="repo-inventory" hidden>{"packages":[{"path":"contracts/collateral_vault","name":"CollateralVault","deps":["soroban-sdk =30.1.0"],"calls":{"token::Client":["SEP-41 토큰","contracts/collateral_vault/src/accounting.rs",30],"MarketRegistryClient":["MarketFactory","contracts/collateral_vault/src/contract.rs",22],"LowerVaultClient":["LendingVault","contracts/collateral_vault/src/contract.rs",352]}},{"path":"contracts/collateral_vault_factory","name":"CollateralVaultFactory","deps":["radius-repo-types","soroban-sdk =30.1.0"],"calls":{"FactoryClient":["MarketFactory","contracts/collateral_vault_factory/src/contract.rs",85],"MarketRegistryClient":["MarketRegistry","contracts/collateral_vault_factory/src/contract.rs",89]}},{"path":"contracts/fixed_price_adapter","name":"FixedPriceAdapter","deps":["radius-repo-types","soroban-sdk =30.1.0"],"calls":{"token::Client":["SEP-41 토큰","contracts/fixed_price_adapter/src/contract.rs",19],"FactoryClient":["MarketFactory","contracts/fixed_price_adapter/src/contract.rs",27],"LendingClient":["LendingVault","contracts/fixed_price_adapter/src/contract.rs",80]}},{"path":"contracts/lending_vault","name":"LendingVault","deps":["radius-repo-types","soroban-sdk =30.1.0","stellar-tokens"],"calls":{"token::Client":["SEP-41 토큰","contracts/lending_vault/src/accounting.rs",21],"RegistryClient":["MarketFactory","contracts/lending_vault/src/eligibility.rs",10],"NavClient":["NAV 가격원 (정책에 따라 결정)","contracts/lending_vault/src/eligibility.rs",21]}},{"path":"contracts/market_factory","name":"MarketFactory","deps":["radius-repo-types","soroban-sdk =30.1.0"],"calls":{"VaultFactoryClient":["CollateralVaultFactory","contracts/market_factory/src/contract.rs",58],"MarketRegistryClient":["MarketRegistry","contracts/market_factory/src/contract.rs",108],"RegistryClient":["ParticipantRegistry","contracts/market_factory/src/contract.rs",132],"ProtocolConfigClient":["ProtocolConfig","contracts/market_factory/src/contract.rs",207],"MarketClient":["RepoMarket","contracts/market_factory/src/contract.rs",239],"LendingClient":["LendingVault","contracts/market_factory/src/contract.rs",354],"NavClient":["NAV 가격원 (정책에 따라 결정)","contracts/market_factory/src/contract.rs",362]}},{"path":"contracts/market_registry","name":"MarketRegistry","deps":["radius-repo-types","soroban-sdk =30.1.0"],"calls":{"MarketClient":["RepoMarket","contracts/market_registry/src/contract.rs",150],"LendingClient":["LendingVault","contracts/market_registry/src/contract.rs",156]}},{"path":"contracts/nav_oracle","name":"NavOracle","deps":["radius-repo-types","soroban-sdk =30.1.0"],"calls":{"NavClient":["NAV 가격원 (정책에 따라 결정)","contracts/nav_oracle/src/contract.rs",24]}},{"path":"contracts/participant_registry","name":"ParticipantRegistry","deps":["radius-repo-types","soroban-sdk =30.1.0"],"calls":{"token::StellarAssetClient":["SAC","contracts/participant_registry/src/contract.rs",12],"FactoryClient":["MarketFactory","contracts/participant_registry/src/contract.rs",79],"PermissionAdapterClient":["PermissionAdapter","contracts/participant_registry/src/contract.rs",90]}},{"path":"contracts/permission_adapter","name":"PermissionAdapter","deps":["radius-repo-types","soroban-sdk =30.1.0"],"calls":{}},{"path":"contracts/price_adapter","name":"PriceAdapter","deps":["radius-repo-types","soroban-sdk =30.1.0"],"calls":{"token::Client":["SEP-41 토큰","contracts/price_adapter/src/contract.rs",56],"FactoryClient":["MarketFactory","contracts/price_adapter/src/contract.rs",158],"LendingClient":["LendingVault","contracts/price_adapter/src/contract.rs",164],"OracleClient":["외부 가격원","contracts/price_adapter/src/providers.rs",65],"BandClient":["Band","contracts/price_adapter/src/providers.rs",108],"DiaClient":["Dia","contracts/price_adapter/src/providers.rs",117],"ChainlinkClient":["Chainlink","contracts/price_adapter/src/providers.rs",126],"RedStoneClient":["RedStone","contracts/price_adapter/src/providers.rs",137]}},{"path":"contracts/price_feed_adapter","name":"PriceFeedAdapter","deps":["radius-repo-types","soroban-sdk =30.1.0"],"calls":{"FeedClient":["SEP-40 가격원","contracts/price_feed_adapter/src/contract.rs",16]}},{"path":"contracts/protocol_config","name":"ProtocolConfig","deps":["radius-repo-types","soroban-sdk =30.1.0"],"calls":{"NavClient":["NAV 가격원 (정책에 따라 결정)","contracts/protocol_config/src/contract.rs",253]}},{"path":"contracts/repo_market","name":"RepoMarket","deps":["radius-repo-types","soroban-sdk =30.1.0"],"calls":{"RegistryClient":["ParticipantRegistry","contracts/repo_market/src/contract.rs",92],"CollateralClient":["CollateralVault","contracts/repo_market/src/contract.rs",105],"LendingClient":["LendingVault","contracts/repo_market/src/contract.rs",110],"token::Client":["SEP-41 토큰","contracts/repo_market/src/contract.rs",238],"FactoryClient":["MarketFactory","contracts/repo_market/src/liquidation.rs",93],"NavClient":["NAV 가격원 (정책에 따라 결정)","contracts/repo_market/src/position.rs",12],"VaultFactoryClient":["CollateralVaultFactory","contracts/repo_market/src/position.rs",16],"AdapterClient":["가격 어댑터 (마켓별 설정)","contracts/repo_market/src/valuation.rs",29],"MarketClient":["RepoMarket","contracts/repo_market/src/valuation.rs",73]}},{"path":"contracts/repo_router","name":"RepoRouter","deps":["radius-repo-types","soroban-sdk =30.1.0"],"calls":{"MarketClient":["RepoMarket","contracts/repo_router/src/contract.rs",44],"CollateralClient":["CollateralVault","contracts/repo_router/src/contract.rs",74],"FactoryClient":["MarketFactory","contracts/repo_router/src/contract.rs",260],"VaultFactoryClient":["CollateralVaultFactory","contracts/repo_router/src/validation.rs",19],"RegistryClient":["ParticipantRegistry","contracts/repo_router/src/validation.rs",26]}},{"path":"packages/repo_types","name":"repo_types","deps":["soroban-sdk =30.1.0"],"calls":{}},{"path":"mocks/integration_price","name":"IntegrationPrice","deps":["soroban-sdk =30.1.0"],"calls":{}},{"path":"tests","name":"tests","deps":["reqwest ^0.12","serde ^1","serde_json ^1","stellar-strkey ^0.0.16"],"calls":{}}],"tests":[["tests/src/liquidation/mod.rs",15,"deadlines_priority_and_exact_payment_limits"],["tests/src/liquidation/mod.rs",76,"margin_precedes_maturity_and_rechecks_recipient"],["tests/src/liquidation/mod.rs",98,"zero_allocation_still_requires_full_payment"],["tests/src/liquidation/mod.rs",113,"local_margin_cash_settlement_and_no_replay"],["tests/src/liquidation/mod.rs",186,"local_rechecks_price_and_payment_after_preview"],["tests/src/liquidation/mod.rs",212,"local_zero_collateral_and_mixed_shares"],["tests/src/liquidation/mod.rs",231,"local_repledge_collects_cash_before_discount"],["tests/src/liquidation/mod.rs",269,"local_partial_lower_cash_is_not_discounted_or_collected_twice"],["tests/src/liquidation/mod.rs",313,"local_deferred_fee_and_release_after_liquidation"],["tests/src/liquidation/mod.rs",344,"unavailable_quote_keeps_debt_and_maturity_repayment_open"],["tests/src/liquidation/mod.rs",375,"three_levels_reprice_after_collateral_loss_and_recovery"],["tests/src/liquidation/mod.rs",444,"collateral_cap_preserves_existing_market_and_applies_to_new_levels"],["tests/src/liquidation/mod.rs",499,"lender_redemption_and_borrower_release_across_shortfalls"],["tests/src/liquidation/mod.rs",532,"share_only_and_repayment_first_never_charge_twice"],["tests/src/liquidation/mod.rs",566,"zero_lower_cash_transfers_only_pledged_shares"],["tests/src/liquidation/nav_shock.rs",120,"fixed_quote_blocks_entry_without_repricing"],["tests/src/liquidation/nav_shock.rs",125,"dynamic_quote_reprices_and_allows_margin_settlement"],["tests/src/liquidation/nav_shock.rs",131,"missing_nav_and_missing_valuation_have_different_effects"],["tests/src/market_pricing/market_creation.rs",11,"three_depth_limit_and_maturity_order_are_enforced"],["tests/src/market_pricing/market_creation.rs",49,"year_basis_rejects_unsupported_configuration"],["tests/src/market_pricing/market_creation.rs",76,"protocol_config_wasm_snapshots_policy_and_adapter_per_market"],["tests/src/market_pricing/market_creation.rs",135,"protocol_config_allows_fee_settings_but_rejects_incompatible_profiles"],["tests/src/market_pricing/market_creation.rs",158,"protocol_config_applies_base_profile_and_depth_specific_ltv"],["tests/src/market_pricing/market_creation.rs",184,"protocol_config_wasm_keep_alive_preserves_policy_without_admin_auth"],["tests/src/market_pricing/market_creation.rs",206,"collateral_market_must_match_registered_share_provenance"],["tests/src/market_pricing/market_creation.rs",236,"market_maturity_view_matches_terms_without_a_position"],["tests/src/market_pricing/market_creation.rs",254,"max_term_creation_boundary_and_snapshot"],["tests/src/market_pricing/market_creation.rs",297,"borrow_ltv_accepts_one_basis_point"],["tests/src/market_pricing/market_creation.rs",302,"borrow_ltv_accepts_one_basis_point_below_cap"],["tests/src/market_pricing/market_creation.rs",308,"selected_ltv_and_first_draw_creation_boundaries"],["tests/src/market_pricing/market_creation.rs",340,"creation_apr_limit_and_distinct_designated_borrower"],["tests/src/market_pricing/market_creation.rs",368,"market_registry_records_and_revocation_preserves_existing_exit"],["tests/src/market_pricing/market_creation.rs",415,"market_registry_lower_provenance_and_factory_auth"],["tests/src/market_pricing/market_creation.rs",441,"market_registry_rejects_forged_factory_and_vault_links"],["tests/src/market_pricing/market_creation.rs",465,"rehypothecation_requires_equal_terms_and_strictly_lower_ltv"],["tests/src/market_pricing/market_creation.rs",515,"registry_rechecks_lower_market_terms"],["tests/src/market_pricing/market_creation.rs",577,"liquidation_threshold_is_above_borrow_limit_and_fixed_per_market"],["tests/src/market_pricing/maturity_matrix.rs",37,"first_draw_checks_the_greater_of_minimum_debt_and_rounded_cash_fraction"],["tests/src/market_pricing/maturity_matrix.rs",80,"deposits_and_first_draws_close_at_maturity"],["tests/src/market_pricing/maturity_matrix.rs",111,"additional_draws_close_at_maturity"],["tests/src/market_pricing/maturity_matrix.rs",136,"repayment_unlocks_only_at_maturity_and_redeems_at_the_same_quote_afterwards"],["tests/src/market_pricing/maturity_matrix.rs",191,"idle_cash_exits_remain_available_across_maturity"],["tests/src/market_pricing/nav_governance.rs",9,"wasm_source_switch_reaches_existing_markets_and_preserves_floor"],["tests/src/market_pricing/nav_governance.rs",108,"wasm_source_management_auth_and_ownership"],["tests/src/market_pricing/pricing.rs",11,"price_and_act360_reference_cases"],["tests/src/market_pricing/pricing.rs",35,"arithmetic_property_sequences_preserve_rounding_and_monotonicity"],["tests/src/market_pricing/pricing.rs",59,"fixed_share_conversion_ignores_direct_cash_donations"],["tests/src/market_pricing/pricing.rs",90,"fixed_adapter_wasm_is_immutable_one_to_one_and_rejects_unknown_assets"],["tests/src/market_pricing/pricing.rs",116,"fixed_adapter_values_only_the_immediate_lending_vault"],["tests/src/market_pricing/pricing.rs",142,"fixed_adapter_rejects_duplicate_assets"],["tests/src/market_pricing/pricing.rs",163,"fixed_adapter_rejects_empty_policy"],["tests/src/market_pricing/pricing.rs",180,"unified_fixed_mode_uses_immutable_explicit_ratios"],["tests/src/market_pricing/pricing.rs",208,"oracle_mode_prices_both_sides_and_resolves_share_underlying"],["tests/src/market_pricing/pricing.rs",234,"missing_zero_negative_future_and_stale_prices_fail_without_fixed_fallback"],["tests/src/market_pricing/pricing.rs",284,"oracle_precision_or_base_change_is_rejected"],["tests/src/market_pricing/pricing.rs",307,"unsupported_feed_mapping_and_large_intermediates_fail_closed"],["tests/src/market_pricing/pricing.rs",342,"empty_fixed_policy_is_rejected_at_deployment"],["tests/src/market_pricing/pricing.rs",361,"duplicate_fixed_asset_is_rejected_at_deployment"],["tests/src/market_pricing/pricing.rs",383,"onchain_nav_feed_gates_all_rungs_and_preserves_repayment"],["tests/src/market_pricing/pricing.rs",433,"nav_policy_snapshot_and_missing_configuration"],["tests/src/market_pricing/pricing.rs",469,"margin_uses_unrounded_price_ratio"],["tests/src/market_pricing/pricing.rs",504,"pledged_shares_limit_receivables_to_lower_collateral"],["tests/src/market_pricing/pricing_parity.rs",15,"wasm_nav_max_age_upper_boundary"],["tests/src/market_pricing/pricing_parity.rs",35,"wasm_nav_max_age_below_minimum_is_rejected"],["tests/src/market_pricing/pricing_parity.rs",45,"wasm_nav_max_age_above_maximum_is_rejected"],["tests/src/market_pricing/pricing_parity.rs",55,"wasm_lending_value_accrues_net_interest_and_excludes_donations_through_redemption"],["tests/src/market_pricing/pricing_parity.rs",155,"wasm_nav_gates_first_and_additional_draws_but_preserves_health_and_exits"],["tests/src/market_pricing/pricing_parity.rs",286,"wasm_share_precision_handles_large_quotes_and_conservative_inverse_rounding"],["tests/src/market_pricing/provider_tests.rs",139,"band_dia_chainlink_redstone_wire_formats_normalize_prices_and_time"],["tests/src/market_pricing/provider_tests.rs",163,"provider_policy_is_bound_to_network_at_read_time"],["tests/src/market_pricing/provider_tests.rs",179,"mixed_provider_identifier_is_rejected_at_deployment"],["tests/src/market_pricing/redeem_acceptance.rs",43,"wasm_redeem_rejects_missing_wrong_auth_and_invalid_allowance"],["tests/src/market_pricing/redeem_acceptance.rs",82,"wasm_redeem_owner_and_delegate_pay_receiver_and_consume_exact_allowance"],["tests/src/market_pricing/redeem_acceptance.rs",111,"wasm_redeem_amount_boundaries_preserve_authorization_and_rounding"],["tests/src/market_pricing/redeem_acceptance.rs",147,"wasm_redeem_frozen_cash_restores_supply_shares_allowance_and_balances"],["tests/src/market_pricing/redeem_acceptance.rs",165,"wasm_redeem_self_receiver_reverts_all_state_on_cash_delta_mismatch"],["tests/src/market_pricing/redeem_acceptance.rs",182,"wasm_redeem_cannot_bypass_locked_share_vault_custody"],["tests/src/market_pricing/registry_nav.rs",22,"wasm_registry_nav_mismatches_rollback_entire_registration_call"],["tests/src/market_pricing/repayment.rs",11,"real_factories_open_repay_and_exit"],["tests/src/market_pricing/repayment.rs",40,"repaid_position_rejects_repayment_and_stays_debt_free_after_maturity"],["tests/src/market_pricing/repayment.rs",67,"matured_repayment_returns_collateral_and_redeems_all_lender_shares"],["tests/src/market_pricing/repayment.rs",106,"batch_late_withdraw_failure_rolls_back_repayment"],["tests/src/market_pricing/repayment.rs",128,"protocol_config_fee_is_paid_from_interest"],["tests/src/market_pricing/repayment.rs",160,"maturity_boundaries_allow_full_third_party_repayment_and_keep_liquidation_disabled"],["tests/src/market_pricing/repayment.rs",230,"configured_day_basis_applies_to_open_and_maturity_repayment"],["tests/src/market_pricing/repayment.rs",280,"collateral_deficit_preserves_debt_and_allows_full_maturity_repayment"],["tests/src/market_pricing/repayment.rs",302,"lending_deposit_maturity_boundary_preserves_exit"],["tests/src/market_pricing/repayment.rs",330,"mature_full_repayment_unlocks_collateral"],["tests/src/market_pricing/repayment.rs",363,"full_repayment_transfer_failure_rolls_back"],["tests/src/market_pricing/repayment.rs",381,"third_party_repayment_insufficient_funds_preserves_position"],["tests/src/market_pricing/repayment.rs",398,"full_repayment_emits_repaid_then_position_closed_once"],["tests/src/market_pricing/repayment.rs",438,"debt_query_tracks_elapsed_interest_and_stops_at_maturity"],["tests/src/market_pricing/repayment.rs",487,"maturity_fee_is_floored_paid_immediately_and_snapshotted"],["tests/src/market_pricing/repayment.rs",540,"fee_transfer_failure_defers_fee_without_blocking_repay"],["tests/src/market_pricing/repayment.rs",610,"later_batch_failure_restores_fee_and_repayment"],["tests/src/market_pricing/repayment.rs",668,"testnet_terms_replayed_locally_at_exact_maturity"],["tests/src/market_pricing/rounding.rs",42,"interest_rounds_up_then_fee_rounds_down_at_one_unit_boundary"],["tests/src/market_pricing/rounding.rs",81,"vault_previews_match_execution_for_exact_and_fractional_conversions"],["tests/src/market_pricing/shared_feed.rs",85,"one_update_controls_nav_and_health_only_for_new_markets"],["tests/src/market_pricing/shared_feed.rs",136,"shared_feed_reprices_liquidation_and_settles_once"],["tests/src/market_pricing/shared_feed.rs",181,"expired_shared_feed_preserves_maturity_exit"],["tests/src/market_pricing/usdc_p2.rs",73,"same_maturity_one_second_apart"],["tests/src/market_pricing/usdc_p2.rs",86,"act360_across_terms_and_rates"],["tests/src/market_pricing/usdc_wtgxx.rs",7,"usdc_wtgxx_pilot_from_funding_to_redemption"],["tests/src/market_pricing/wasm_scenarios.rs",12,"adapter_error_specs_have_distinct_names_and_stable_codes"],["tests/src/market_pricing/wasm_scenarios.rs",47,"open_and_repay_reconcile_cash_receivables_shares_and_collateral"],["tests/src/repo_router/eligibility.rs",9,"cash_sac_alone_allows_lending_but_not_receiving_collateral"],["tests/src/repo_router/eligibility.rs",47,"revoked_cash_cannot_fall_through_to_collateral_eligibility"],["tests/src/repo_router/eligibility.rs",68,"lender_borrowing_against_shares_requires_live_base_approval"],["tests/src/repo_router/eligibility.rs",109,"wasm_mock_kyc_and_nav_gate_cash_receipt_independently"],["tests/src/repo_router/exits.rs",82,"holder_only_freeze_preserves_released_collateral_until_reauthorized"],["tests/src/repo_router/exits.rs",87,"vault_only_freeze_preserves_released_collateral_until_reauthorized"],["tests/src/repo_router/exits.rs",92,"both_freezes_require_both_restorations_even_during_openings_pause"],["tests/src/repo_router/exits.rs",98,"revoked_kyc_allows_atomic_repayment_and_withdrawal_with_live_sac"],["tests/src/repo_router/exits.rs",132,"rejected_top_ups_preserve_cash_collateral_allocations_and_debt"],["tests/src/repo_router/opening.rs",11,"final_check_failure_reverts_collateral_cash_and_position"],["tests/src/repo_router/opening.rs",28,"signed_maturity_and_asset_freeze_are_enforced"],["tests/src/repo_router/opening.rs",46,"three_actual_open_positions_keep_original_tokens_at_the_bottom"],["tests/src/repo_router/opening.rs",103,"expired_markets_and_unregistered_sources_cannot_open_or_create"],["tests/src/repo_router/opening.rs",125,"batch_open_repay_withdraw_wasm"],["tests/src/repo_router/opening.rs",156,"batch_final_failure_and_orphan_lock_roll_back"],["tests/src/repo_router/opening.rs",180,"protocol_config_min_debt_rejects_open_and_preserves_existing_terms"],["tests/src/repo_router/opening.rs",224,"additional_draw_closes_at_maturity_and_interest_stops_accruing"],["tests/src/repo_router/opening.rs",255,"first_successful_borrower_is_sticky_and_failed_open_rolls_back"],["tests/src/repo_router/opening.rs",289,"first_draw_rounds_up_and_uses_cash_before_payout"],["tests/src/repo_router/opening.rs",314,"first_draw_min_debt_uses_principal_not_interest"],["tests/src/repo_router/opening.rs",343,"additional_draw_weights_interest_and_reconciles_vault"],["tests/src/repo_router/opening.rs",374,"additional_draw_failure_restores_existing_position"],["tests/src/repo_router/opening.rs",403,"opened_event_reports_draw_and_total_repayment"],["tests/src/repo_router/permissions.rs",8,"pause_blocks_opening_but_not_repayment_withdrawal"],["tests/src/repo_router/permissions.rs",45,"exact_borrower_tree_and_router_bypass_rejection"],["tests/src/repo_router/permissions.rs",104,"lender_without_collateral_approval_can_create_fund_and_redeem"],["tests/src/repo_router/permissions.rs",152,"registry_authority_revocation_delegates_and_canonical_vault_policy"],["tests/src/repo_router/permissions.rs",189,"frozen_collateral_still_allows_cash_repayment_and_unlock"],["tests/src/repo_router/permissions.rs",211,"review_revoked_holder_can_repay_and_receive_own_lender_shares"],["tests/src/repo_router/permissions.rs",259,"all_new_privileged_entries_reject_missing_authority"],["tests/src/repo_router/permissions.rs",281,"batch_requires_exact_holder_authorization_and_bounds"],["tests/src/repo_router/permissions.rs",324,"batch_exact_auth_tree_succeeds"],["tests/src/repo_router/permissions.rs",354,"designated_borrower_is_enforced_and_rejection_is_atomic"],["tests/src/repo_router/permissions.rs",384,"designated_borrower_preflight_and_live_revocation"],["tests/src/repo_router/permissions.rs",419,"kyc_preflight_revocation_and_repayment_exit"],["tests/src/repo_router/permissions.rs",451,"repay_account_requires_own_authorization_and_uses_own_cash"],["tests/src/repo_router/permissions.rs",507,"third_party_repayment_requires_only_payer_authorization"],["tests/src/repo_router/wasm_scenarios.rs",18,"each_open_stage_restores_balances_shares_debt_and_allocation"],["tests/src/repo_router/wasm_scenarios.rs",74,"unsigned_open_and_factory_creation_are_rejected"],["tests/src/singleton.rs",7,"one_engine_separate_records_and_immutable_vault_pairs"],["tests/src/singleton.rs",41,"even_an_authorized_engine_cannot_use_a_sibling_id_in_a_vault"],["tests/src/singleton.rs",64,"repayment_signature_is_bound_to_id_even_with_equal_debts"],["tests/src/singleton.rs",118,"liquidating_one_id_preserves_the_other_under_the_same_engine"],["tests/src/testnet/abi.rs",9,"deployment_and_contract_arguments_match_wasm"],["tests/src/testnet/mod.rs",11,"deployment_checks_testnet_sac_addresses"],["tests/src/testnet/mod.rs",90,"deployment_uses_one_feed_for_nav_and_liquidation"],["tests/src/ttl.rs",111,"settlement_restores_archived_market_data_while_code_is_live"],["tests/src/ttl.rs",148,"funds_can_be_claimed_from_an_ended_market_after_everything_is_archived"],["tests/src/ttl.rs",170,"a_borrow_cannot_restore_all_archived_code_at_once"],["tests/src/ttl.rs",181,"a_borrow_succeeds_after_restoring_code_in_batches"],["tests/src/ttl.rs",202,"archived_maturity_and_deferred_fee_match_live_redemption"],["tests/src/ttl.rs",331,"market_row_renewals_cover_maturity_and_unsettled_debt"],["tests/src/ttl.rs",404,"keep_alive_does_not_renew_a_sibling_market"],["tests/src/ttl.rs",424,"archived_sibling_restores_without_rewriting_live_market"],["tests/src/upgrades.rs",25,"adapter_upgrade_requires_code_admin_exact_hash_and_delay"],["tests/src/upgrades.rs",84,"adapter_missing_wasm_rolls_back_and_proposal_can_be_cancelled"],["tests/src/upgrades.rs",103,"oracle_owner_change_cancels_pending_code_and_preserves_feed"],["tests/src/upgrades.rs",136,"factory_versions_only_new_pairs_and_preserves_existing_settlement"],["tests/src/upgrades.rs",250,"oracle_code_delay_respects_longer_source_policy"],["tests/src/upgrades.rs",269,"unavailable_new_code_cannot_partially_register_a_market"],["tests/src/upgrades.rs",301,"only_permission_and_nav_can_replace_code"],["tests/src/vault_connector/approved_deposit.rs",9,"approved_vault_deposits_300_and_releases_only_market_a"],["tests/src/vault_connector/approved_deposit.rs",62,"revoked_vault_rejects_deposit_until_restored"],["tests/src/vault_connector/approved_deposit.rs",92,"holder_approval_does_not_authorize_a_fresh_vault"],["tests/src/vault_connector/clawback.rs",6,"clawback_protects_both_markets_until_free_is_exhausted"],["tests/src/vault_connector/clawback.rs",56,"sync_and_assess_splits_only_excess_and_flags_only_b"],["tests/src/vault_connector/clawback.rs",101,"free_only_loss_equality_excess_and_zero_collateral"],["tests/src/vault_connector/clawback.rs",130,"unavailable_price_preserves_sync_and_can_be_retried"],["tests/src/vault_connector/draw_authorization.rs",67,"first_draw_from_free_collateral_requires_both_approvals"],["tests/src/vault_connector/draw_authorization.rs",72,"zero_deposit_additional_draw_requires_both_approvals"],["tests/src/vault_connector/draw_authorization.rs",77,"batch_first_and_additional_draw_require_both_approvals"],["tests/src/vault_connector/draw_authorization.rs",112,"lookup_errors_before_payout_and_final_rejection_roll_back_the_draw"],["tests/src/vault_connector/limits.rs",7,"ten_active_markets_are_assessed_and_an_eleventh_cannot_lock"],["tests/src/vault_connector/limits.rs",49,"vault_seize_requires_registered_engine_and_honors_market_limit"],["tests/src/vault_connector/limits.rs",83,"vault_freeze_blocks_withdrawal_but_not_repayment"],["tests/src/vault_connector/shared_vault.rs",9,"direct_cv_withdraw_cannot_bypass_router_health_check"],["tests/src/vault_connector/shared_vault.rs",49,"unhealthy_withdraw_rolls_back_but_partial_top_up_succeeds"],["tests/src/vault_connector/shared_vault.rs",90,"missing_price_allows_cures_and_debt_free_exit_but_blocks_live_withdraw"],["tests/src/vault_connector/shared_vault.rs",122,"omitted_shared_market_blocks_exit_and_rolls_back_repayment"],["tests/src/vault_connector/shared_vault.rs",171,"withdrawal_strict_ltv_boundary_and_fractional_headroom"],["tests/src/vault_connector/shared_vault.rs",211,"equality_in_shared_market_rolls_back_repay_and_withdraw"],["tests/src/vault_connector/shared_vault.rs",275,"distinct_lenders_repay_only_a"],["tests/src/vault_connector/wasm_scenarios.rs",20,"three_level_chain_keeps_base_tokens_at_bottom_and_fully_unwinds"],["tests/src/vault_connector/wasm_scenarios.rs",152,"cv_share_redemption_after_repayment_and_final_health_rollback"],["tests/src/vault_connector/wiring.rs",95,"sequential_wasm_queries_preserve_prediction_and_both_mappings"],["tests/src/vault_connector/wiring.rs",127,"mixed_links_leave_no_vault_or_forward_or_reverse_registration"],["tests/src/vault_connector/wiring.rs",189,"unsupported_asset_constructor_failure_leaves_both_mappings_empty"],["tests/src/vault_connector/wiring.rs",201,"empty_vault_creation_is_independent_of_borrower_eligibility"],["tests/src/vault_connector/wiring.rs",276,"outer_failure_reverts_vault_and_both_written_mappings"]],"diagrams":7,"results":{"suites":[["collateral_vault",27,0],["collateral_vault_factory",5,0],["fixed_price_adapter",11,0],["integration_price",1,0],["integration_tests",195,0],["lending_vault",25,0],["market_factory",13,0],["market_registry",4,0],["nav_oracle",8,0],["participant_registry",14,0],["permission_adapter",5,0],["price_adapter",2,0],["price_feed_adapter",8,0],["protocol_config",15,0],["repo_market",14,0],["repo_router",10,0],["repo_types",9,0],["wallet_check",5,0]],"skip_build":false,"passed":371,"failed":0}}</div>
       <label for="repo-package">모듈별 연결 구조</label>
       <select id="repo-package"></select>
       <div class="sg-pair sg-three" aria-live="polite" id="repo-relations">
@@ -289,7 +369,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
         <div><small>03　나가는 참조</small><b>연결 대상과 소스 위치</b><span></span></div>
       </div>
       <p>컨트랙트의 Rust 소스에서 <code>Client::new</code>가 처음 나타나는 위치를 연결함. 실행 시 주소가 정해지는 대상은 인터페이스로 표시함. 실제 호출 순서는 <a href="#contracts">컨트랙트 구조</a>에서 확인할 수 있음</p>
-      <p class="sg-note" id="repo-result">2026-12-29 로컬 검증 · 통과 364건 · 실패 0건</p>
+      <p class="sg-note" id="repo-result">2026-12-29 로컬 검증 · 통과 371건 · 실패 0건</p>
       <details>
         <summary>검증 항목별 통과·실패 기록</summary>
         <div id="repo-suites"></div>
@@ -725,7 +805,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
           <div class="tn-results" aria-live="polite">
             <div data-tn-info="all">
               <p class="net-explain"><b>왜 두 환경으로 나눌까?</b>　검증 중에 담보 가격을 낮추거나 승인을 철회해도 공유 앱의 시연에 영향을 주지 않도록 발행 계정과 컨트랙트를 분리함</p>
-              <p class="tn-meta">같은 환경에서는 한 Factory가 여러 RepoMarket과 LendingVault를 생성함. 통합 환경의 가격 피드를 바꾸면 그 피드를 쓰는 모든 마켓에 반영되므로 시나리오는 순서대로 실행함</p>
+              <p class="tn-meta">같은 환경에서는 한 Factory가 버전별 엔진에 마켓을 등록하고 마켓마다 LendingVault를 생성함. 통합 환경의 가격 피드를 바꾸면 그 피드를 쓰는 모든 마켓에 반영되므로 시나리오는 순서대로 실행함</p>
             </div>
             <div data-tn-info="shared" id="tn-shared" hidden>
               <p class="net-explain"><b>공유 주소록 13개</b>　Sandbox가 읽는 주소록임. 원장 6,480,050에서 고정가 설정과 배포 주소를 확인함. 개별 RepoMarket과 볼트 주소는 마켓과 소유자에 따라 달라짐</p>
@@ -1014,8 +1094,8 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
           <small>PERSISTENT · 키 단위</small>
           <b>복원할 수 있는 금융 장부</b>
           <p>차입자별 채무, 대여자별 지분처럼 따로 갱신하는 기록임. 키마다 TTL이 다를 수 있음</p>
-          <code>RepoMarket · Position(차입자)</code>
-          <span>원금, 약정 상환액, 최초 차입 시각</span>
+          <code>LendingVault · Position(차입자)</code>
+          <span>대여 볼트가 기록한 차입자별 약정 상환액</span>
           <em>TTL 만료 → 해당 키를 보관·복원</em>
         </div>
         <div>
@@ -1039,7 +1119,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
         <div aria-live="polite" aria-atomic="true">
           <div class="sv-values">
             <div><small>마켓 설정 · Instance</small><strong data-sv-field="config"></strong></div>
-            <div><small>채무·담보 · Persistent</small><strong data-sv-field="loan"></strong></div>
+            <div><small>채무 · Instance / 담보 · Persistent</small><strong data-sv-field="loan"></strong></div>
             <div><small>대여 지분 · Persistent</small><strong data-sv-field="shares"></strong></div>
             <div><small>위임 한도 · Temporary</small><strong data-sv-field="limit"></strong></div>
           </div>
@@ -1047,7 +1127,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
         </div>
       </div>
       <details><summary>Radius 코드에서 컨트랙트별 저장 키 확인</summary>
-        <p><b>RepoMarket</b>　<code>Config</code>와 최초 차입자 지정에 쓰는 <code>FirstBorrower</code>는 Instance에 저장함. 차입자별 <code>Position</code>, 이자 계산용 <code>PrincipalTimesStart</code>, 마지막 차입 시각 <code>LastDraw</code>는 Persistent에 저장하고 전액 정산 시 삭제함</p>
+        <p><b>RepoMarket</b>　공통 Instance에는 Factory 주소를 저장함. 마켓별 Persistent 키 <code>Market(id)</code>에 설정과 차입자 지정, 활성 장부 <code>Loan</code>을 함께 저장함. 장부에는 포지션, 원금·차입 시각 가중합과 마지막 차입 시각이 포함됨. 기존 배포본은 영속 키 3개를 별도 관리함</p>
         <p><b>CollateralVault</b>　소유자 <code>Owner</code>, 자산 <code>Asset</code>, <code>Router</code>는 Instance에 저장함. Persistent의 <code>Accounting</code> 키 하나에 전체 담보, 자유 담보, 마켓별 할당 목록을 함께 기록함. 마켓 A의 잠금만 풀어도 이 장부와 다른 마켓의 할당은 유지됨</p>
         <p><b>LendingVault</b>　<code>Terms</code>, <code>Maturity</code>, <code>Lender</code>는 Instance에 저장함. 장부 현금 <code>Cash</code>, 총채권 <code>Debt</code>, 이자 계산용 <code>Accrual</code>과 <code>HolderAccrual</code>, 지급이 보류된 수수료 <code>DeferredFee</code>는 Persistent로 관리함</p>
         <p><b>OpenZeppelin 지분 토큰</b>　<code>Balance(대여자)</code>는 Persistent에 저장함. <code>approve</code>로 설정한 <code>Allowance(소유자, 대리인)</code>는 Temporary에 저장함. 위임 한도가 사라져도 지분 잔액과 소유권은 유지됨</p>
@@ -1240,7 +1320,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
   <div><b>과거 Testnet 검증 결과</b>　담보 장부의 마지막 유효 원장이 6,534,636에서 6,913,711로 늘어남. 채무 P2, 거래 만기와 KYC 승인 만료 시각은 TTL 연장으로 변경되지 않음　<a href="https://github.com/radiusxyz/repo-market-stellar/issues/16">관련 이슈 #16 ↗</a></div>
 </details>
 <div class="co-notes">
-  <div><b>배포와 등록</b>MarketFactory가 ProtocolConfig의 조건을 읽고 RepoMarket과 LendingVault를 함께 배포해 MarketRegistry에 등록함. CollateralVaultFactory는 보유자와 자산 조합마다 담보 볼트 하나를 생성함</div>
+  <div><b>배포와 등록</b>MarketFactory가 ProtocolConfig의 조건을 읽고 공유 엔진에 마켓을 생성하고 전용 LendingVault를 배포해 MarketRegistry에 등록함. CollateralVaultFactory는 보유자와 자산 조합마다 담보 볼트 하나를 생성함</div>
   <div><b>현금 자산과 SAC</b><a href="https://developers.stellar.org/docs/tokens/stellar-asset-contract" target="_blank" rel="noopener">SAC는 Stellar Asset Contract의 약자임</a>. USDC와 USDM1은 각각 별도의 SAC가 있음. 마켓을 만들 때 LendingVault에 한 자산을 지정하고 예치·차입·상환·환매에 같은 자산을 사용함</div>
   <div><b>마켓별 예시</b>USDC 마켓의 LendingVault는 USDC SAC를 호출하고, USDM1 마켓의 LendingVault는 USDM1 SAC를 호출함. 단계별 금액은 USDC 마켓 기준임</div>
   <div><b>자격과 자산 보유 승인</b>대여자는 해당 마켓의 현금 SAC 승인만 확인함. 차입자는 기초 담보 SAC 승인과 PermissionAdapter의 유효한 KYC/KYB 기록이 필요함. WTGXX를 보관할 볼트 C 주소의 승인도 따로 확인함</div>
@@ -1397,12 +1477,16 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
       <p>담보 가격과 대여자의 청구권 가치를 평가하고, 담보 부족이나 만기 미상환 시 보전 기한과 디폴트 선언부터 청산·잔여 담보 반환까지 검증함. 모의 Testnet에서 담보 부족 청산을 확인함. 만기 미상환 청산, 외부 자산·가격 연동, 리소스 측정과 보안 계획은 추가 검증 대상임</p>
     </div>
     <div class="release-basis">
-      <div><strong>✓ v0.0.2　모의 Testnet 경로 통과</strong>
-        <span>모의 KYC 승인·철회와 NAV 하한 검사를 통과함. 가격 장애 중 만기 상환과 환매도 확인함</span>
-        <span><a href="https://github.com/radiusxyz/repo-market-stellar/milestone/2" target="_blank" rel="noopener">마일스톤 ↗</a>　<a href="https://github.com/radiusxyz/repo-market-stellar/issues/63" target="_blank" rel="noopener">검증 근거 #63 ↗</a></span></div>
-      <div><strong>v0.0.3　외부 발행 자산 · 실제 NAV</strong>
-        <span>Circle USDC와 WisdomTree WTGXX의 볼트 승인, KYC/KYB, 공식 가격과 지갑 서명을 따로 검증함</span>
-        <span><a href="https://github.com/radiusxyz/repo-market-stellar/milestone/3" target="_blank" rel="noopener">마일스톤 ↗</a>　<a href="#status-v3">외부 연동 체크리스트 →</a></span></div>
+      <div class="market-revision"><strong>✓ #127　Singleton Dictionary · 로컬 WASM 검증 완료</strong>
+        <span>같은 Factory와 코드 버전의 마켓이 RepoMarket 하나를 공유함. ID별 장부와 전용 LendingVault로 상환·청산 권한을 구분함</span>
+        <span>2026. 12. 29 · 전체 371건 통과(통합 195건 포함)　<a href="https://github.com/radiusxyz/repo-market-stellar/commit/4c903deb73bae32683760a85c88521305956a9d6" target="_blank" rel="noopener noreferrer">4c903de ↗</a>　<a href="https://github.com/radiusxyz/repo-market-stellar/issues/127" target="_blank" rel="noopener noreferrer">#127 검증 항목 ↗</a>　<a href="#singleton">마켓 구조와 TTL →</a></span>
+        <span>공개 Testnet의 기존 배포는 유지됨. 새 호출 규격에 맞춘 배포와 클라이언트 연동은 별도 검증이 필요함</span></div>
+      <div><strong>v0.0.2　기존 모의 Testnet · 만기 경로 통과</strong>
+        <span>모의 KYC·NAV, 상환과 환매를 확인함. 13자리 지분과 보류 수수료가 있는 동일 배포본의 실제 보관·복원 후 정산은 대기 중임</span>
+        <span><a href="https://github.com/radiusxyz/repo-market-stellar/issues/63" target="_blank" rel="noopener noreferrer">#63 만기 로드맵 ↗</a>　<a href="https://github.com/radiusxyz/repo-market-stellar/issues/16" target="_blank" rel="noopener noreferrer">#16 복원 후 정산 ↗</a>　<a href="https://github.com/radiusxyz/repo-market-stellar/milestone/2" target="_blank" rel="noopener noreferrer">마일스톤 ↗</a></span></div>
+      <div><strong>v0.0.3　WisdomTree · 외부 연동 대기</strong>
+        <span>지갑의 WTGXX 수령을 확인함. 담보 볼트 C 주소의 발행자 승인과 소액 예치, 차입자 KYC/KYB 대조는 남아 있음</span>
+        <span><a href="https://github.com/radiusxyz/repo-market-stellar/issues/65" target="_blank" rel="noopener noreferrer">#65 볼트 승인과 자격 ↗</a>　<a href="https://github.com/radiusxyz/repo-market-stellar/milestone/3" target="_blank" rel="noopener noreferrer">마일스톤 ↗</a>　<a href="#status-v3">외부 연동 체크리스트 →</a></span></div>
     </div>
     <section id="testnet-proof" class="asset-check" aria-labelledby="testnet-proof-title" hidden></section>
     <section id="t2-panel" aria-labelledby="t2-title" hidden>
@@ -1932,7 +2016,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
     </section>
     <section class="rs-compare" hidden aria-label="마켓별 계약 구조 비교">
       <h3>마켓을 만들 때와 처음 차입할 때, 계약 수는 어떻게 달라질까?</h3>
-      <p class="rc-intro">Stellar에서 마켓 하나를 만들면 <b>RepoMarket과 LendingVault 2개</b>가 생성됨. 차입자의 <b>CollateralVault</b>까지 합치면 3개가 쓰임. 같은 소유자가 같은 자산을 담보로 쓰면 여러 마켓에서 담보 볼트 하나를 재사용함</p>
+      <p class="rc-intro">같은 Factory와 코드 버전에서 첫 마켓에 RepoMarket과 LendingVault가 배포됨. 이후에는 기존 RepoMarket에 키를 추가하고 전용 LendingVault만 배포함. 담보 볼트는 소유자와 자산 조합별로 공유함</p>
       <div class="rc-top rc-toggles">
         <div class="rc-size" role="group" aria-label="예시 마켓 수">
           <b>마켓 수</b>
@@ -1949,7 +2033,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
         </div>
       </div>
       <div class="rc-pair" aria-live="polite"></div>
-      <p class="rc-foot"><b>Stellar 마켓 3개 예시</b>　마켓 생성으로 6개가 배포됨. 담보 볼트 1개를 공유하면 총 7개, 소유자·자산 조합이 3개면 총 9개를 사용함. 이미 존재하는 볼트는 다시 배포하지 않음</p>
+      <p class="rc-foot"><b>Stellar 마켓 3개 예시</b>　공통 RepoMarket 1개와 LendingVault 3개에 담보 볼트 1개를 더하면 5개임. 담보 볼트가 3개면 총 7개임</p>
       <p class="rc-foot">점선은 여러 마켓에서 재사용하는 실행 코드를 가리킴. 합계는 마켓·대여 볼트·선택한 담보 볼트의 고유 주소 수이며 공용 구현체, 팩토리, 레지스트리 등은 제외함</p>
       <a class="rn-next" href="#settle">만기 상환 후 인스턴스 상태 보기 →</a>　<a class="rn-next" href="#local">Native 구성의 조회 방식 보기 →</a>
     </section>
@@ -2108,7 +2192,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
         </ol>
         <div class="sg-pair sg-three">
           <div><small>WASM　/　13개</small><b>실행 코드</b>인스턴스가 참조하는 코드의 해시로 구분함. 신규 코드가 배포되어도 기존 마켓의 코드가 자동으로 교체되지는 않음</div>
-          <div><small>INSTANCE　/　13개</small><b>계약별 설정</b>독립된 마켓과 볼트의 설정을 유지함. 만기 도달과 상환으로 인스턴스가 자동 삭제되지는 않음</div>
+          <div><small>INSTANCE　/　13개</small><b>계약별 설정</b>공유 엔진의 Factory 주소와 각 볼트 설정을 유지함. 만기 도달과 상환으로 인스턴스가 자동 삭제되지는 않음</div>
           <div><small>PERSISTENT　/　27개</small><b>장부와 등록 기록</b>현금·채무·이자, 지분, 담보 할당, KYC 승인과 가격 정책을 개별 키로 확인함</div>
         </div>
         <p class="sg-note"><b style="color:color-mix(in srgb,var(--viz-series-3) 68%,var(--foreground))">✓ 로컬 WASM · 복원 후 상환·환매 작동 확인 완료</b>　만기와 수수료 보류 시점에 각각 TTL을 경과시킴. 두 차례 복원 후 최종 잔액이 정상 정산과 일치함. <a href="../../tests/src/ttl.rs#L200">통합 테스트 ↗</a></p>
@@ -2126,7 +2210,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
         </div>
         <div class="sg-note" aria-live="polite" id="ttl-phase-result"></div>
         <details><summary>계약별 저장 키와 관리 범위</summary>
-          <p><b>RepoMarket</b>　채무가 있으면 Position, PrincipalTimesStart, LastDraw를 관리함. 추가 차입 전 원금·시간 가중합과 마지막 차입 시각이 포함됨</p>
+          <p><b>RepoMarket</b>　공통 Instance에는 Factory 주소를 저장함. 마켓별 Persistent 키 <code>Market(id)</code>에 설정과 차입자 지정, 활성 장부 <code>Loan</code>을 함께 저장함. 장부에는 포지션, 원금·차입 시각 가중합과 마지막 차입 시각이 포함됨. 기존 배포본은 영속 키 3개를 별도 관리함</p>
           <p><b>LendingVault</b>　Cash·Debt·Accrual을 유지하고 미상환 시 Position·HolderAccrual을 함께 관리함. 발행된 지분의 총공급량과 보유자별 13자리 잔액, 보류 수수료도 조회함</p>
           <p><b>CollateralVault</b>　Accounting 키 하나에 자유 지분·총량·마켓별 할당이 함께 저장됨. 한 마켓의 상환이 다른 마켓의 점검을 끝내지 않음</p>
           <p><b>ProtocolConfig · PermissionAdapter</b>　상한을 직접 설정한 LLTV와 NAV 정책, 참여자별 승인 기록을 관리함. TTL 연장으로 KYC 만료 시각이 갱신되지는 않음</p>
@@ -2142,7 +2226,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
           <b>91.99% 마켓과 LendingVault의 인스턴스 수명</b>
           <div class="sg-math"><span>마지막 활성 원장<strong>6,533,500</strong></span>−<span>조회 당시 원장<strong>6,412,894</strong></span>=<span>남은 원장 수<strong>120,606</strong></span></div>
           <p>두 인스턴스 모두 예시 기준 100,000보다 20,606개 더 남아 연장 대상에서 제외됨. <a href="https://horizon-testnet.stellar.org/transactions/a8f866c9a9f2044b742c9423bdd1d928f61931edb746754f69f3ab758a133e7c">마켓 생성 거래 ↗</a></p>
-          <p>RPC의 getLedgerEntries로 조회한 시점의 값임. Wasm 코드와 개별 포지션 키는 따로 조회해야 함</p>
+          <p>RPC의 getLedgerEntries로 조회한 시점의 값임. 당시 배포의 Wasm 코드와 개별 포지션 키는 따로 조회해야 함</p>
         </div>
         <h4>남은 원장 수에 따라 어떤 동작을 할까?</h4>
         <p>아래 사례와 위의 ‘조건 충족 시 거래 제출’을 선택해 결과를 비교할 수 있음. 이 화면은 설명용이며 네트워크에 거래를 제출하지 않음</p>
@@ -2156,7 +2240,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
         <ol class="sg-route">
           <li><small>01 · RPC</small><b>잔여 TTL 조회</b>마지막 활성 원장에서 최신 원장을 뺌. 기준을 초과하면 해당 항목의 거래를 생략함</li>
           <li><small>02 · RESTORE</small><b>필수 키 미조회 시 복원 시도</b>확정된 목록의 필수 항목에 적용함. 선택 키가 보관 시점 이후 보이지 않으면 검토 대상으로 보고함</li>
-          <li><small>03 · EXTEND</small><b>데이터 목표 500,000개</b>잔여 수명이 100,000개 이하이거나 복원에 성공한 항목을 연장함. 목표는 연장 후 남길 원장 수임</li>
+          <li><small>03 · EXTEND</small><b>기본 연장 목표 500,000개</b>신규 RepoMarket의 만기 전 활성 장부는 별도 만기 기준을 적용함. 잔여 수명이 100,000개 이하이거나 복원에 성공한 항목을 연장함. 목표는 연장 후 남길 원장 수임</li>
           <li><small>04 · VERIFY</small><b>결과 재조회</b>남은 수명이 기준을 초과하는지 다시 확인함. 실패가 있으면 보고서를 남기고 종료함</li>
         </ol>
         <p>원장 간격을 5초로 가정하면 데이터는 약 5.8일에서 28.9일로 연장함. 공유 Wasm 코드는 30일 이하일 때 60일로 연장해 여러 코드가 동시에 만료되는 상황을 예방함. 실제 간격에 따라 달라지며 네트워크의 최대 TTL을 따라야 함</p>
@@ -2231,7 +2315,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
       <p class="rc-intro">만기가 되면 신규 예치와 차입이 닫힘. 전액 상환이 성공해야 차입 포지션이 종료되고 해당 마켓에 잠긴 담보가 풀림</p>
       <div class="rt-grid">
         <div class="rt-head"><b>컨트랙트</b><b>① 만기 도달</b><b>② 전액 상환 성공</b><b>③ 인출·환매와 이후 사용</b></div>
-        <div><b>RepoMarket</b><p>원금과 이자가 확정됨. 상환 전까지 채무 유지</p><p>차입 포지션과 이자 계산 기록 삭제. 채무 0</p><p>마켓 주소·등록·만기 조건 유지. 새 만기는 별도 마켓 생성</p></div>
+        <div><b>RepoMarket</b><p>원금과 이자가 확정됨. 상환 전까지 채무 유지</p><p>차입 포지션과 이자 계산 기록 삭제. 채무 0</p><p>마켓 ID·등록·만기 조건 유지. 새 만기는 별도 마켓 생성</p></div>
         <div><b>LendingVault</b><p>신규 예치·지분 발행 중단. 기존 지분 유지</p><p>채무를 정산하고 현금을 수납함. 지분은 그대로 남음</p><p>대여자가 지분을 환매해 현금을 회수함. 볼트 주소 유지</p></div>
         <div><b>CollateralVault</b><p>담보는 계속 잠겨 있음</p><p>해당 마켓의 배정만 해제함. 다른 마켓의 잠금 유지</p><p>차입자가 가용 담보를 인출하거나 다른 마켓에서 같은 볼트 재사용</p></div>
       </div>
@@ -2790,6 +2874,61 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
     #repository-panel .sg-pair{grid-template-columns:1fr}
   }
   #radius-stellar-map .sg{min-width:0;overflow-wrap:anywhere;font-size:14px;line-height:1.65}
+  #singleton-panel{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+  #singleton-panel :is(.mk-map,.mk-card,.mk-metric,.mk-timeline>div){background:var(--rs-faint);border-radius:12px;padding:16px;break-inside:avoid}
+  #singleton-panel :is(.mk-map,.mk-options,.mk-pair,.mk-timeline,.mk-flow,.mk-stats){margin:15px 0}
+  #singleton-panel :is(.mk-source,.mk-flow,.mk-base,.mk-options,.mk-options>div){display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}
+  #singleton-panel :is(.mk-source,.mk-base){padding:12px;border:1px solid var(--rs-border);background:var(--background);border-radius:9px;text-align:center}
+  #singleton-panel :is(.mk-source,.mk-base) span{font-size:14px;color:var(--rs-detail)}
+  #singleton-panel :is(.mk-source,.mk-flow) i{color:var(--rs-accent);font-style:normal}
+  #singleton-panel .mk-branches{width:66.66%;height:15px;margin:16px auto 0;border:solid var(--rs-accent);border-width:1px 1px 0;position:relative}
+  #singleton-panel .mk-branches:before{content:"";position:absolute;bottom:0;left:50%;height:31px;border-left:1px solid var(--rs-accent)}
+  #singleton-panel :is(.mk-lanes,.mk-pair,.mk-stats,.mk-timeline){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+  #singleton-panel .mk-lanes>div{display:grid;gap:6px;text-align:center;font-size:15px}
+  #singleton-panel .mk-lanes :is(b,strong){padding:10px 2px;border-radius:7px;color:var(--rs-share);background:color-mix(in srgb,var(--rs-share) 9%,var(--background))}
+  #singleton-panel .mk-lanes strong{color:var(--rs-accent);background:var(--rs-row)}
+  #singleton-panel .mk-lanes b:last-child{color:var(--rs-lock);border-radius:8px 8px 0 0;background:color-mix(in srgb,var(--rs-lock) 10%,var(--background))}
+  #singleton-panel .mk-lanes :is(em,span){font-size:13px;color:var(--rs-detail);font-style:normal}
+  #singleton-panel .mk-base{border-color:var(--rs-lock);border-radius:0 0 8px 8px}
+  #singleton-panel .mk-pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #singleton-panel .mk-card{border-top:3px solid var(--rs-accent)}
+  #singleton-panel .mk-new{border-color:var(--rs-share)}
+  #singleton-panel h5{margin:5px 0 12px;font-size:20px}
+  #singleton-panel .mk-rows>div{padding:9px 12px;background:var(--background);border-radius:8px;margin:6px 0;font-size:14px;line-height:1.6}
+  #singleton-panel .mk-rows b{display:block;color:var(--rs-accent)}
+  #singleton-panel .mk-loan{padding:10px;background:var(--rs-row);margin:10px 0 0;border-left:3px solid var(--rs-share)}
+  #singleton-panel .mk-flow b{font-size:14px}
+  #singleton-panel .mk-timeline{grid-template-columns:repeat(4,minmax(0,1fr))}
+  #singleton-panel .mk-timeline>div{position:relative;font-size:14px;line-height:1.6;border-top:3px solid var(--rs-accent)}
+  #singleton-panel .mk-timeline b{display:block;margin:6px 0;font-size:16px}
+  #singleton-panel .mk-options{justify-content:space-between}
+  #singleton-panel .mk-options>div{gap:6px;font-size:14px}
+  #singleton-panel .mk-options button{font:inherit;cursor:pointer;background:var(--background);color:var(--foreground);border:1px solid var(--rs-border);border-radius:7px;padding:6px 10px}
+  #singleton-panel .mk-options button[aria-pressed=true]{background:var(--rs-row);color:var(--rs-accent);border-color:currentColor;font-weight:700}
+  #singleton-panel .mk-metric strong{display:block;font-size:clamp(18px,2.6cqw,27px);margin:5px 0;line-height:1.3}
+  #singleton-panel .mk-metric span{font-size:13px;color:var(--rs-detail)}
+  #singleton-panel table{width:100%;border-collapse:collapse;font-size:15px}
+  #singleton-panel :is(td,th){text-align:right;padding:10px 7px;border-bottom:1px solid var(--rs-border)}
+  #singleton-panel tr>:first-child{text-align:left}
+  #singleton-panel .mk-cost{color:var(--rs-share);background:color-mix(in srgb,var(--rs-share) 8%,var(--background))}
+  #singleton-panel .mk-spark{height:5px;background:var(--rs-border);border-radius:4px;display:block;margin-top:6px}
+  #singleton-panel .mk-spark i{display:block;height:100%;border-radius:4px;background:var(--rs-accent)}
+  #singleton-panel .mk-cost .mk-spark i{background:var(--rs-share)}
+  @container rs (max-width:760px){
+    #singleton-panel :is(.mk-map,.mk-card,.mk-metric,.mk-timeline>div){padding:10px}
+    #singleton-panel :is(.mk-source,.mk-flow){flex-direction:column;gap:3px}
+    #singleton-panel :is(.mk-source,.mk-flow) i{transform:rotate(90deg)}
+    #singleton-panel .mk-lanes{gap:4px}
+    #singleton-panel .mk-lanes :is(b,strong,span,em){font-size:clamp(10px,2.8cqw,13px)}
+    #singleton-panel :is(.mk-pair,.mk-stats,.mk-timeline){grid-template-columns:1fr;gap:7px}
+    #singleton-panel .mk-metric{display:grid;grid-template-columns:1fr auto}
+    #singleton-panel .mk-metric strong{grid-column:2;grid-row:1/3;align-self:center}
+    #singleton-panel :is(td,th){font-size:12px;padding:8px 3px}
+    #singleton-panel #mk-metrics td{white-space:nowrap}
+    #singleton-panel .mk-checks{table-layout:fixed}
+    #singleton-panel .mk-checks td{white-space:normal;text-align:left}
+    #singleton-panel .mk-options>div{font-size:13px}
+  }
   #radius-stellar-map .sg[hidden]{display:none}
   #radius-stellar-map .sg p{line-height:1.65;color:var(--rs-detail);margin:7px 0}
   #radius-stellar-map .sg h4{margin:0 0 8px;font-size:clamp(17px,2cqw,21px);letter-spacing:-.035em;line-height:1.4}
@@ -2909,6 +3048,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
   #radius-stellar-map #constraints-panel p{margin:6px 0;line-height:1.65}
   #constraints-panel{--ky-wait:color-mix(in srgb,var(--rs-lock) 65%,var(--foreground))}
   #constraints-panel [data-constraint][hidden]{display:none}
+  #radius-stellar-map .release-basis>.market-revision{grid-column:1/-1;border-inline-start:3px solid var(--rs-accent);background:var(--rs-faint)}
   #radius-stellar-map .release-basis{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--rs-border);border-block:1px solid var(--rs-border);font-size:13px;line-height:1.55}
   #radius-stellar-map .release-basis>div{display:grid;align-content:start;gap:4px;padding:14px 20px;background:var(--background)}
   #radius-stellar-map .release-basis strong{font-size:15px;color:var(--rs-accent)}
@@ -4024,6 +4164,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
   const keys = [...root.querySelectorAll('[data-key]')]
   const live = root.querySelector('#rs-active')
   const screens = {
+    singleton:['마켓 구조와 TTL',[],'마켓과 볼트 연결, 장부 통합, 만기별 수명과 비용'],
     repository:['Radius Stellar 구조',[],'저장소 폴더별 역할과 컨트랙트 빌드·배포·검증 흐름'],
     contracts:['컨트랙트 구조',[],'담보 예치, 마켓별 잠금, 현금 지급과 Keeper의 원장 점검'],
     stellar:['Stellar의 특성',[],'Stellar SDK와 지갑, Friendbot·RPC·Horizon과 Core의 역할, Testnet 모의 배포 구조, 거래 처리와 원장 기록'],
@@ -4036,7 +4177,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
     loan: ['담보 예치와 대출 원금 지급', ['call','cash','lock','share'],
       '대여자는 LendingVault에 현금을 맡기고 지분을 받음. 차입자가 RepoRouter에 차입을 요청하면 CollateralVault가 담보를 잠그고 RepoMarket이 채무를 기록함. LendingVault가 원금을 지급한 후 Router가 관련 마켓을 최종 검사하며 검사 실패 시 거래 전체가 취소됨'],
     create: ['마켓과 담보 볼트의 생성', ['call','deploy'],
-      '대여자 승인으로 MarketFactory가 ProtocolConfig 정책을 조회해 RepoMarket과 LendingVault를 한 쌍으로 배포하고 MarketRegistry에 등록함. 담보 소유자는 CollateralVaultFactory를 통해 자산별로 담보 볼트를 배포함'],
+      '대여자 승인으로 MarketFactory가 ProtocolConfig 정책을 조회해 공유 엔진에 마켓을 추가하고 전용 LendingVault를 배포한 뒤 MarketRegistry에 등록함. 담보 소유자는 CollateralVaultFactory를 통해 자산별로 담보 볼트를 배포함'],
     rules: ['참여 자격, 순자산가치와 담보 가치', ['call'],
       'ParticipantRegistry는 대여자의 보유 승인을 마켓의 현금 SAC(USDC 또는 USDM1)에서 확인함. 차입자는 WTGXX SAC의 보유 승인과 PermissionAdapter의 유효한 KYC/KYB 기록이 필요함. 예치와 차입에는 유효한 순자산가치와 하한을 적용함. 차입과 인출의 최종 검사에는 별도의 담보 가치 평가를 사용함'],
     liquidation:['청산 · 담보 부족과 만기 미상환',[],'청산 견적, P2 전액 납부, 담보 이전과 잔여 할당 해제'],
@@ -4154,6 +4295,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
     filter:graph('filter'),scale:graph('scale'),sac:coins(-10,13,amber,5)+coins(14,21,amber,3)+check(18,-16,green)
   }
   const instructions = {
+    singleton:'마켓 ID별 권한과 장부 보존 비용',
     repository:'Radius Stellar 구조',
     stellar:'Stellar의 특성',
     keeper:'Keeper의 역할과 실행 순서',
@@ -4536,11 +4678,11 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
         ['mf','registryE','해당 마켓 주소 등록','register','call','등록']
       ],
       extra:{lanes:['lender','mf','market','lv','reg'],steps:[
-        'Stellar · Soroban   /   팩토리가 두 Wasm 해시를 사용해 계약 한 쌍을 배포함',
+        'Stellar · Soroban   /   팩토리가 버전별 엔진을 공유하고 마켓마다 볼트를 배포함',
         ['lender','mf','조건을 지정해 마켓 생성','create_market','call','생성 요청'],
-        ['mf','market','대여 볼트 주소를 지정해 배포','deploy_contract','deploy','마켓 ID'],
-        ['mf','lv','마켓 주소를 지정해 볼트 배포','deploy_contract','deploy','대여 볼트 ID'],
-        ['mf','reg','연결된 마켓 등록 요청','register','call','마켓 주소 전달'],
+        ['mf','market','공유 엔진에 마켓 ID 등록','create','call','ID와 약정'],
+        ['mf','lv','마켓 ID·엔진을 지정해 볼트 배포','deploy_contract','deploy','대여 볼트 ID'],
+        ['mf','reg','연결된 마켓 등록 요청','register','call','ID와 엔진 전달'],
         ['reg','market','마켓과 대여 볼트 연결 확인','config','call','설정 조회']
       ]},
       note:'마켓 생성 단계만 표시함. 점선은 호출, 실선은 배포임. 차입자는 별도로 CollateralVaultFactory에서 소유자·자산별 담보 볼트를 조회하고 없을 때만 배포함'
@@ -4573,11 +4715,11 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
         ['mf','policy','한도와 자산 정책 조회','ProtocolConfig','call','정책 조회'],
         ['mf','people','대여자 현금 SAC 승인 검사','can_lend','call','대여 자격'],
         ['mf','people','지정 차입자가 있을 때만 검사','can_borrow','call','차입 자격'],
-        ['mf','pair','마켓 배포','RepoMarket','deploy','조건 고정'],
+        ['mf','pair','마켓 장부 생성','RepoMarket.create','call','조건 고정'],
         ['mf','pair','대여 볼트 배포','LendingVault','deploy','NAV 정책 저장'],
-        ['mf','reg','마켓 등록 요청','register','call','마켓 주소 전달'],
+        ['mf','reg','마켓 등록 요청','register','call','ID와 엔진 전달'],
         ['reg','pair','마켓과 지분 출처 확인','MarketRegistry','call','정보 조회'],
-        ['mf','lender','생성된 주소 반환','market · lending_vault','call','결과 반환']
+        ['mf','lender','마켓 ID와 볼트 주소 반환','market · lending_vault','call','결과 반환']
       ],
       extra:{lanes:['owner','cf','cv'],steps:[
         '차입자는 소유자와 담보 자산별로 볼트를 한 번 준비함',
@@ -4965,20 +5107,20 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
       return '<div class="rc-cv">'+icon('cv')+'<b>'+['Bob','Chris','Dana'][i]+' · WTGXX</b><span>마켓 '+usedBy+'</span></div>'
     }).join('')
     function side(stellar){
-      const units=stellar?2:1
+      const engineCount=stellar?1:0
       const heading=stellar?'Stellar Local':'Anvil'
       const tag=stellar?'SOROBAN':'EVM'
-      const caption=stellar?'마켓과 대여 볼트가 각자의 주소를 가짐':'한 주소에서 마켓과 대여 볼트 기능을 함께 제공함'
+      const caption=stellar?'공통 RepoMarket에 마켓별 키를 두고 대여 볼트를 분리함':'한 주소에서 마켓과 대여 볼트 기능을 함께 제공함'
       const code=stellar?['RepoMarket.wasm','LendingVault.wasm']:['Market Implementation']
-      const mechanism=stellar?['마켓 코드 참조','볼트 코드 참조']:['같은 구현체에 실행 위임']
+      const mechanism=stellar?['엔진 1개 공유','볼트 코드 참조']:['같은 구현체에 실행 위임']
       const node=(name,role,key)=>'<div class="rc-node">'+icon(key)+'<div><b>'+name+'</b><small>'+role+'</small></div></div>'
       const rows=markets.map(m=>'<div class="rc-row"><span class="rc-letter">마켓 '+m+'</span>'+
-        (stellar?node('RepoMarket '+m,'채무 · 만기','market')+node('LendingVault '+m,'현금 · 지분','lv'):
+        (stellar?node('Market('+m+')','공유 엔진의 영속 키','market')+node('LendingVault '+m,'현금 · 지분','lv'):
           node('Market Proxy '+m,'채무 · 만기 · 현금 · 지분','market'))+'</div>').join('')
       return '<article class="rc-side '+(stellar?'rc-stellar':'rc-evm')+'">'+
-        '<header><div><strong>'+heading+'</strong><small>'+tag+'</small></div><b>총 '+(count*units+vaultCount)+'개</b></header>'+
+        '<header><div><strong>'+heading+'</strong><small>'+tag+'</small></div><b>총 '+(count+engineCount+vaultCount)+'개</b></header>'+
         '<p class="rc-caption">'+caption+'</p>'+
-        '<p class="rc-math">마켓 생성 '+count+' × '+units+'개 ＋ 담보 볼트 '+vaultCount+'개</p>'+
+        '<p class="rc-math">'+(stellar?'엔진 1개 ＋ 대여 볼트 ':'마켓 ')+count+'개 ＋ 담보 볼트 '+vaultCount+'개</p>'+
         '<div class="rc-layers">'+
         '<div class="rc-row rc-code"><span class="rc-letter">공유 코드</span>'+code.map(s=>'<code>'+s+'</code>').join('')+'</div>'+
         '<div class="rc-row rc-method"><span></span>'+mechanism.map(label=>'<span>'+label+'</span>').join('')+'</div>'+rows+'</div>'+
@@ -5082,7 +5224,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
 
   root.querySelector('.rs-back').onclick=()=>root.scrollIntoView({block:'start'})
   // 2026-12-23에 검토한 소스와 테스트를 같은 커밋에 고정함
-  const t1Commit='5561a737bcb7fb4c9b675f9424e8fb8a35fac968'
+  const t1Commit='4c903deb73bae32683760a85c88521305956a9d6'
   const t1Repo='https://github.com/radiusxyz/repo-market-stellar/'
   const t1State={ok:'확인',review:'검토 필요',todo:'후속 작업'}
   const statusStages={loan:'전체',create:'계약 생성',rules:'자격·평가',settle:'만기 상환',chain:'재담보',liquidation:'청산'}
@@ -5125,18 +5267,34 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
         pass:'한 볼트에 활성 할당 10개까지 허용됨. 11번째는 거절되고 기존 할당 하나를 해제하면 새 마켓이 그 자리를 사용할 수 있음. 잠금만으로 SAC 잔액은 줄지 않음',
         proof:'실제 WASM에서 10개 개설 후 11번째를 거절하고 회수 뒤 10개 마켓을 모두 평가함. 슬롯 재사용은 단위 테스트로 확인함'
       },'../../tests/src/vault_connector/limits.rs#L7','../../contracts/collateral_vault/src/test.rs#L360'],
-      ['ok','loan rules','자기 마켓의 할당 한도 내 압류(seize)',{
-        setup:'A에 100, B에 150을 할당하고 담보 수령이 승인된 주소를 준비함',
-        act:'A가 B의 할당에서 1, 자기 할당에서 101을 압류하고 외부 계정도 직접 호출해 봄. 초기 상태에서 A가 91과 100을 압류하는 경우를 각각 실행함',
-        pass:'타 마켓·한도 초과·무권한 요청은 상태 변화 없이 실패함. 91을 압류하면 A에 9가 남고 100을 압류하면 A만 해제됨. B는 항상 150을 유지함',
-        proof:'로컬 WASM에서 SDK로 호출자를 A로 지정함. 100 압류 성공과 추가 1 거절, 수령자 잔액 증가 및 B 할당 유지를 확인함. 91은 단위 테스트로 검증함. 청산 실행은 04 청산에서 별도 검증함'
-      },'../../tests/src/vault_connector/limits.rs#L51','../../contracts/collateral_vault/src/test.rs#L232'],
+      ['ok','loan rules','등록된 엔진의 압류 권한과 마켓별 할당 한도',{
+        setup:'같은 엔진을 쓰는 A에 100, B에 150을 할당함',
+        act:'권한 없는 호출자와 다른 컨트랙트의 압류를 시도함. 등록된 엔진으로 A에서 101과 100을 각각 요청함',
+        pass:'엔진 승인이 없거나 지정한 ID의 한도를 넘으면 거절함. A에서 100을 압류해도 B의 150은 유지됨',
+        proof:'로컬 WASM에서 수령자 잔액 증가, A 할당 소진 후 추가 압류 거절과 B 할당 유지를 확인함. 같은 엔진의 ID 선택은 서명과 정산 경로에서도 검사함'
+      },'../../tests/src/vault_connector/limits.rs','../../tests/src/singleton.rs'],
       ['ok','loan rules settle','발행사 승인 철회·복원과 전송 중단·재개',{
         setup:'승인된 볼트의 자유 잔액은 50, A 할당은 100, B 할당은 150임. 보유자 승인은 유지함',
         act:'발행사가 볼트 승인만 철회함. A를 해제하고 150 인출을 시도한 뒤 승인을 복원해 재시도함. 별도 사례로 입금도 같은 순서로 시도함',
         pass:'동결 중 할당 해제는 가능하고 실제 입출금은 실패함. 실패한 전송은 잔액과 장부를 바꾸지 않음. 복원 후 입출금이 재개되고 B 할당은 유지됨',
         proof:'볼트 동결 중 A만 상환하고 인출을 거절함. 복원 후 150을 인출했으며 B 할당은 그대로임. 별도 입금 테스트에서도 동결 중 거절과 복원 후 300 입금을 확인함'
-      },'../../tests/src/vault_connector/limits.rs#L80','../../tests/src/vault_connector/approved_deposit.rs#L62']
+      },'../../tests/src/vault_connector/limits.rs#L80','../../tests/src/vault_connector/approved_deposit.rs#L62'],
+      ['todo','loan rules','#124 소액 직접 입금 후 예치·잠금 반올림',{
+        setup:'담보 볼트에 소량을 직접 전송해 지분과 자산의 교환 비율을 바꿈',
+        act:'open과 top_up에서 같은 양을 예치하고 잠금. 클로백이 섞인 경우도 검사함',
+        pass:'유효한 지분이 발행되고 건전성 기준을 충족하면 잠금에 성공함. 0 지분 잠금은 거절하고 다른 마켓 할당은 유지함',
+        proof:'예치 지분은 내림, 잠금 지분은 올림으로 계산해 자유 지분이 부족해질 수 있음',
+        next:'반올림 정책을 확정하고 WASM 회귀 테스트와 임의 순서 테스트를 추가함',
+        evidence:[['버그 #124',t1Repo+'issues/124']]
+      },'../../contracts/collateral_vault/src/contract.rs'],
+      ['todo','loan settle','#122 마켓 지정 없이 자유 담보 인출',{
+        setup:'마켓을 개설하지 않은 소유자의 담보 볼트와 여러 할당이 있는 볼트를 준비함',
+        act:'마켓 ID 없이 담보 자산으로 볼트를 찾아 자유 잔액을 인출함',
+        pass:'잠긴 담보는 유지하고 관련 마켓의 건전성 검사가 실패하면 잔액·지분·할당을 원복함',
+        proof:'현재 Router 인출 경로는 마켓 ID를 요구함',
+        next:'자산 기준 인출 경로를 추가하고 기존 withdraw·redeem·batch 동작을 재검증함',
+        evidence:[['인출 기능 #122',t1Repo+'issues/122']]
+      },'../../contracts/repo_router/src/contract.rs']
     ]},
     {title:'RepoRouter와 참여 자격',guide:'개설·자격 검사·만기 상환 자동 검증',items:[
       ['ok','loan','보유자 승인 1회로 한 거래에서 개설 · 자동 검증',{
@@ -5195,14 +5353,22 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
         pass:'각 개설이 서명 1개와 오퍼레이션 1개인 거래 1건이며 정산 후 채무·할당·지분이 모두 0이어야 함',
         proof:'두 거래의 서명과 오퍼레이션을 대조함. B는 만기 14초 후 5.0000011 USDC를 상환했고 10 WTGXX를 회수함. 실제 지갑 팝업 횟수는 v0.0.3 대상임',
         testnetHash:'d64945be52bcd08208acd432fe6251194c73f131c76505ebb8ec69d210cab0e6'
-      },'../../tests/src/repo_router/README.md#wallet-check']
+      },'../../tests/src/repo_router/README.md#wallet-check'],
+      ['todo','loan create rules','#121 최초 차입 시 담보 볼트 자동 생성 · PR #126 검토 중',{
+        setup:'소유자·담보 조합에 볼트가 없는 상태에서 예상 주소와 발행자 승인을 확인함',
+        act:'첫 open에서 볼트 생성·예치·잠금·차입을 한 번의 서명으로 실행함',
+        pass:'실패 시 생성과 예치가 함께 취소되고 기존 볼트가 있으면 재사용됨',
+        proof:'검증한 main에서는 사전 배포가 필요함. PR #126의 구현은 이번 테스트에 포함되지 않음',
+        next:'재담보 3단계의 자원 사용량을 측정하고 병합 후 공유 엔진에서 다시 검증함',
+        evidence:[['최초 차입 #121',t1Repo+'issues/121'],['PR #126',t1Repo+'pull/126']]
+      },'../../contracts/repo_router/src/validation.rs']
     ]},
     {title:'마켓과 가격 책정',guide:'마켓 조건·만기 상환액·대여 지분 검증',items:[
-      ['ok','loan create','거래 쌍별 마켓과 LendingVault 동시 배포',{
+      ['ok','loan create','마켓 ID 생성과 전용 LendingVault 배포',{
         setup:'대여자와 담보 보유자(차입자)를 정하고 동일한 자산에 대해 차입자를 지정한 경우와 비워 둔 경우를 준비함',
-        act:'MarketFactory.create_market을 호출하고 두 계약의 연결 주소를 조회함. 같은 조건으로 재배포하고, 첫 차입 성공 후 다른 보유자가 개설을 시도함',
-        pass:'RepoMarket과 전용 LendingVault가 함께 배포됨. 한 마켓에는 대여자와 차입자가 한 명씩 고정되고 다른 보유자는 차입할 수 없음',
-        proof:'대여자는 생성 시 고정됨. 차입자는 지정하거나 최초 차입에 성공한 계정으로 고정됨. 동일 조건의 중복 배포는 거절되지만 같은 두 사람도 조건이 다르면 별도 마켓을 만들 수 있음'
+        act:'MarketFactory.create_market을 호출하고 ID로 엔진 주소와 전용 볼트를 조회함. 같은 조건으로 재생성을 요청하고, 첫 차입 성공 후 다른 보유자가 개설을 시도함',
+        pass:'공유 RepoMarket에 키를 추가하고 전용 LendingVault를 배포함. 한 마켓에는 대여자와 차입자가 한 명씩 고정되고 다른 보유자는 차입할 수 없음',
+        proof:'대여자는 생성 시 고정됨. 차입자는 지정하거나 최초 차입에 성공한 계정으로 고정됨. 동일 조건의 중복 생성은 거절되지만 같은 두 사람도 조건이 다르면 별도 마켓을 만들 수 있음'
       },'../../contracts/market_factory/src/test.rs#L165','../../tests/src/repo_router/opening.rs#L252'],
       ['ok','loan create','차입 전 예상 P2와 개설 시 확정액',{
         setup:'로컬 WASM은 소수점 7자리, 원금 9,000 USDC, 연 12%, ACT/360을 사용함. Testnet은 기존 RCASH 마켓에서 확인함',
@@ -5302,7 +5468,22 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
           ['지분 환매 · 6,415,033','https://horizon-testnet.stellar.org/transactions/3d773be11e081e971dbf96732e0d078511385dd4e637f159fe769f35f80f4a32'],
           ['#63 검증 범위','https://github.com/radiusxyz/repo-market-stellar/issues/63'],
         ]
-      },'../../tests/src/market_pricing/maturity_matrix.rs']
+      },'../../tests/src/market_pricing/maturity_matrix.rs'],
+      ['ok','loan create rules settle','#127 마켓 ID별 권한·정산·저장 수명 분리',{
+        setup:'하나의 엔진에 같은 금액을 차입한 두 마켓을 만들고 각각 전용 LendingVault를 연결함',
+        act:'A의 상환 승인을 B에 적용하고 다른 ID로 지급·정산을 시도함. 한 마켓만 청산하거나 보관한 뒤 다른 마켓의 장부를 대조함',
+        pass:'잘못된 ID와 다른 버전의 엔진을 거절함. 한쪽의 상환·청산·수명 연장·복원이 다른 쪽의 채무와 할당을 바꾸지 않음',
+        proof:'로컬 WASM에서 동일 채무의 승인 구분, 청산 후 다른 마켓의 대여 지분과 현금 유지, 키별 복원 및 버전별 엔진 분리를 확인함',
+        evidence:[['공유 엔진 #127',t1Repo+'issues/127'],['구조와 TTL',t1Repo+'blob/'+t1Commit+'/contracts/repo_market/README.md']]
+      },'../../tests/src/singleton.rs','../../tests/src/ttl.rs','../../tests/src/upgrades.rs'],
+      ['todo','loan rules','#119 담보·현금 가격 허용 범위 검증',{
+        setup:'시각은 유효하지만 허용 범위를 벗어나는 담보 또는 현금 가격을 준비함',
+        act:'신규 예치·차입, 담보 부족 청산과 만기 상환을 단계별로 비교함',
+        pass:'가격 범위 위반 시 해당 차입과 담보 부족 청산을 차단하고 상환은 허용함. 고정가 경로는 유지함',
+        proof:'현재 가격 어댑터는 양수·시각·신선도를 확인함. NAV 하한과 자산별 가격 상·하한은 별도 조건임',
+        next:'자산별 범위와 NAV 상한 정책을 정하고 재담보 2·3단계까지 검증함',
+        evidence:[['가격 범위 #119',t1Repo+'issues/119']]
+      },'../../contracts/price_adapter/src/contract.rs']
     ]}
   ]
   const lossPanel=root.querySelector('.loss-flow')
@@ -5848,7 +6029,38 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
     folderList.append(b)
   })
   selectFolder(0)
+  const singletonPanel=root.querySelector('#singleton-panel')
+  const singletonParts=[...singletonPanel.querySelectorAll(':scope > section')]
+  {
+  // Mainnet 설정 스냅샷과 Soroban Host 30.0.1로 산출한 연장비, 초기 포함 비용, 연장 횟수
+  const marketCosts={"100":{"180":[[20.20638,54.79055,3],[16.688275,46.56765,1],[16.8908999,47.1330654,1]],"360":[[74.13974,108.72391,11],[61.50099,91.380365,2],[62.2477321,92.4898976,2]],"365":[[74.13974,108.72391,11],[62.74543,92.624805,2],[63.5072843,93.7494498,2]]},"1000":{"180":[[202.0638,547.9055,3],[166.88275,465.6765,1],[168.7604549,470.9169654,1]],"360":[[741.3974,1087.2391,11],[615.0099,913.80365,2],[621.9316321,924.0881426,2]],"365":[[741.3974,1087.2391,11],[627.4543,926.24805,2],[634.5161543,936.6726648,2]]}}
+  let marketCount=1000, marketDays=360
+  function showMarketCosts(){
+    const [old,packed,active]=marketCosts[marketCount][marketDays]
+    const num=n=>n.toLocaleString('ko-KR')
+    const money=n=>n.toLocaleString('ko-KR',{minimumFractionDigits:2,maximumFractionDigits:2})
+    const metric=(title,value,note)=>'<div class="mk-metric"><small>'+title+'</small><strong>'+value+'</strong><span>'+note+'</span></div>'
+    const row=(title,[fee,total,rounds],cls='')=>'<tr class="'+cls+'"><th scope="row">'+title+'</th><td>'+rounds+'회</td><td>'+money(fee)+'<span aria-hidden="true" class="mk-spark"><i style="width:'+100*fee/old[0]+'%"></i></span></td><td>'+money(total)+'</td></tr>'
+    singletonPanel.querySelectorAll('[data-mk-n]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.mkN===marketCount)))
+    singletonPanel.querySelectorAll('[data-mk-d]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.mkD===marketDays)))
+    const saved=old[0]-active[0]
+    singletonPanel.querySelector('#mk-metrics').innerHTML='<div class="mk-stats">'+
+      metric('마켓 장부 크기',num(marketCount*1812+176)+' B','기존 '+num(marketCount*2072)+' B')+
+      metric('TTL 갱신 항목 누계',num(active[2]*(marketCount+1))+'건','기존 '+num(old[2]*marketCount*4)+'건')+
+      metric('연장 비용 절감',money(saved)+' XLM','기존 대비 '+(100*saved/old[0]).toFixed(1)+'% 감소')+
+      '</div><table><caption>활성 마켓 '+num(marketCount)+'개 · 만기 '+marketDays+'일 · 단위 XLM</caption><thead><tr><th scope="col">저장·연장 방식</th><th scope="col">마켓당<br>연장</th><th scope="col">연장 비용</th><th scope="col">초기 임대료<br>포함</th></tr></thead><tbody>'+
+      row('기존 · 4개 항목',old)+row('개별 인스턴스 · 만기 기준',packed)+row('공유 엔진 · 만기 기준',active,'mk-cost')+'</tbody></table>'+
+      '<p class="sg-note"><b>같은 만기 기준으로 비교하면</b>　공유 엔진의 연장비가 개별 인스턴스에 장부를 통합한 방식보다 '+money(active[0]-packed[0])+' XLM 더 듦. 기존 4개 항목 대비 절감에는 장부 통합과 연장 시점 변경이 함께 반영됨</p>'
+  }
+  singletonPanel.querySelectorAll('[data-mk-n],[data-mk-d]').forEach(b=>b.addEventListener('click',()=>{
+    if(b.dataset.mkN)marketCount=+b.dataset.mkN
+    if(b.dataset.mkD)marketDays=+b.dataset.mkD
+    showMarketCosts()
+  }))
+  showMarketCosts()
+  }
   const guides={
+    singleton:['마켓별 장부와 저장 수명은 어떻게 관리할까?',singletonParts.map(s=>[s.dataset.title,s.dataset.lead,'singleton'])],
     repository:['컨트랙트 코드와 테스트, 배포 설정은 어디에서 관리할까?',repoSections.map(s=>[s.dataset.topicName,s.dataset.lead,'repository'])],
     contracts:['담보 예치부터 만기 상환까지 어떤 컨트랙트가 동작할까?',contractGuide.slides],
     stellar:['Testnet에서 계정을 준비하고 거래를 확인하는 과정은?',[
@@ -5879,7 +6091,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
       ['WTGXX 사례','지갑과 볼트의 승인을 따로 확인합니다. 볼트에 들어온 배당은 차입자에게 귀속하는 정책이며 실제 지급 경로는 외부 확인이 필요합니다.','wt']
     ]],
     create:['마켓마다 새로 만드는 계약과 재사용하는 계약',[
-      ['계약 관계','마켓마다 RepoMarket과 LendingVault를 함께 만듭니다. CollateralVault는 담보 소유자와 자산 조합을 기준으로 따로 관리합니다.','map'],
+      ['계약 관계','마켓마다 공유 RepoMarket에 영속 키를 만들고 전용 LendingVault를 배포합니다. CollateralVault는 담보 소유자와 자산 조합을 기준으로 따로 관리합니다.','map'],
       ['생성 조건','팩토리가 자산 정책과 대여자의 자격을 확인합니다. 차입자를 미리 지정했을 때는 해당 차입자의 자격도 확인합니다.','seq',1,4],
       ['배포와 등록','조건을 고정한 두 계약을 배포하고, 등록부가 마켓과 대여 볼트의 연결 및 지분 출처를 확인합니다.','seq',5,9],
       ['담보 볼트 준비','처음 사용하는 소유자·자산 조합이면 전용 담보 볼트를 만듭니다. 같은 조합으로 다른 마켓을 이용할 때는 기존 볼트를 재사용합니다.','seq',10,11]
@@ -6060,8 +6272,8 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
     draw:'대여자가 지분 10개 중 2개를 대리인에게 위임했다고 가정함. 대리인이 아직 사용하지 않았으므로 대여자 잔액은 10개이고 차입자의 담보 10 WTGXX는 마켓 A에 잠겨 있음',
     expiry:'마지막 유효 원장이 1,000이라면 원장 1,001부터 대리인이 쓸 수 있는 한도는 0임. 위임 기한이 지나도 대여자의 지분 10개, 차입자의 P2와 담보 잠금은 유지됨',
     due:'약정 시각에 도달해도 자동 상환되지는 않음. 상환이나 청산으로 정산하기 전까지 채무와 담보 잠금이 남음. TTL을 연장해도 만기는 그대로임',
-    restore:'장기간 사용하지 않아 포지션 키가 보관됐다고 가정함. 복원하면 원래 P2와 개설 시각을 다시 읽을 수 있음. 만기가 새로 시작되지 않으며 만료된 위임 권한도 되살아나지 않음',
-    paid:'8.0011108 USDC를 전액 상환하면 포지션 키를 삭제하고 마켓 A의 할당을 자유 담보로 돌림. 마켓과 볼트는 유지됨. 차입자의 담보 인출과 대여자의 지분 환매는 각각 별도 거래임'
+    restore:'장기간 사용하지 않아 마켓의 영속 키가 보관됐다고 가정함. 복원하면 원래 P2와 개설 시각을 다시 읽을 수 있음. 만기가 새로 시작되지 않으며 만료된 위임 권한도 되살아나지 않음',
+    paid:'8.0011108 USDC를 전액 상환하면 인스턴스의 Loan을 삭제하고 마켓 A의 할당을 자유 담보로 돌림. 마켓과 볼트는 유지됨. 차입자의 담보 인출과 대여자의 지분 환매는 각각 별도 거래임'
   }
   function showStorageStage(stage){
     for(const b of storageDemo.querySelectorAll('[data-sv]'))b.setAttribute('aria-pressed',String(b.dataset.sv===stage))
@@ -6485,6 +6697,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
       if(page===4&&!fromLink)chainGuide.querySelector('[data-walk="3"]').click()
     }
     if(current==='repository')repoSections.forEach((s,i)=>reveal(s,i===page))
+    if(current==='singleton')singletonParts.forEach((s,i)=>reveal(s,i===page))
     if(current==='contracts')contractGuide.show(page)
     if(current==='stellar'){
       if(page===0)showNetworkPath('all')
@@ -6877,6 +7090,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
       </table>
       <button type="button" class="kp-open">Storage Keeper · TTL 및 복원 절차 보기 →</button>
       <p><strong class="ready">✓ #16 로컬 WASM · 복원 후 상환·환매 작동 확인 완료</strong>　13자리 지분과 보류 수수료를 복원하고 담보 반환·수수료 회수·전액 환매 후 잔액을 대조함. <a href="../../tests/src/ttl.rs#L200">통합 테스트 ↗</a></p>
+      <p><a href="https://github.com/radiusxyz/repo-market-stellar/issues/114" target="_blank" rel="noopener noreferrer">#114 공유 코드 TTL 관리 ↗</a> · <a href="https://github.com/radiusxyz/repo-market-stellar/pull/123" target="_blank" rel="noopener noreferrer">Keeper 저장소 분리 ↗</a>　새 엔진에서는 마켓 ID별 영속 키와 공통 코드의 수명을 구분함. 외부 운영자의 새 호출 규격 연동은 미검증임</p>
       <p>Storage는 Testnet에서 TTL 연장과 구버전 복원을 확인함. 최신 지분·보류 수수료 복원 검증은 보관 대기 중임. Fee·Liquidation Keeper는 Standalone 전용임. #64의 Testnet 수수료 회수는 차입자가 직접 호출함. Keeper의 WASM 연동 테스트 4건은 운영 저장소에서 실행함 · <a href="https://github.com/radiusxyz/repo-market-stellar/issues/16">관련 이슈 #16 ↗</a></p>
     </section>`
   const testnetSteps=[
@@ -6971,12 +7185,12 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
     const badges='<b style="--tone:var(--t1-ok)">확인 '+total+'건</b>'+
       '<b style="--tone:var(--t1-review)">검토 필요 '+reviews+'건</b>'+
       '<b style="--tone:var(--t1-todo)">남은 작업 '+remaining+'건</b>'
-    t1Pending.textContent=t1Remaining?'전체 항목 보기':liquidation?'실행 검증만':loan?'트랜치 1 후속 작업만':'남은 작업만'
+    t1Pending.textContent=t1Remaining?'전체 항목 보기':liquidation?'실행 검증만':loan?'후속 작업만':'남은 작업만'
     const note=chain
-      ? '<a href="'+t1Repo+'blob/'+t1Commit+'/tests/integration/src/vault_connector/wasm_scenarios.rs#L20" target="_blank" rel="noopener noreferrer">재담보 3단계 개설·상환 테스트 ↗</a>　계약 설정은 변경하지 않음'
+      ? '<a href="'+t1Repo+'blob/'+t1Commit+'/tests/src/vault_connector/wasm_scenarios.rs#L20" target="_blank" rel="noopener noreferrer">재담보 3단계 개설·상환 테스트 ↗</a>　계약 설정은 변경하지 않음'
       : t1Scene==='loan'?'만기 상환을 검증함. 중도 상환 도입과 실제 NAV는 v0.0.3에서 검토함':'현재 코드와 트랜치 1 완료 기준을 대조함'
     fieldT1('.t1-metrics').innerHTML=badges+(combined
-      ? '<span class="release-total">트랜치 1 집계에 #63·#64·#75·#76 포함 · v0.0.2 운영·경계값 검증 '+releaseCount+'건</span><span>04 청산 · 05 Keeper는 별도 집계함</span>'
+      ? '<span class="release-total">트랜치 1 집계에 #63·#64·#75·#76·#127 포함 · v0.0.2 운영·경계값 검증 '+releaseCount+'건</span><span>04 청산 · 05 Keeper는 별도 집계함</span>'
       : '<span>'+(t1Remaining?'06 · Remaining Jobs':note)+'</span>')
     if(chain){
       fieldT1('.t1-metrics').innerHTML='<span>'+note+'</span>'
@@ -6999,7 +7213,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
       const code='VRM'[t1Parts.indexOf(group)]+String(group.items.indexOf(entry)+1).padStart(2,'0')
       const body=isCase?scenario(description,status):'<p>'+esc(description)+'</p>'
       const extra=description.evidence?description.evidence.map(([title,url])=>
-        '<a target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">'+esc(title)+' ↗</a>').join(''):description.testnetHash?'<a href="https://stellar.expert/explorer/testnet/tx/'+esc(description.testnetHash)+'" target="_blank" rel="noopener noreferrer">'+esc(description.txLabel||'Testnet 개설 거래')+' ↗</a>':description.sep?'<a href="https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0056.md" target="_blank" rel="noopener noreferrer">SEP-0056 명세 ↗</a>':description.local?'<a href="../../tests/src/market_pricing/usdc_p2.rs" target="_blank" rel="noopener noreferrer">USDC 테스트 · 로컬 ↗</a><a href="'+t1Repo+'blob/'+t1Commit+'/tests/integration/src/market_pricing/usdc_p2.rs" target="_blank" rel="noopener noreferrer">USDC 테스트 · GitHub ↗</a>':''
+        '<a target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">'+esc(title)+' ↗</a>').join(''):description.testnetHash?'<a href="https://stellar.expert/explorer/testnet/tx/'+esc(description.testnetHash)+'" target="_blank" rel="noopener noreferrer">'+esc(description.txLabel||'Testnet 개설 거래')+' ↗</a>':description.sep?'<a href="https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0056.md" target="_blank" rel="noopener noreferrer">SEP-0056 명세 ↗</a>':description.local?'<a href="../../tests/src/market_pricing/usdc_p2.rs" target="_blank" rel="noopener noreferrer">USDC 테스트 · 로컬 ↗</a><a href="'+t1Repo+'blob/'+t1Commit+'/tests/src/market_pricing/usdc_p2.rs" target="_blank" rel="noopener noreferrer">USDC 테스트 · GitHub ↗</a>':''
       const refs=links.map(path=>{
         const file=path.replace(/^\.\.\/\.\.\//,'')
         const label=esc(file.split('/').slice(-2).join('/'))
@@ -7032,7 +7246,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
     })
     if(combined||liquidation)sections.push(liquidationSection(liquidation&&t1Remaining))
     const backlog=remaining?'<section class="t1-group t1-remaining">'+
-      heading(5,'Remaining Jobs','트랜치 1 남은 작업 '+remaining+'건','체크리스트 번호는 원래 영역 기준이며 v0.0.2 관련 이슈는 별도 집계함')+
+      heading(5,'Remaining Jobs','남은 작업 '+remaining+'건','트랜치 1과 관련된 후속 이슈를 담당 영역별로 모음. 마일스톤이 없는 이슈도 포함함')+
       '<div class="t1-jobs">'+jobs.join('')+'</div></section>':''
     const ops=combined?releaseWork.map((_,i)=>releaseBlock(i)).join(''):''
     const proof=chain?chainProof:''
@@ -7479,12 +7693,14 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
     repoPanel.hidden=!repository
     const contracts=key==='contracts'
     contractPanel.hidden=!contracts
+    const singleton=key==='singleton'
+    singletonPanel.hidden=!singleton
     if(contracts&&current!==key)contractGuide.show(0)
-    root.classList.toggle('is-status',status||constraints||stellar||contracts||repository)
+    root.classList.toggle('is-status',status||constraints||stellar||contracts||repository||singleton)
     constraintsPanel.hidden=!constraints
     panelT1.hidden=!status
     controls.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.scene===key)))
-    if(status||constraints||stellar||contracts||repository){
+    if(status||constraints||stellar||contracts||repository||singleton){
       if(status&&!t1Scene&&!firstTranche.hidden)showTranche('loan')
       current=key
       previousWidth=w
@@ -7537,7 +7753,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
     else update(first,true,'all')
   }
   function openScene(b,domain=activeDomain){
-    const switchingStatus=[current,b.dataset.scene].some(k=>k==='status'||k==='constraints'||k==='stellar'||k==='contracts'||k==='repository')
+    const switchingStatus=[current,b.dataset.scene].some(k=>k==='status'||k==='constraints'||k==='stellar'||k==='contracts'||k==='repository'||k==='singleton')
     const bounds=sequence.getBoundingClientRect()
     const inSequence=!switchingStatus&&bounds.top<100&&bounds.bottom>100
     update(b.dataset.scene,b.dataset.scene==='constraints',domain)
