@@ -66,18 +66,6 @@
       "status": "documented_not_probed",
       "live_abi": null
     },
-    "pyth": {
-      "backend": "Pyth",
-      "contracts": [
-        {
-          "dataset": "verifier",
-          "address": "CAYFT5JE3UQTKT4Q6ZOZK4FXVYVT6RE3MFC7STA4UB6WAEGBT65MRU52",
-          "documentation_source": "https://developers.stellar.org/docs/data/oracles/oracle-providers"
-        }
-      ],
-      "status": "documented_not_probed",
-      "live_abi": null
-    },
     "chainlink": {
       "backend": "Chainlink",
       "contracts": [
@@ -136,7 +124,6 @@
   "notes": [
     "Provider listing does not prove WTGXX or USDM1 feed coverage.",
     "No BTC/ETH/USDC price is substituted for WTGXX or USDM1.",
-    "Pyth requires signed updates obtained offchain through a subscription.",
     "Chainlink Data Streams is a separate allowlisted pull product; Data Feeds integration is used here.",
     "WisdomTree sandbox WTGXX identity confirmed on 2026-11-09; this does not confirm an oracle feed or issuer authorization for Radius wallets/vaults."
   ],

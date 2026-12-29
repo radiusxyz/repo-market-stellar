@@ -330,8 +330,8 @@ Keep `keys.json` private. Run one CLI process at a time against the same directo
 
 ## Dependencies
 
-Soroban SDK 29.0.1, Stellar JavaScript SDK 16.x, [OpenZeppelin Stellar Contracts 0.8.0](vendor/openzeppelin/README.md) and [Pyth Lazer Stellar SDK 0.4.0](vendor/pyth/README.md). The vendored libraries document their local SDK compatibility changes.
+Soroban SDK 29.0.1, Stellar JavaScript SDK 16.x, and [OpenZeppelin Stellar Contracts 0.8.0](vendor/openzeppelin/README.md). The vendored library documents its local SDK compatibility change.
 
 ## License
 
-[Apache-2.0](LICENSE). Vendored code retains the [OpenZeppelin MIT license](vendor/openzeppelin/LICENSE) and the [Pyth Apache-2.0 license](vendor/pyth/LICENSE). The original Hello World example was based on [stellar/soroban-examples](https://github.com/stellar/soroban-examples).
+[Apache-2.0](LICENSE). Vendored code retains the [OpenZeppelin MIT license](vendor/openzeppelin/LICENSE). The original Hello World example was based on [stellar/soroban-examples](https://github.com/stellar/soroban-examples).

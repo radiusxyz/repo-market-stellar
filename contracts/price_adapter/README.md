@@ -85,9 +85,8 @@ make protocol-test
 ## 공식 제공자와 두 네트워크
 
 `OracleConfig`에 `backend`와 `network_id`가 추가되었습니다. 기존 설정 ABI와 다릅니다.
-- backend: Sep40, Band, Dia, Chainlink, RedStone, Pyth(channel)
-- feed_asset: Stellar/Other(SEP-40), Band(Symbol), Dia(String), Chainlink(BytesN32), RedStone(String), Pyth(u32)
-- `update_prices(payload)`는 Pyth 모드만 허용하며, 고정 verifier 검증 후 캐시를 갱신합니다.
+- backend: Sep40, Band, Dia, Chainlink, RedStone
+- feed_asset: Stellar/Other(SEP-40), Band(Symbol), Dia(String), Chainlink(BytesN32), RedStone(String)
 
 Mainnet/Testnet 카탈로그와 실제 ABI 조회 결과는 [제공자 가이드](../../docs/oracle-providers.md)에 있습니다.
 단일 피드 lastprice만 호출하는 구조를 제공자별 ABI로 확장했으며 기존 Fixed 모드도 유지합니다.

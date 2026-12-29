@@ -6,7 +6,6 @@
 mod contract;
 mod dependencies;
 mod errors;
-mod events;
 pub mod providers;
 mod storage;
 
@@ -16,5 +15,4 @@ mod test;
 pub use contract::*;
 pub use dependencies::*;
 pub use errors::*;
-pub use events::*;
 pub use storage::*;

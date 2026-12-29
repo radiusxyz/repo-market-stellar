@@ -14,7 +14,7 @@ fn adapter_error_specs_have_distinct_names_and_stable_codes() {
     use std::string::ToString;
 
     for (wasm, expected_name, codes) in [
-        (ADAPTER, "PriceAdapterError", 200..=210),
+        (ADAPTER, "PriceAdapterError", 200..=208),
         (NAV_ADAPTER, "PriceFeedAdapterError", 1..=6),
     ] {
         let mut common = 0;

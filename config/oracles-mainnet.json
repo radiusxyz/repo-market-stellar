@@ -65,18 +65,6 @@
       "status": "no_official_address",
       "live_abi": null
     },
-    "pyth": {
-      "backend": "Pyth",
-      "contracts": [
-        {
-          "dataset": "verifier",
-          "address": "CACZ3GBAKUPIAFRILUFO27J5RUH5GJ2VSJ46LP6GJYSKGDRTQ5MS3HCH",
-          "documentation_source": "https://developers.stellar.org/docs/data/oracles/oracle-providers"
-        }
-      ],
-      "status": "documented_not_probed",
-      "live_abi": null
-    },
     "chainlink": {
       "backend": "Chainlink",
       "contracts": [
@@ -138,7 +126,6 @@
   "notes": [
     "Provider listing does not prove WTGXX or USDM1 feed coverage.",
     "No BTC/ETH/USDC price is substituted for WTGXX or USDM1.",
-    "Pyth requires signed updates obtained offchain through a subscription.",
     "Chainlink Data Streams is a separate allowlisted pull product; Data Feeds integration is used here."
   ],
   "preferred_oracle": {

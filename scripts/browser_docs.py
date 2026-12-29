@@ -52,7 +52,7 @@ def verification_inputs(root):
     for name in ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "scripts/build_protocol.sh",
                  "scripts/stellar_cli.sh", "scripts/browser_docs.py", "scripts/verify_protocol.py", "scripts/oracle_profiles.py"):
         yield root / name
-    for directory in (*PACKAGES, "vendor/openzeppelin", "vendor/pyth"):
+    for directory in (*PACKAGES, "vendor/openzeppelin"):
         yield from files(root / directory, (".rs", "Cargo.toml", "Cargo.lock"))
     yield from sorted((root / "config").glob("oracles-*.json"))
     yield from files(root / "scripts/tests", ".py")

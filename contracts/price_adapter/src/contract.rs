@@ -1,15 +1,12 @@
-use crate::dependencies::{OracleAsset, PriceData};
+use crate::dependencies::PriceData;
 use crate::errors::{check, Error};
-use crate::events::PriceUpdated;
-use crate::providers;
-use crate::providers::{read_source, validate_source, OracleBackend};
+use crate::providers::{read_source, validate_source};
 use crate::storage::{config, AdapterConfig, Key, PriceMode};
 use radius_repo_types::{
-    bump, require, AssetKind, Error as RepoError, FactoryClient, LendingClient, TTL_EXTEND,
-    TTL_THRESHOLD,
+    bump, require, AssetKind, Error as RepoError, FactoryClient, LendingClient,
 };
 use soroban_sdk::{
-    contract, contractimpl, panic_with_error, token, Address, Bytes, Env, Executable, Vec, U256,
+    contract, contractimpl, panic_with_error, token, Address, Env, Executable, U256,
 };
 
 // 설정된 자산 가격을 찾는다. 오라클 모드에서는 네트워크와 가격 유효기간도 검사한다.
@@ -127,98 +124,6 @@ impl PriceAdapter {
         }
         e.storage().instance().set(&Key::Config, &config);
         bump(&e);
-    }
-    /// Permissionless submission, accepted only after the pinned Pyth verifier
-    /// verifies and parses the signed update. Older per-feed timestamps cannot overwrite.
-    // 누구나 Pyth 서명 payload를 제출할 수 있으나 고정 verifier의 검증을 통과해야 한다.
-    // 채널·시각·유효기간을 검사하고 이전보다 새 데이터만 피드별 캐시에 저장한다.
-    pub fn update_prices(e: Env, payload: Bytes) -> u32 {
-        let c = config(&e);
-        let o = match c.mode {
-            PriceMode::Oracle(o) => o,
-            _ => panic_with_error!(&e, Error::InvalidConfig),
-        };
-        check(
-            &e,
-            e.ledger().network_id() == o.network_id,
-            Error::WrongNetwork,
-        );
-        let expected = match o.backend {
-            OracleBackend::Pyth(channel) => channel,
-            _ => panic_with_error!(&e, Error::InvalidConfig),
-        };
-        check(&e, payload.len() <= 65536, Error::InvalidUpdate);
-        let update = pyth_lazer_stellar_sdk::PythLazerClient::new(&e, &o.feed)
-            .verify_update(&payload)
-            .unwrap_or_else(|_| panic_with_error!(&e, Error::InvalidUpdate));
-        let channel = match update.channel {
-            pyth_lazer_stellar_sdk::Channel::RealTime => 0,
-            pyth_lazer_stellar_sdk::Channel::FixedRate50ms => 1,
-            pyth_lazer_stellar_sdk::Channel::FixedRate200ms => 2,
-            pyth_lazer_stellar_sdk::Channel::FixedRate1000ms => 3,
-        };
-        check(&e, channel == expected, Error::InvalidUpdate);
-        let mut count = 0;
-        let mut processed = Vec::new(&e);
-        for binding in o.bindings.iter() {
-            if let OracleAsset::Pyth(id) = binding.feed_asset {
-                if processed.contains(&id) {
-                    continue;
-                }
-                processed.push_back(id);
-                if let Some(feed) = update.feeds.iter().find(|f| f.feed_id == id) {
-                    let raw = feed
-                        .price
-                        .unwrap_or_else(|| panic_with_error!(&e, Error::InvalidUpdate));
-                    let exp = feed
-                        .exponent
-                        .unwrap_or_else(|| panic_with_error!(&e, Error::InvalidUpdate))
-                        as i32;
-                    let micros = feed
-                        .feed_update_timestamp
-                        .unwrap_or_else(|| panic_with_error!(&e, Error::InvalidUpdate));
-                    check(
-                        &e,
-                        micros <= e.ledger().timestamp().saturating_mul(1_000_000),
-                        Error::FuturePrice,
-                    );
-                    let scaled = providers::normalize_pyth(&e, raw, exp, o.decimals);
-                    let p = PriceData {
-                        price: scaled,
-                        timestamp: micros / 1_000_000,
-                    };
-                    validate_price(&e, &p, o.max_age);
-                    let old: u64 = e
-                        .storage()
-                        .persistent()
-                        .get(&Key::PythTime(id))
-                        .unwrap_or(0);
-                    // 같거나 과거인 피드 시각은 재전송으로 거부한다. 검증된 최신 가격을 오래된 값으로 덮어쓰지 않는다.
-                    check(&e, micros > old, Error::Replay);
-                    e.storage().persistent().set(&Key::PythPrice(id), &p);
-                    e.storage().persistent().set(&Key::PythTime(id), &micros);
-                    e.storage().persistent().extend_ttl(
-                        &Key::PythPrice(id),
-                        TTL_THRESHOLD,
-                        TTL_EXTEND,
-                    );
-                    e.storage().persistent().extend_ttl(
-                        &Key::PythTime(id),
-                        TTL_THRESHOLD,
-                        TTL_EXTEND,
-                    );
-                    PriceUpdated {
-                        feed_id: id,
-                        price: p.price,
-                        timestamp: p.timestamp,
-                    }
-                    .publish(&e);
-                    count += 1;
-                }
-            }
-        }
-        check(&e, count > 0, Error::InvalidUpdate);
-        count
     }
     // 배포 시 고정한 설정을 조회한다.
     pub fn config(e: Env) -> AdapterConfig {

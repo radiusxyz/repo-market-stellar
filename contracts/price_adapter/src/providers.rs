@@ -1,10 +1,9 @@
 // 공급자별 반환 타입을 공통 PriceData로 바꾼다. 실제 가격 유효기간 검사는 상위 어댑터가 수행한다.
 //! Wire ABIs from the providers' official sources; configured source and network
-//! are immutable. No user-supplied price can bypass these read/verify boundaries.
+//! are immutable. No user-supplied price can bypass these read boundaries.
 use crate::dependencies::{OracleAsset, OracleClient, PriceData};
 use crate::errors::{check, Error};
-use crate::storage::{Key, OracleConfig};
-use radius_repo_types::{TTL_EXTEND, TTL_THRESHOLD};
+use crate::storage::OracleConfig;
 use soroban_sdk::{
     contractclient, contracttype, panic_with_error, BytesN, Env, String, Symbol, Vec, U256,
 };
@@ -17,7 +16,6 @@ pub enum OracleBackend {
     Dia,
     Chainlink,
     RedStone,
-    Pyth(u32),
 }
 #[contracttype]
 #[derive(Clone)]
@@ -78,11 +76,6 @@ pub(super) fn validate_source(e: &Env, o: &OracleConfig) {
         OracleBackend::Chainlink => {
             check(e, o.decimals == 18 && o.base == usd, Error::InvalidConfig)
         }
-        OracleBackend::Pyth(channel) => check(
-            e,
-            channel <= 3 && o.decimals == 18 && o.base == usd,
-            Error::InvalidConfig,
-        ),
     }
     for b in o.bindings.iter() {
         let valid = matches!(
@@ -94,12 +87,11 @@ pub(super) fn validate_source(e: &Env, o: &OracleConfig) {
                 | (OracleBackend::Dia, OracleAsset::Dia(_))
                 | (OracleBackend::Chainlink, OracleAsset::Chainlink(_))
                 | (OracleBackend::RedStone, OracleAsset::RedStone(_))
-                | (OracleBackend::Pyth(_), OracleAsset::Pyth(_))
         );
         check(e, valid, Error::InvalidConfig);
     }
 }
-// 지정 공급자 ABI로 읽거나 Pyth 검증 캐시를 읽어 공통 가격·초 단위 시각으로 변환한다.
+// 지정 공급자 ABI로 읽어 공통 가격·초 단위 시각으로 변환한다.
 pub(super) fn read_source(e: &Env, o: &OracleConfig, id: &OracleAsset) -> PriceData {
     match (&o.backend, id) {
         (OracleBackend::Sep40, OracleAsset::Stellar(_) | OracleAsset::Other(_)) => {
@@ -157,31 +149,6 @@ pub(super) fn read_source(e: &Env, o: &OracleConfig, id: &OracleAsset) -> PriceD
                 timestamp: p.package_timestamp / 1000,
             }
         }
-        (OracleBackend::Pyth(_), OracleAsset::Pyth(id)) => {
-            let k = Key::PythPrice(*id);
-            let p = e
-                .storage()
-                .persistent()
-                .get(&k)
-                .unwrap_or_else(|| panic_with_error!(e, Error::MissingPrice));
-            e.storage()
-                .persistent()
-                .extend_ttl(&k, TTL_THRESHOLD, TTL_EXTEND);
-            p
-        }
         _ => panic_with_error!(e, Error::InvalidConfig),
-    }
-}
-// Pyth 가격의 지수와 목표 소수 자릿수를 결합하여 정수 가격을 만든다. 범위 초과는 거부한다.
-pub(super) fn normalize_pyth(e: &Env, raw: i64, exp: i32, decimals: u32) -> i128 {
-    check(e, raw > 0, Error::InvalidPrice);
-    let shift = exp + decimals as i32;
-    check(e, (-38..=38).contains(&shift), Error::Arithmetic);
-    let n = raw as i128;
-    if shift >= 0 {
-        n.checked_mul(10i128.pow(shift as u32))
-            .unwrap_or_else(|| panic_with_error!(e, Error::Arithmetic))
-    } else {
-        n / 10i128.pow((-shift) as u32)
     }
 }

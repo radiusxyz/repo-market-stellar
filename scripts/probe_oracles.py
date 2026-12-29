@@ -5,7 +5,7 @@ from pathlib import Path
 # 설정의 공개 RPC를 읽어 공급자 인터페이스와 네트워크 정보를 확인한다. 거래는 제출하지 않는다.
 ROOT=Path(__file__).resolve().parents[1]
 # 공급자별로 반드시 존재해야 하는 함수명이다. 인자·반환 타입 전체나 실가격 지원까지 검증하지는 않는다.
-EXPECTED={'Sep40':{'base','decimals','lastprice'},'Band':{'get_ref_data'},'Dia':{'read_oracle_value'},'Chainlink':{'latest_round'},'RedStone':{'read_price_data_for_feed'},'Pyth':{'verify_update'}}
+EXPECTED={'Sep40':{'base','decimals','lastprice'},'Band':{'get_ref_data'},'Dia':{'read_oracle_value'},'Chainlink':{'latest_round'},'RedStone':{'read_price_data_for_feed'}}
 # 하나의 공급자 주소에서 CLI로 인터페이스를 읽고 필수 함수명과 인터페이스 해시를 기록한다.
 def probe(item):
  net,name,entry=item
@@ -15,7 +15,7 @@ def probe(item):
   r=subprocess.run(cmd,cwd=ROOT,text=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=40)
   if r.returncode:return net,name,entry['dataset'],{'status':'rpc_unavailable_or_contract_missing','error':r.stderr[-600:]}
   spec=json.loads(r.stdout);functions=[v['function_v0']['name']for v in spec if 'function_v0'in v]
-  backend='Sep40' if name=='reflector' or entry['dataset']=='sep40' else {'redstone':'RedStone','band':'Band','dia':'Dia','pyth':'Pyth','chainlink':'Chainlink'}[name]
+  backend='Sep40' if name=='reflector' or entry['dataset']=='sep40' else {'redstone':'RedStone','band':'Band','dia':'Dia','chainlink':'Chainlink'}[name]
   missing=sorted(EXPECTED[backend]-set(functions))
   return net,name,entry['dataset'],{'status':'abi_compatible' if not missing else 'abi_mismatch','missing':missing,'functions':functions,'spec_sha256':hashlib.sha256(r.stdout.encode()).hexdigest()}
  except Exception as e:return net,name,entry['dataset'],{'status':'probe_error','error':str(e)}

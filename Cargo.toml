@@ -17,7 +17,6 @@ rust-version = "1.91.1"
 
 [workspace.dependencies]
 soroban-sdk = "=29.0.1"
-pyth-lazer-stellar-sdk = { path = "vendor/pyth/pyth-lazer-stellar-sdk", version = "=0.4.0" }
 radius-collateral-vault = { path = "contracts/collateral_vault" }
 radius-collateral-vault-factory = { path = "contracts/collateral_vault_factory" }
 radius-fixed-price-adapter = { path = "contracts/fixed_price_adapter" }

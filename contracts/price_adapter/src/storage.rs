@@ -44,8 +44,6 @@ pub struct AdapterConfig {
 #[derive(Clone)]
 pub(crate) enum Key {
     Config,
-    PythPrice(u32),
-    PythTime(u32),
 }
 // 배포 시 고정한 설정을 조회한다.
 pub(crate) fn config(e: &Env) -> AdapterConfig {

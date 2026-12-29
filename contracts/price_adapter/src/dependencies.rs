@@ -10,7 +10,6 @@ pub enum OracleAsset {
     Dia(String),
     Chainlink(BytesN<32>),
     RedStone(String),
-    Pyth(u32),
 }
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]

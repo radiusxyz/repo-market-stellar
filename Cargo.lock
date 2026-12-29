@@ -1609,13 +1609,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "pyth-lazer-stellar-sdk"
-version = "0.4.0"
-dependencies = [
- "soroban-sdk",
-]
-
-[[package]]
 name = "quinn"
 version = "0.11.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1806,7 +1799,6 @@ dependencies = [
 name = "radius-price-adapter"
 version = "0.1.0"
 dependencies = [
- "pyth-lazer-stellar-sdk",
  "radius-repo-types",
  "soroban-sdk",
 ]

@@ -13,8 +13,6 @@ pub enum PriceAdapterError {
     FeedMismatch = 206,
     Arithmetic = 207,
     WrongNetwork = 208,
-    InvalidUpdate = 209,
-    Replay = 210,
 }
 // 조건이 거짓이면 지정된 가격 어댑터 오류로 호출을 중단한다.
 pub(crate) fn check(e: &Env, ok: bool, error: Error) {
