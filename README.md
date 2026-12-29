@@ -4,7 +4,7 @@ Fixed-term repo markets on Stellar, built with Rust and Soroban smart contracts.
 
 A lender supplies cash to one borrower until a fixed maturity. The borrower pledges collateral, such as WTGXX, and draws cash at a fixed APR. The lender receives shares in the market's lending vault and can pledge those shares to borrow in another market.
 
-The local sandbox uses mock USDC, USDM1 and WTGXX. The [Stellar Testnet asset deployment](#stellar-testnet-assets) registers USDC and USDM1 for lending and WTGXX as collateral. The [Testnet CLI](#testnet-cli) can issue RCASH and RCOLL for isolated tests.
+The local sandbox uses mock USDC, USDM1 and WTGXX. The [Stellar Testnet asset deployment](#stellar-testnet-assets) registers USDC and USDM1 for lending and WTGXX as collateral.
 
 ## Background
 
@@ -25,7 +25,7 @@ The lender funds the lending vault. The borrower pledges assets in a separate co
 
 [Lender view](#lender-view) · [Borrower view](#borrower-view) · [One draw, in call order](#one-draw-in-call-order)
 
-![One repo market from creation to repayment. MarketFactory deploys RepoMarket and LendingVault together. RepoRouter coordinates the borrower’s collateral vault and the market. LendingVault pays the borrower directly.](docs/diagrams/architecture.svg)
+![One repo market from creation to repayment. MarketFactory deploys RepoMarket and LendingVault together. RepoRouter coordinates the borrower’s collateral vault and the market. LendingVault pays the borrower directly.](.github/diagrams/architecture.svg)
 
 **How to read the three maps**
 
@@ -47,7 +47,7 @@ Each map spans several transactions. A green arrow from `LendingVault` to the bo
 
 The lender interacts directly with [`LendingVault`](contracts/lending_vault/src/lib.rs) to fund the market and redeem shares. Only the market can instruct the vault to pay out a loan or settle a debt.
 
-![The lender creates a market through MarketFactory and deposits cash into LendingVault. RepoMarket directs the vault to pay the borrower and collect repayment.](docs/diagrams/architecture-lender.svg)
+![The lender creates a market through MarketFactory and deposits cash into LendingVault. RepoMarket directs the vault to pay the borrower and collect repayment.](.github/diagrams/architecture-lender.svg)
 
 - **Fund before maturity.** The designated lender uses `deposit` to specify cash or `mint` to specify the desired `rlVault` shares. The vault checks the share recipient and the NAV floor.
 - **Recover cash.** Use `withdraw` for a cash amount or `redeem` for a share count. Idle cash can be withdrawn before maturity. Check `max_withdraw` or `max_redeem` first because outstanding loans can limit liquidity.
@@ -56,7 +56,7 @@ The lender interacts directly with [`LendingVault`](contracts/lending_vault/src/
 
 The borrower holds collateral in a [`CollateralVault`](contracts/collateral_vault/src/lib.rs) and uses [`RepoRouter`](contracts/repo_router/src/lib.rs) to borrow against it. The vault tracks which `rcVAULT` shares are free and which are locked for each market.
 
-![The borrower uses RepoRouter to pledge collateral and draw cash. Full repayment releases this market’s lock. A separate router withdrawal returns the collateral to the borrower.](docs/diagrams/architecture-borrower.svg)
+![The borrower uses RepoRouter to pledge collateral and draw cash. Full repayment releases this market’s lock. A separate router withdrawal returns the collateral to the borrower.](.github/diagrams/architecture-borrower.svg)
 
 - **Prepare and draw.** Reuse the vault for this owner and asset, or call `CollateralVaultFactory.deploy` once. `RepoRouter.open` can deposit assets, lock shares and draw cash in one transaction. Use `top_up` to add collateral without borrowing more.
 - **Release the pledge.** At or after maturity, any payer can call `RepoMarket.repay` for the full debt. The market unlocks only its own allocation. The assets stay in the vault.
@@ -64,13 +64,13 @@ The borrower holds collateral in a [`CollateralVault`](contracts/collateral_vaul
 
 ### One draw, in call order
 
-![RepoRouter.open locks collateral, opens the position, syncs the vault and checks affected markets. Each step returns before the next begins.](docs/diagrams/call-order.svg)
+![RepoRouter.open locks collateral, opens the position, syncs the vault and checks affected markets. Each step returns before the next begins.](.github/diagrams/call-order.svg)
 
 For a draw with new collateral, `CollateralVault.lock` has already returned when `RepoMarket.open_position` reads `CollateralVault.allocation`. After the market returns, the router syncs the vault and calls [`check_account_status`](contracts/repo_router/src/lib.rs#L88-L97) for each affected market. If any check fails, the lock, debt and cash transfer all roll back together.
 
 ## How a market works
 
-![Market lifecycle](docs/diagrams/market-lifecycle.svg)
+![Market lifecycle](.github/diagrams/market-lifecycle.svg)
 
 - **Create.** The lender authorizes `MarketFactory.create_market(request)`. The request can name a borrower. Otherwise, the first successful draw fixes the borrower for the life of the market.
 - **Fund.** Only the designated lender can deposit cash into `LendingVault`. Each deposit issues `rlVault` shares to that lender.
@@ -112,7 +112,7 @@ For example, the local adapter values 1,000 mock WTGXX at 1,000 mock USDC. At 92
 
 ## Vaults and shares
 
-![Two funded positions. Ben lends to Alice in market 1 and pledges his lending shares to borrow from Cara in market 2.](docs/diagrams/vaults-and-shares.svg)
+![Two funded positions. Ben lends to Alice in market 1 and pledges his lending shares to borrow from Cara in market 2.](.github/diagrams/vaults-and-shares.svg)
 
 - **Collateral shares (`rcVAULT`).** The owner receives non-transferable shares for deposits. Locking shares allocates collateral to a market. Only free shares can be withdrawn or redeemed. A net shortfall burns free shares first. Only the excess reduces the value of pledged shares in proportion to their allocations.
 - **Lending shares (`rlVault`).** A share represents a proportional claim on accounted cash plus accrued debt, less fees. Redemptions depend on available cash. An unpaid loan can leave the vault short of cash even when its shares have value.
@@ -132,7 +132,7 @@ Use `withdraw` to specify the amount of underlying assets to receive. Use `redee
 - **Borrowers.** The factory checks a designated borrower at creation. Each draw requires authorization from the base collateral SAC and a current KYC/KYB record in `PermissionAdapter`. This also applies when a lender uses shares as collateral in another market.
 - **New openings.** `can_lend` and `can_borrow` both enforce the openings pause. The legacy `can_enter` retains the borrower checks.
 
-![Borrower eligibility and the openings pause](docs/diagrams/eligibility.svg)
+![Borrower eligibility and the openings pause](.github/diagrams/eligibility.svg)
 
 - **Issuer authorization.** The Stellar Asset Contract (SAC) exposes `authorized(participant)`. For a wallet holding an issuer-controlled asset, creating a trustline and obtaining the issuer's approval are separate steps.
 - **Radius approval.** The designated updater records KYC approval for a participant and base SAC in `PermissionAdapter`. Both `is_address_whitelisted` and the compatibility method `is_approved` return false for missing, revoked or expired records.
@@ -173,7 +173,7 @@ An exhausted allocation still requires full payment. The legacy market entry poi
 
 The standard build produces 13 protocol WASMs and a separate [legacy price adapter](contracts/price_adapter/) for regression tests. The [local NAV contract](mocks/local_nav/) is built separately for standalone deployments.
 
-New deployments support [restricted upgrades](docs/contract-upgrades.ko.md). Only `PermissionAdapter` and `NavOracle` can replace their code after at least 24 hours. Changes to shared adapters can affect existing markets. `MarketFactory` selects a versioned code pair for new markets. Existing markets and vaults keep their code.
+New deployments support [restricted upgrades](tests/integration/src/upgrades.rs). Only `PermissionAdapter` and `NavOracle` can replace their code after at least 24 hours. Changes to shared adapters can affect existing markets. `MarketFactory` selects a versioned code pair for new markets. Existing markets and vaults keep their code.
 
 ## Keepers
 
@@ -181,13 +181,13 @@ Build [the Rust keeper binary](crates/keepers/README.md) with `cargo build --loc
 
 | Command | Purpose | Network |
 |---|---|---|
-| `radius-keepers storage` | Check TTL, restore archived entries and extend storage | [Configured RPC and passphrase](config/maintenance/README.md) |
+| `radius-keepers storage` | Check TTL, restore archived entries and extend storage | [Configured RPC and passphrase](crates/keepers/README.md) |
 | `radius-keepers fee` | Retry deferred fees after the recipient regains authorization | Standalone |
 | `radius-keepers liquidation` | Preview and settle eligible positions within configured limits | Standalone |
 
 ## Build and test
 
-Install Rust through rustup, Stellar CLI 30.0.1, Make and Python 3. The Testnet scripts also require Node.js 22.23.4 or newer and npm. The [toolchain file](rust-toolchain.toml) selects Rust 1.91.1 and the `wasm32v1-none` target.
+Install Rust through rustup, Stellar CLI 30.0.1, Make, jq, curl and shasum. The [toolchain file](rust-toolchain.toml) selects Rust 1.91.1 and the `wasm32v1-none` target.
 
 `make build`, `make test` and the deployment scripts require Stellar CLI 30.0.1. The CLI embeds its version in each WASM file, so changing versions changes the hashes.
 
@@ -199,28 +199,20 @@ cd repo-market-stellar
 Each contract has its own Cargo manifest. Fetch the test dependencies on a fresh checkout because the test runner uses Cargo's offline mode.
 
 ```bash
-cargo fetch --locked --manifest-path tests/integration/Cargo.toml
+cargo fetch --locked
 make build
 ```
 
 ```bash
 make test
 
-# Optional Node.js checks
-npm ci
-npm run console:test
-npm run testnet:test
+# Offline checks for WASM interfaces and Testnet asset addresses
+make test-deployment
 ```
 
-`make test` rebuilds the WASMs, runs the local suites and writes `out/protocol-verification/protocol-validation.json` and the [implementation report](docs/protocol-implementation.ko.html). Open the HTML file locally to explore the contract map and call sequences. Run `make protocol-report` to regenerate it from the last results.
+`make test` and `make protocol-test` build the WASMs and run `cargo test --workspace --locked --offline`. This includes the protocol contracts, Rust integration tests, keepers, wallet CLI and IntegrationPrice mock. The standalone LocalNav mock has a separate Cargo workspace. The Rust test path leaves the reports unchanged.
 
-Open the [repository browser](docs/visualizations/radius-stellar-browser.html#repository/generator) locally to explore Cargo dependencies, contract client references, integration tests and the last recorded suite results. A successful `make test` refreshes both HTML files in `docs/visualizations/` and `out/visualizations/`.
-
-| Command | Documentation |
-|---|---|
-| `make docs` | Refresh the browser from local source files, Testnet address books and saved test evidence |
-| `make docs-watch` | Regenerate on file changes until stopped with Ctrl+C. Reload the browser to see changes |
-| `make docs-check` | Check for stale generated sections without writing files |
+### Targeted tests
 
 | Command | Checks |
 |---|---|
@@ -275,60 +267,38 @@ profile=profiles/stellar-testnet.yaml
 
 ### Stellar Testnet assets
 
-The [asset profile](config/assets/repo-wisdomtree-sandbox.json) lists each issuer and its Stellar Asset Contract (SAC). The frontend and the sandbox must resolve the same three contract IDs.
+The Sandbox profile selects the asset mode. Its public address book records each issuer under `issuers` and the corresponding Stellar Asset Contract (SAC) under `contracts`. The frontend and the sandbox must resolve the same three contract IDs.
 
 | Address book key | Role | Issuer source |
 |---|---|---|
 | `contracts.cash` | USDC lending | [Circle Testnet](https://developers.circle.com/stablecoins/usdc-contract-addresses) |
-| `contracts.usdm1` | USDM1 lending | The frontend's `STELLAR_TESTNET_USDM1_ISSUER`. Publisher affiliation is unverified. |
+| `contracts.usdm1` | USDM1 lending | Sandbox address book field `issuers.usdm1`. Publisher affiliation is unverified. |
 | `contracts.collateral` | WTGXX collateral | [WisdomTree Connect Sandbox](https://docs.wisdomtreeconnect.com/smart-contracts/addresses?chain=stellar&env=sandbox) |
 
-In Sandbox, select `profiles/stellar-testnet-wisdomtree.yaml` to use the [external-asset deployment](https://github.com/radiusxyz/repo-market-sandbox-stellar/blob/main/deployments/stellar-testnet-wisdomtree.json). This profile sets `STELLAR_TESTNET_ASSETS=wisdomtree` and disables `--fund`. Collateral conversion stays at 1:1 and NAV still uses a mock source.
+In Sandbox, select `profiles/stellar-testnet-wisdomtree.yaml` to use the [external-asset deployment](https://github.com/radiusxyz/repo-market-sandbox-stellar/blob/main/deployments/stellar-testnet-wisdomtree.json). This profile sets `STELLAR_TESTNET_ASSETS=wisdomtree` and disables `--fund`. The deployment script reads the three issuers and SACs from that public address book and validates them before signing. Collateral conversion stays at 1:1 and NAV still uses a mock source.
 
 **Market readiness.** The Sandbox address book's `ready` flag describes deployment status. Borrowing requires issuer authorization for the borrower and the collateral vault, as well as a separate borrower approval in Radius.
 
-The [standalone asset migration](scripts/README.md#stellar-testnet-assets) uses a separate address book. Run `node scripts/console/testnet-assets.mjs check` to verify its lending policies, factory registration, collateral routing and fixed 1:1 test quotes without submitting transactions. The migration leaves `ready: false`.
-
 ### Testnet CLI
 
-Use [repo-market-frontend-stellar](https://github.com/radiusxyz/repo-market-frontend-stellar) through [Sandbox](#stellar-testnet-with-mock-assets) for browser access. The Node.js scripts in this repository run from the command line.
+Use the [read-only Rust tool](tests/integration/src/wallet_check/main.rs) to compare Horizon balances and trustlines with SAC authorization. Pass one or more public account addresses or set `STELLAR_TESTNET_ACCOUNTS`. Set `RADIUS_WALLET_BOOK` to an external-asset Testnet address book to check Radius eligibility. See the [wallet check guide](tests/integration/src/wallet_check/README.md) for output fields and address book selection.
 
-Run `npm ci` and `npm run testnet:status` to compare the [shared and integration deployments](config/testnet/README.md) without signing transactions.
+```bash
+cargo run --locked --bin wallet-check -- "$PUBLIC_ADDRESS"
+```
+
+Run `make test-deployment` to test WASM interfaces and SAC validation with generated test issuers. Run `cargo run --locked --bin wallet-check -- --check-assets` to check the Sandbox address book offline. Both commands use `../repo-market-sandbox-stellar/deployments/stellar-testnet-wisdomtree.json` by default. Set `RADIUS_ASSET_BOOK` to an absolute path for a different checkout. Building contracts and running the tests require no Sandbox checkout.
 
 New WTGXX markets in the integration deployment use one mock SEP-40 feed. `IntegrationPrice` supplies both the NAV floor check through `PriceFeedAdapter` and `NavOracle`, and collateral valuation through `PriceAdapter`. Both paths reject prices older than 24 hours. The shared app and the three existing markets retain their fixed ratios and `LocalNav`.
 
-For an isolated RCASH/RCOLL deployment, build the contracts and prepare the CLI configuration. Skip this step when using the shared or integration deployments.
-
-```bash
-make build
-export CONSOLE_DIRECTORY="$PWD/out/console-current-v2"
-export CONSOLE_BOOTSTRAP_CONFIG="$PWD/out/bootstrap.json"
-mkdir -p "$CONSOLE_DIRECTORY"
-cp -n scripts/console/bootstrap.example.json "$CONSOLE_BOOTSTRAP_CONFIG"
-```
-
-Edit `out/bootstrap.json` before running the next commands. Set `nav.feed` to a compatible Testnet feed contract and match `nav.feedAsset` and `nav.decimals` to that feed. Verify the USD base, freshness limit and floor. The example WTGXX symbol is a placeholder. Bootstrap rejects a missing feed address before submitting transactions.
-
-Bootstrap funds test accounts through Friendbot, creates the mock assets and trustlines, deploys the contracts, sets test approvals and creates the first market. It writes the address book to `$CONSOLE_DIRECTORY/state.json`.
-
-```bash
-npm run console:bootstrap
-node scripts/console/cli.mjs status
-```
-
-Keep `keys.json` private. Run one CLI process at a time against the same directory. To resume, keep the same keys, configuration, WASMs and deployment namespace. Older layouts with a maturity controller require a fresh deployment and updated bindings.
-
 ## Documentation
 
-- [Stellar ecosystem guide](docs/visualizations/ecosystem.html) (Korean, open locally)
-- [Interactive implementation status and transaction flows](docs/visualizations/radius-stellar-browser.html#status) (Korean, open locally)
-- [Implementation report](docs/protocol-implementation.ko.html) · [Technical architecture](docs/repo-infra-on-stellar-technical-architecture.ko.html) · [Stellar asset concepts](docs/stellar-sac-concepts.ko.html) (Korean, open locally)
-- [Vault authorization](docs/vault-authorization.md) · [Deployment and maintenance scripts](scripts/README.md)
+- [Interactive implementation status and transaction flows](docs/visualizations/radius-stellar-browser.html#status) (Korean, open locally). The [test inventory](docs/visualizations/radius-stellar-browser.html#repository/generator) is a saved snapshot. Run `make test` for current results.
 - [Original design and processing flows](https://carpal-coin-287.notion.site/Stellar-v0-0-1-4210727039a6806084a8e902dfc6b1a8) · [Deployment walkthrough](https://app.notion.com/p/40f0727039a6812395fce0d9957973fb) · [Maturity and liquidation roadmap](https://github.com/radiusxyz/radius-stellar/issues/63)
 
 ## Dependencies
 
-Soroban SDK 29.0.1, Stellar JavaScript SDK 16.x, [OpenZeppelin Stellar Contracts 0.8.0](vendor/openzeppelin/README.md) and [Pyth Lazer Stellar SDK 0.4.0](vendor/pyth/README.md). The vendored libraries document their local SDK compatibility changes.
+Soroban SDK 29.0.1, [OpenZeppelin Stellar Contracts 0.8.0](vendor/openzeppelin/README.md) and [Pyth Lazer Stellar SDK 0.4.0](vendor/pyth/README.md). The vendored libraries document their local SDK compatibility changes.
 
 ## License
 

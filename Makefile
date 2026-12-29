@@ -1,4 +1,4 @@
-.PHONY: default all build test fmt clean protocol-build protocol-test protocol-report
+.PHONY: default all build test fmt clean protocol-build protocol-test
 .PHONY: test-unit test-mock test-wasm test-auth test-accounting test-rollback test-regression test-properties
 .PHONY: test-integration test-vault-connector test-vault-checklist test-repo-router test-market-pricing
 .PHONY: test-market-creation test-opening test-repayment test-permissions test-shared-vault test-pricing
@@ -20,21 +20,8 @@ fmt clean:
 protocol-build:
 	bash scripts/build_protocol.sh
 
-protocol-test:
-	python3 scripts/verify_protocol.py
-
-.PHONY: docs docs-watch docs-check
-docs:
-	python3 scripts/browser_docs.py
-
-docs-watch:
-	python3 scripts/browser_docs.py --watch
-
-docs-check:
-	python3 scripts/browser_docs.py --check
-
-protocol-report:
-	python3 scripts/render_protocol_html.py
+protocol-test: protocol-build
+	cargo test --workspace --locked --offline
 
 # 모든 계약과 공통 계산의 개별 테스트. Factory/LendingVault 일부는 실제 WASM도 사용한다.
 test-unit: protocol-build
@@ -46,6 +33,10 @@ test-mock:
 
 # 모듈 경계까지 지정해 pricing 필터가 pricing_parity 등 다른 묶음에 일치하지 않도록 함
 INTEGRATION_TEST := cargo test -p radius-integration-tests --locked --offline
+
+.PHONY: test-deployment
+test-deployment: protocol-build
+	$(INTEGRATION_TEST) --lib test::testnet::
 
 test-integration: protocol-build
 	$(INTEGRATION_TEST)

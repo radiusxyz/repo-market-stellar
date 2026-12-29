@@ -22,10 +22,5 @@ jobs:
         run: cargo fmt --all -- --check
       - name: Fetch locked dependencies for offline Rust tests
         run: cargo fetch --locked
-      - name: Validate oracle configuration
-        run: |
-          python3 -m unittest discover -s scripts/tests -v
-      - name: Check generated browser documentation
-        run: make docs-check
-      - name: Build and test contracts
+      - name: Build and test the Rust workspace
         run: make test

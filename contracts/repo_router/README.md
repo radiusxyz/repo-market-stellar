@@ -2,7 +2,7 @@
 
 개시의 자격·만기·예치·잠금·시장 개시·최종 담보 검사를 한 트랜잭션에 실행합니다.
 
-[구현 구조 HTML](../../docs/protocol-implementation.ko.html) · [통합 테스트와 완료 기준](../../tests/integration/src/repo_router/README.md)
+[구현 구조 HTML](../../docs/visualizations/radius-stellar-browser.html#contracts) · [통합 테스트와 완료 기준](../../tests/integration/src/repo_router/README.md)
 
 ## 공개 인터페이스
 

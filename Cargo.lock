@@ -1731,9 +1731,15 @@ dependencies = [
  "radius-repo-market",
  "radius-repo-router",
  "radius-repo-types",
+ "reqwest",
+ "serde",
  "serde_json",
+ "sha2",
  "soroban-sdk",
  "soroban-spec",
+ "stellar-strkey 0.0.16",
+ "stellar-xdr",
+ "wasmparser",
 ]
 
 [[package]]

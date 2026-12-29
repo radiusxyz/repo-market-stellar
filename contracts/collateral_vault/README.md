@@ -1,6 +1,6 @@
 # CollateralVault 지분 회계
 
-[구현 구조 HTML](../../docs/protocol-implementation.ko.html) · [전체 검증](../../docs/protocol-validation.json)
+[구현 구조 HTML](../../docs/visualizations/radius-stellar-browser.html#contracts) · [통합 테스트](../../tests/integration/README.md)
 
 - 기준: repo-market v0.0.1의 CollateralVault 지분 발행·소각·환산 모델
 - 지분: Radius Collateral Vault / rcVAULT

@@ -5,7 +5,7 @@
 
 | 번호 | 완료 기준 | 대표 테스트 | 확인 범위와 남은 작업 |
 | --- | --- | --- | --- |
-| 01 | 한 거래에 보유자 승인 1회 | [`exact_borrower_tree_and_router_bypass_rejection`](permissions.rs#L45)<br>[`unsigned_open_and_factory_creation_are_rejected`](wasm_scenarios.rs#L74) | 전체 WASM에서 보유자 승인 1개와 무승인·원금 변경 요청 거절을 확인함. [Testnet 거래 검증](../../../../scripts/console/verify-open.mjs)과 [지갑 대역 검증](../../../../scripts/console/open.test.mjs)을 분리함. 실제 지갑 검증은 10번에서 진행함 |
+| 01 | 한 거래에 보유자 승인 1회 | [`exact_borrower_tree_and_router_bypass_rejection`](permissions.rs#L45)<br>[`unsigned_open_and_factory_creation_are_rejected`](wasm_scenarios.rs#L74) | 전체 WASM에서 보유자 승인 1개와 무승인·원금 변경 요청 거절을 확인함. 실제 지갑 검증은 10번에서 진행함 |
 | 02 | 개설 순서와 최종 LTV 검사 | 단위 · [`mock_open_records_required_checks_and_call_order`](../../../../contracts/repo_router/src/test.rs#L279)<br>[`final_check_failure_reverts_collateral_cash_and_position`](opening.rs#L11) | 예치·잠금·개설·최종 검사 순서와 검사 실패 시 복원을 확인함 |
 | 03 | 개설 실패 시 전체 복원 | [`each_open_stage_restores_balances_shares_debt_and_allocation`](wasm_scenarios.rs#L18) | 자격·만기·예치·잠금·현금 지급·최종 LTV에서 실패시킨 뒤 잔액, 지분, 채무와 할당을 비교함 |
 | 04 | 대여자와 차입자의 자격 분리 | [역할별 WASM 테스트 4건](eligibility.rs) · [차입자 철회 후 상환](permissions.rs#L420) · [단위 테스트](../../../../contracts/participant_registry/src/test.rs#L289) | 로컬 검증 완료. 대여자는 현금 SAC 승인만 필요함. 차입자는 기초 담보 SAC 승인 및 유효한 KYC/KYB 기록이 필요함. 현금 승인 철회·복원과 재담보 차입 시 역할 전환도 검증함 |
@@ -45,7 +45,7 @@
 - [원장 6375140의 개설 거래](https://stellar.expert/explorer/testnet/tx/da9271b26595c1db07261566c661a0197bb41dbed48fcdc5fb4bc90e34b7afbc)에서 보유자 서명 1개, 승인 1개, `RepoRouter.open` 오퍼레이션 1개 확인
 - 콘솔 테스트 키로 100 RCOLL을 한 번에 예치·잠금하고 80 RCASH를 수령함. 사전 대여자 현금 공급은 별도 거래임
 - 독립된 v3 테스트 마켓에서 mock RCOLL의 NAV 검사에 Testnet EUR/USD 피드를 사용함. 실제 WTGXX 가격 검증은 범위 밖임
-- [지갑 대역 검사](../../../../scripts/console/open.test.mjs)는 서명 요청 1회와 중복 제출 방지를 확인함
+- Rust의 권한 트리 검사는 실제 지갑 UI의 서명 요청 횟수를 측정하지 않음
 
 <a id="wallet-check"></a>
 ## 10 · 실제 Stellar Wallet 서명 요청 확인
@@ -69,7 +69,7 @@ cargo test --locked -p radius-integration-tests --lib wasm_mock_kyc_and_nav_gate
 
 ### 2026-12-24 공개 Testnet · 기존 모의 마켓 A
 
-[거래 해시와 시뮬레이션 기록](../../../../config/assets/v002-mock-nav-kyc.json)에서 금액과 가격은 소수점 7자리 기준 최소 단위로 기록함
+기존 모의 마켓에서 확인한 차입 자격과 NAV 경계값을 요약함
 
 | 원장 | 모의 KYC | WTGXX NAV (USD) | RepoRouter.open 시뮬레이션 |
 | ---: | --- | ---: | --- |
@@ -90,4 +90,4 @@ cargo test --locked -p radius-integration-tests --lib wasm_mock_kyc_and_nav_gate
 - 현재 [PermissionAdapter](../../../../contracts/permission_adapter/src/lib.rs)에서 승인 기록을 변경할 수 있고 [NavOracle](../../../../contracts/nav_oracle/src/lib.rs)에서 승인한 가격 출처로 전환할 수 있음
 - 원장 6,414,347에서 확인한 모의 배포의 WASM 14종은 직접 WASM 해시를 사용함. 실행 코드 교체용 호스트 함수 `l.6` 및 `l.j`를 가져오는 모듈이 없음
 - [Stellar SDK의 코드 교체 기능](https://docs.rs/soroban-sdk/latest/soroban_sdk/deploy/struct.Deployer.html#method.update_current_contract_wasm)은 해당 컨트랙트에서 호출해야 함. 위 원장에서 확인한 구형 배포에는 코드 교체 경로가 없음
-- 이후 #63에서 사용한 새 배포의 [코드 변경 권한](../../../../docs/contract-upgrades.ko.md)은 별도로 검증함. PermissionAdapter와 NavOracle에만 교체 기능이 있으며 신규 마켓의 코드 쌍은 Factory 버전으로 선택함
+- 이후 #63에서 사용한 새 배포의 [코드 변경 권한](../upgrades.rs)은 별도로 검증함. PermissionAdapter와 NavOracle에만 교체 기능이 있으며 신규 마켓의 코드 쌍은 Factory 버전으로 선택함

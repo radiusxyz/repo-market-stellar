@@ -30,7 +30,7 @@ Factory의 기초 담보 등록 목록도 유지합니다. Profile의 Registry·
 - 상환은 만기 이후 전액 상환만 지원합니다. min_debt는 첫 차입 원금에 적용하며 부분 상환·부분 청산은 지원하지 않습니다.
 - 수수료 정책은 마켓 생성 시 고정됩니다. 상환 시 Market이 이자 수수료를 계산하고 LendingVault가 수령자에게 즉시 전송합니다.
 - 최대 깊이는 기존 구현 한도인 3까지 지원합니다.
-- instance·persistent 접근 시 TTL을 연장합니다. `keep_alive(asset)`와 [V1 Keeper](../../config/maintenance/README.md)로 미사용 정책도 관리할 수 있습니다. 실제 배포 목록과 주기 실행 설정은 별도입니다.
+- instance·persistent 접근 시 TTL을 연장합니다. `keep_alive(asset)`와 [Storage Keeper](../../crates/keepers/README.md)로 미사용 정책도 관리할 수 있습니다. 실제 배포 목록과 주기 실행 설정은 별도입니다.
 
 ## 테스트
 

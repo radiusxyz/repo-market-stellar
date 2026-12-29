@@ -273,3 +273,44 @@ fn unavailable_new_code_cannot_partially_register_a_market() {
     let (new, _) = factory.create_market(&request);
     assert_eq!(factory.market_code(&new), Some(recovery));
 }
+
+// Soroban 환경 29의 코드 교체 호스트 함수와 공개 진입점을 함께 확인함
+#[test]
+fn only_permission_and_nav_can_replace_code() {
+    use wasmparser::{Parser, Payload};
+    for (name, wasm, allowed) in [
+        ("permission_adapter", PERMISSION, true),
+        ("nav_oracle", NAV, true),
+        ("market_registry", MR, false),
+        ("protocol_config", PC, false),
+        ("participant_registry", REGISTRY, false),
+        ("repo_router", ROUTER, false),
+        ("market_factory", MF, false),
+        ("collateral_vault_factory", VF, false),
+        ("collateral_vault", CV, false),
+        ("lending_vault", LV, false),
+        ("repo_market", MARKET, false),
+        ("fixed_price_adapter", FIXED_ADAPTER, false),
+        ("price_feed_adapter", NAV_ADAPTER, false),
+        ("price_adapter", ADAPTER, false),
+    ] {
+        let (mut host, mut entry) = (false, false);
+        for section in Parser::new(0).parse_all(wasm) {
+            match section.unwrap() {
+                Payload::ImportSection(imports) => {
+                    for item in imports {
+                        let import = item.unwrap();
+                        host |= import.module == "l" && matches!(import.name, "6" | "j");
+                    }
+                }
+                Payload::ExportSection(exports) => {
+                    for item in exports {
+                        entry |= item.unwrap().name == "execute_upgrade";
+                    }
+                }
+                _ => (),
+            }
+        }
+        assert_eq!((host, entry), (allowed, allowed), "{name}");
+    }
+}
