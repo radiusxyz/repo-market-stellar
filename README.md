@@ -258,7 +258,7 @@ profile=profiles/stellar-local.yaml
 
 The sandbox starts the node and calls [`DEPLOY_LOCAL.sh`](scripts/DEPLOY_LOCAL.sh). The script verifies the standalone network, funds development accounts, issues mock assets and applies lending, collateral and NAV policies. The local demo keys are publicly reproducible. Never fund them on a public network.
 
-The sandbox keeps the v2 address book in `.sandbox/stellar-local/stellar/deployment/state.json` and the deployment journal in the adjacent `steps.json`. Run `start` again to resume an interrupted deployment. `stop` preserves the ledger and deployment files.
+The sandbox keeps the v2 address book in `.sandbox/stellar-local/deployment/state.json` and the deployment journal in the adjacent `steps.json`. Run `start` again to resume an interrupted deployment. `stop` preserves the ledger and deployment files.
 
 ### Stellar Testnet with mock assets
 
