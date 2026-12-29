@@ -138,7 +138,7 @@ Use `withdraw` to specify the amount of underlying assets to receive. Use `redee
 - **Radius approval.** The designated updater records KYC approval for a participant and base SAC in `PermissionAdapter`. Both `is_address_whitelisted` and the compatibility method `is_approved` return false for missing, revoked or expired records.
 - **Existing debt.** A pause or expired KYC record does not prevent collateral top-ups or repayment. The issuer's transfer restrictions still apply to any asset movement.
 
-A wallet marked Approved in WisdomTree Connect does not establish either on-chain result by itself. See [PermissionAdapter](contracts/permission_adapter/README.md) for the read-only query and [the Sandbox checklist](https://github.com/radiusxyz/radius-stellar/issues/65) for integration progress.
+A wallet marked Approved in WisdomTree Connect does not establish either on-chain result by itself. See [PermissionAdapter](contracts/permission_adapter/README.md) for the read-only query and [the Sandbox checklist](https://github.com/radiusxyz/repo-market-stellar/issues/65) for integration progress.
 
 ## Liquidation
 
@@ -293,7 +293,7 @@ A single [mock price update](scripts/README.md#nav-가격) changes both the NAV 
 ## Documentation
 
 - [Interactive implementation status and transaction flows](docs/visualizations/radius-stellar-browser.html#status) (Korean, open locally). The [test inventory](docs/visualizations/radius-stellar-browser.html#repository/generator) is a saved snapshot. Run `make test` for current results.
-- [Original design and processing flows](https://carpal-coin-287.notion.site/Stellar-v0-0-1-4210727039a6806084a8e902dfc6b1a8) · [Deployment walkthrough](https://app.notion.com/p/40f0727039a6812395fce0d9957973fb) · [Maturity and liquidation roadmap](https://github.com/radiusxyz/radius-stellar/issues/63)
+- [Original design and processing flows](https://carpal-coin-287.notion.site/Stellar-v0-0-1-4210727039a6806084a8e902dfc6b1a8) · [Deployment walkthrough](https://app.notion.com/p/40f0727039a6812395fce0d9957973fb) · [Maturity and liquidation roadmap](https://github.com/radiusxyz/repo-market-stellar/issues/63)
 
 ## Dependencies
 
