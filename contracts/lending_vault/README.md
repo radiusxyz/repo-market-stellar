@@ -98,4 +98,4 @@ CARGO_TARGET_DIR=target cargo test --manifest-path test-suites/Cargo.toml --lock
 
 LendingTerms 생성자 인자·내부 현금/발생 채무 저장 구조·지분 정밀도가 바뀌었습니다. 기존 배포를 자동 업그레이드하지 않고 신규 배포와 Factory·바인딩·콘솔 수량 변환을 함께 갱신해야 합니다. 콘솔 bootstrap 전체 ABI 전환은 Task #10의 잔여 작업입니다.
 
-OpenZeppelin 0.8.0 원본·MIT 라이선스·해시는 [vendor](../../vendor/openzeppelin/README.md)에 보존했습니다. SDK 29 조정과 이번 회계 변경의 외부 보안 감사는 별도입니다.
+OpenZeppelin 코드는 [Cargo.toml](../../Cargo.toml)에 고정한 [상위 저장소 커밋 bb10b0a](https://github.com/OpenZeppelin/stellar-contracts/tree/bb10b0a51dd331e6cacb6adf7bf87b706e413a12/packages/tokens)에서 받습니다(MIT 라이선스). 이 커밋은 0.8.0 이후의 미배포 코드입니다. 이 코드와 이번 회계 변경의 외부 보안 감사는 별도입니다.

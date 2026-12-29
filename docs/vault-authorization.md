@@ -100,8 +100,8 @@ Vault 직접 권한: LendingVault → SAC.transfer(Vault, 차입자, 원금)
 - 고정 lender·market·registry·SAC. 시장 하나당 Vault 하나.
 - 대여자만 deposit/mint의 from이 될 수 있다. 별도 operator를 쓰더라도 대여자 승인과
   현금 토큰 allowance가 필요하다. SEP-56의 operator는 프로토콜 운용자가 아니다.
-- OpenZeppelin 0.8.0 토큰, allowance, 이벤트, Vault 내부 발행·소각을 재사용한다.
-  [SDK 29 호환 조정 및 원본 해시](../vendor/openzeppelin/README.md)를 참고한다.
+- OpenZeppelin 토큰, allowance, 이벤트, Vault 내부 발행·소각을 재사용한다.
+  [Cargo.toml](../Cargo.toml)에 고정한 [상위 저장소 커밋 bb10b0a](https://github.com/OpenZeppelin/stellar-contracts/tree/bb10b0a51dd331e6cacb6adf7bf87b706e413a12/packages/tokens)를 참고한다.
 - SEP-56 deposit/mint/withdraw/redeem, preview, convert, max 조회를 제공한다.
 - 대출 중에도 추가 예치 및 유휴 현금 한도 출금이 가능하다. max_withdraw/max_redeem에 반영한다.
 - 현금 + 시장이 기록한 잔존 청구액으로 총자산을 계산한다. 원문을 해석해 개시 시

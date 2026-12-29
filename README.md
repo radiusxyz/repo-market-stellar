@@ -330,8 +330,8 @@ Keep `keys.json` private. Run one CLI process at a time against the same directo
 
 ## Dependencies
 
-Soroban SDK 29.0.1, Stellar JavaScript SDK 16.x, and [OpenZeppelin Stellar Contracts 0.8.0](vendor/openzeppelin/README.md). The vendored library documents its local SDK compatibility change.
+Soroban SDK 30.1.0, Stellar JavaScript SDK 16.x and [OpenZeppelin Stellar Contracts](https://github.com/OpenZeppelin/stellar-contracts/tree/bb10b0a51dd331e6cacb6adf7bf87b706e413a12/packages/tokens). OpenZeppelin has not published a release for Soroban SDK 30, so [Cargo.toml](Cargo.toml) pins the upstream commit `bb10b0a`, which is later than release 0.8.0.
 
 ## License
 
-[Apache-2.0](LICENSE). Vendored code retains the [OpenZeppelin MIT license](vendor/openzeppelin/LICENSE). The original Hello World example was based on [stellar/soroban-examples](https://github.com/stellar/soroban-examples).
+[Apache-2.0](LICENSE). LendingVault links OpenZeppelin Stellar Contracts, which is released under the [MIT license](https://github.com/OpenZeppelin/stellar-contracts/blob/bb10b0a51dd331e6cacb6adf7bf87b706e413a12/LICENSE). The original Hello World example was based on [stellar/soroban-examples](https://github.com/stellar/soroban-examples).

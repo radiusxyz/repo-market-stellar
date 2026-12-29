@@ -28,7 +28,7 @@
 4. 관리자가 `cancel_upgrade()`로 취소하거나, 대기 후 같은 해시로 `execute_upgrade(wasm_hash)`에 다시 서명함. NavOracle 소유권 인수가 완료되면 이전 제안은 취소됨
 5. 실행 뒤 같은 주소의 코드 해시, 제안 소멸, KYC 만료 시각, 활성 가격원과 NAV를 확인함. 제안·취소·실행 이벤트는 각각 `UpgradeProposed`, `UpgradeCancelled`, `UpgradeExecuted`임
 
-[Soroban SDK의 코드 교체 함수](https://docs.rs/soroban-sdk/29.0.1/soroban_sdk/deploy/struct.Deployer.html#method.update_current_contract)는 같은 컨트랙트의 실행 코드를 바꿈. 생성자를 다시 호출하지 않음
+[Soroban SDK의 코드 교체 함수](https://docs.rs/soroban-sdk/30.1.0/soroban_sdk/deploy/struct.Deployer.html#method.update_current_contract)는 같은 컨트랙트의 실행 코드를 바꿈. 생성자를 다시 호출하지 않음
 
 - 교체 전 저장 키·자료형, 공개 함수, 권한 검사와 다음 교체 경로의 호환성을 확인함. 자동 데이터 변환과 자동 복구는 제공하지 않음
 - 공유 어댑터가 바뀌면 기존 마켓의 자격·가격 조회 결과도 달라질 수 있음. 교체 전 신규 차입, 상환, 인출, 청산에 미치는 영향을 확인함
