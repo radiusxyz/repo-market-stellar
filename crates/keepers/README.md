@@ -15,7 +15,7 @@
 - [자동 탐색 코드](src/storage/discovery.rs)가 매 점검마다 Registry와 신규 이벤트를 대조하고 점검 대상을 갱신함. `discovery`를 생략하면 명시한 목록만 사용함
 - 아래 예시를 `out/keepers/storage.json`에 저장하고 실제 배포 주소와 WASM 해시를 입력함
 - 설정 파일은 실행할 때 경로로 전달함. 개인키는 저장하지 않음
-- [Rust 통합 테스트](../../tests/integration/src/keepers.rs)에서 복원 후 상환과 환매를 검증함
+- [Rust 통합 테스트](../../tests/src/keepers.rs)에서 복원 후 상환과 환매를 검증함
 
 <details><summary>Storage Keeper 설정 예시</summary>
 
@@ -70,7 +70,7 @@ target/debug/radius-keepers storage out/keepers/storage.json
 - 컨트랙트도 코드가 100,000개 미만으로 남으면 사용자 거래에서 연장함. 코드 기준을 이보다 높게 두어 Keeper가 먼저 비용을 부담함
 - 코드는 같은 버전을 쓰는 모든 마켓이 공유하므로 마켓 수만큼 비용이 늘지 않음
 - 모든 코드가 만료된 배포는 인스턴스도 함께 만료되어 자동 탐색이 중단될 수 있음. 이때는 `discovery`를 생략하고 `contracts`에 주소와 `wasm_hash`를 명시한 설정을 `--execute`로 실행해 하나씩 복원함. 이후 차입이나 청산을 다시 제출함
-- [통합 테스트](../../tests/integration/src/ttl.rs)에서 한도 초과와 나눠 복원한 뒤의 차입을 확인함
+- [통합 테스트](../../tests/src/ttl.rs)에서 한도 초과와 나눠 복원한 뒤의 차입을 확인함
 
 - `max_markets`는 끝나지 않은 마켓 수, `max_targets`는 중복 제거한 필수·선택 후보 수의 상한임. 초과하거나 주소 연결이 다르면 거래 제출 전에 중단함. XLM 수수료 한도는 별도로 관리해야 함
 - 공유 코드 탐색 시 각 인스턴스의 실행 코드와 Factory에 저장된 마켓·대여 볼트·담보 볼트 코드를 등록함. RepoRouter와 등록된 마켓의 가격·NAV 어댑터도 포함함. NavOracle이 참조하는 가격 소스의 코드는 `contracts`에 명시함
@@ -153,4 +153,4 @@ cargo test --locked -p radius-integration-tests --lib test::keepers
 
 [Storage 테스트](src/storage/tests.rs)는 기존 SDK의 키 인코딩, 복원·연장 순서, 처리 후 재조회, 중복 실행 방지, 잘못된 응답과 실패 처리를 검증함
 
-[통합 테스트](../../tests/integration/src/keepers.rs)는 Soroban SDK의 로컬 WASM 계약으로 수수료 보류·복원, 청산 기한, 혼합 납부와 승인 철회 시 롤백을 검증함. CLI 응답 변환과 계정 승인은 테스트 대역을 사용함. 실제 노드·지갑·Testnet 검증은 별도임
+[통합 테스트](../../tests/src/keepers.rs)는 Soroban SDK의 로컬 WASM 계약으로 수수료 보류·복원, 청산 기한, 혼합 납부와 승인 철회 시 롤백을 검증함. CLI 응답 변환과 계정 승인은 테스트 대역을 사용함. 실제 노드·지갑·Testnet 검증은 별도임

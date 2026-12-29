@@ -1,7 +1,8 @@
 // 로컬 SDK 테스트: 각 사례는 별도 테스트 원장에서 조건을 구성하고 assert로 결과를 검사한다.
 // MockAuth는 호출 권한을 모의하므로 실제 지갑 서명이나 공개 네트워크 검증을 대신하지 않는다.
-use super::*;
+use crate::contract::{CollateralVaultFactory, CollateralVaultFactoryClient};
 use radius_collateral_vault::{AssetConfig, AssetKind};
+use soroban_sdk::{contract, contractimpl, Address, Env};
 use soroban_sdk::{
     testutils::{Address as _, IssuerFlags, MockAuth, MockAuthInvoke},
     token, IntoVal,

@@ -8,7 +8,7 @@ The local sandbox uses mock USDC, USDM1 and WTGXX. The [Stellar Testnet asset de
 
 ## Background
 
-The EVM version of [repo-market](https://github.com/radiusxyz/repo-market) uses the Ethereum Vault Connector (EVC) to coordinate a draw. On Stellar, [`RepoRouter`](contracts/repo_router/src/lib.rs) coordinates the draw and schedules the final collateral checks. Two rules explain the call order.
+The EVM version of [repo-market](https://github.com/radiusxyz/repo-market) uses the Ethereum Vault Connector (EVC) to coordinate a draw. On Stellar, [`RepoRouter`](contracts/repo_router/src/contract.rs) coordinates the draw and schedules the final collateral checks. Two rules explain the call order.
 
 - **No cross-contract reentry.** The [Soroban host](https://docs.rs/soroban-env-host/latest/src/soroban_env_host/host/frame.rs.html#1150-1181) rejects `A → B → A` while the first invocation of A is active, even if the second call only reads state. Once A returns, the same transaction can call it again.
 - **One operation per smart contract transaction.** A [Stellar contract invocation](https://developers.stellar.org/docs/learn/fundamentals/transactions/operations-and-transactions) uses a single `InvokeHostFunction` operation. That operation can make many nested calls.
@@ -17,7 +17,7 @@ The EVM version of [repo-market](https://github.com/radiusxyz/repo-market) uses 
 |---|---|---|
 | Schedule a check | [`borrow`](https://github.com/radiusxyz/repo-market/blob/6acd39b2970518b07f6bade1cbc3ade40a59b0b7/src/market/modules/MarketBorrowing.sol#L51-L72) calls back into the active EVC to request a check. The market guards `borrow` itself with `nonReentrant`. | The router collects affected markets before and after the draw. Each vault call returns before the router asks a market to read that vault. |
 | Combine actions | The EVC runs [`checkAccountStatus`](https://github.com/radiusxyz/repo-market/blob/6acd39b2970518b07f6bade1cbc3ade40a59b0b7/src/market/Market.sol#L186-L201) at the end of a call or batch. | `RepoRouter.open` bundles a draw into one invocation. For custom sequences, `RepoRouter.batch` accepts 1–16 supported actions. The router sets this limit. |
-| Authorize a draw | The market borrows on behalf of the account identified by the EVC. | Both [`lock`](contracts/collateral_vault/src/lib.rs#L518-L529) and [`open_position`](contracts/repo_market/src/lib.rs#L225-L231) use `require_auth` to verify the configured router and the holder. |
+| Authorize a draw | The market borrows on behalf of the account identified by the EVC. | Both [`lock`](contracts/collateral_vault/src/contract.rs#L255-L266) and [`open_position`](contracts/repo_market/src/contract.rs#L64-L70) use `require_auth` to verify the configured router and the holder. |
 
 ## Architecture
 
@@ -45,7 +45,7 @@ Each map spans several transactions. A green arrow from `LendingVault` to the bo
 
 ### Lender view
 
-The lender interacts directly with [`LendingVault`](contracts/lending_vault/src/lib.rs) to fund the market and redeem shares. Only the market can instruct the vault to pay out a loan or settle a debt.
+The lender interacts directly with [`LendingVault`](contracts/lending_vault/src/contract.rs) to fund the market and redeem shares. Only the market can instruct the vault to pay out a loan or settle a debt.
 
 ![The lender creates a market through MarketFactory and deposits cash into LendingVault. RepoMarket directs the vault to pay the borrower and collect repayment.](.github/diagrams/architecture-lender.svg)
 
@@ -54,7 +54,7 @@ The lender interacts directly with [`LendingVault`](contracts/lending_vault/src/
 
 ### Borrower view
 
-The borrower holds collateral in a [`CollateralVault`](contracts/collateral_vault/src/lib.rs) and uses [`RepoRouter`](contracts/repo_router/src/lib.rs) to borrow against it. The vault tracks which `rcVAULT` shares are free and which are locked for each market.
+The borrower holds collateral in a [`CollateralVault`](contracts/collateral_vault/src/contract.rs) and uses [`RepoRouter`](contracts/repo_router/src/contract.rs) to borrow against it. The vault tracks which `rcVAULT` shares are free and which are locked for each market.
 
 ![The borrower uses RepoRouter to pledge collateral and draw cash. Full repayment releases this market’s lock. A separate router withdrawal returns the collateral to the borrower.](.github/diagrams/architecture-borrower.svg)
 
@@ -66,7 +66,7 @@ The borrower holds collateral in a [`CollateralVault`](contracts/collateral_vaul
 
 ![RepoRouter.open locks collateral, opens the position, syncs the vault and checks affected markets. Each step returns before the next begins.](.github/diagrams/call-order.svg)
 
-For a draw with new collateral, `CollateralVault.lock` has already returned when `RepoMarket.open_position` reads `CollateralVault.allocation`. After the market returns, the router syncs the vault and calls [`check_account_status`](contracts/repo_router/src/lib.rs#L88-L97) for each affected market. If any check fails, the lock, debt and cash transfer all roll back together.
+For a draw with new collateral, `CollateralVault.lock` has already returned when `RepoMarket.open_position` reads `CollateralVault.allocation`. After the market returns, the router syncs the vault and calls [`check_account_status`](contracts/repo_router/src/validation.rs#L60-L69) for each affected market. If any check fails, the lock, debt and cash transfer all roll back together.
 
 ## How a market works
 
@@ -107,7 +107,7 @@ debt_due × 10,000 < quoted_collateral_value × borrow_ltv_bps
 For example, the local adapter values 1,000 mock WTGXX at 1,000 mock USDC. At 92% LTV, the limit is 920 USDC. A 900 USDC draw at 6% APR for 30 days on ACT/360 owes 904.50 USDC at maturity and passes this check. A debt of exactly 920 USDC fails.
 
 - **Valuation.** The default adapter converts listed base assets at 1:1 after adjusting for decimals. For pledged shares, the market adds available cash to the smaller of the lower market’s net accrued receivable and collateral value. It applies the vault’s virtual asset and share offsets before valuing the pledged fraction.
-- **NAV floor.** Cash deposits, share mints and every draw require a positive NAV at or above the configured floor. A missing or stale feed blocks entry. The local deployment uses `LocalNav`. The standalone Testnet CLI expects a compatible on-chain USD feed.
+- **NAV floor.** Cash deposits, share mints and every draw require a positive NAV at or above the configured floor. A missing or stale feed blocks entry. The Sandbox deployments read the mock `IntegrationPrice` feed through `PriceFeedAdapter`, and its price expires 72 hours after the last `set_price`. The standalone Testnet CLI expects a compatible on-chain USD feed.
 - **Source changes.** The owner can propose a source, wait for the configured delay, approve it and activate it. All markets using that `NavOracle` then read the new source while retaining their own floor.
 
 ## Vaults and shares
@@ -146,7 +146,7 @@ A wallet marked Approved in WisdomTree Connect does not establish either on-chai
 
 - `RepoMarket.liquidation_status(holder)` compares P2 with the current allocation value in cash units. The position crosses its LLTV when `P2 × 10,000 > collateral_value × liquidation_ltv`. Equality stays within the threshold. Outstanding debt with zero allocated collateral qualifies.
 - A failed market evaluation returns an unavailable entry in the router report. Retry with `assess_vault` after prices recover or if the vault was already synced. An empty report from `sync_and_assess` means no new allocation loss triggered a check.
-- The [two-market test](tests/integration/src/vault_connector/clawback.rs) covers separate thresholds, debt preservation and full collateral loss.
+- The [two-market test](tests/src/vault_connector/clawback.rs) covers separate thresholds, debt preservation and full collateral loss.
 
 **Direct liquidation runs through the router.** The administrator can set a base collateral LLTV cap. The lender chooses a fixed threshold within that cap and the discount limit. New re-pledge markets must inherit the threshold and meet the current cap. Existing markets retain their terms.
 
@@ -154,7 +154,7 @@ A wallet marked Approved in WisdomTree Connect does not establish either on-chai
 2. The liquidator authorizes `RepoRouter.liquidate(market, request)` with a recipient, maximum cash, maximum shares and minimum collateral receipt. The router verifies the market and the market recalculates the quote. Margin breaches bypass lender priority. For nonpayment, the lender can act after the grace period and eligible third parties after the priority period.
 3. Withdraw available lower-vault cash first. Cover the balance with current-market shares and cash. Transfer collateral only up to the allocation, release the remainder and close the position atomically. A failed fee transfer becomes a deferred fee.
 
-An exhausted allocation still requires full payment. The legacy market entry points `liquidate` and `settle_exhausted` remain disabled. See the [local settlement tests and accounting examples](tests/integration/src/liquidation/README.md). These changes require a fresh deployment.
+An exhausted allocation still requires full payment. The legacy market entry points `liquidate` and `settle_exhausted` remain disabled. See the [local settlement tests and accounting examples](tests/src/liquidation/README.md). These changes require a fresh deployment.
 
 ## Contracts
 
@@ -168,12 +168,15 @@ An exhausted allocation still requires full payment. The legacy market entry poi
 | [`protocol_config`](contracts/protocol_config/) | Asset listings, day-count conventions, limits and fee policy |
 | [`participant_registry`](contracts/participant_registry/), [`permission_adapter`](contracts/permission_adapter/) | Entry checks, issuer authorization and expiring KYC records |
 | [`fixed_price_adapter`](contracts/fixed_price_adapter/) | Base asset and lending share valuation |
+| [`price_adapter`](contracts/price_adapter/) | Collateral valuation from an external SEP-40 price feed. Not part of the default deployment |
 | [`nav_oracle`](contracts/nav_oracle/), [`price_feed_adapter`](contracts/price_feed_adapter/) | NAV source selection and SEP-40 USD feed validation |
-| [`repo_types`](crates/repo_types/), [`integration_tests`](tests/integration/) | Shared types, contract clients, arithmetic and cross-contract tests |
+| [`repo_types`](crates/repo_types/), [`tests`](tests/) | Shared types, contract clients, arithmetic and cross-contract tests |
 
-The standard build produces 13 protocol WASMs and a separate [legacy price adapter](contracts/price_adapter/) for regression tests. The [local NAV contract](mocks/local_nav/) is built separately for standalone deployments.
+Every contract folder uses the same source layout. `lib.rs` only declares the modules. `contract.rs` holds the contract type and all entry points. `storage.rs` holds the keys, stored types and TTL constants. `errors.rs` names the contract's error type, which is either its own codes or the shared protocol errors from [`repo_types`](crates/repo_types/src/lib.rs). `events.rs` and `dependencies.rs` hold the events and the clients of other contracts where a contract has them. Larger contracts add feature modules such as `accounting.rs`, `liquidation.rs` and `valuation.rs`. Unit tests stay in `test.rs`.
 
-New deployments support [restricted upgrades](tests/integration/src/upgrades.rs). Only `PermissionAdapter` and `NavOracle` can replace their code after at least 24 hours. Changes to shared adapters can affect existing markets. `MarketFactory` selects a versioned code pair for new markets. Existing markets and vaults keep their code.
+The standard build produces 13 protocol WASMs and the [`price_adapter`](contracts/price_adapter/) WASM. The default deployment values collateral through `fixed_price_adapter` and does not deploy `price_adapter`. The integration tests use it to value collateral from a price feed and to liquidate after a price drop. The deploy scripts build the [mock price feed](mocks/integration_price/) separately.
+
+New deployments support [restricted upgrades](tests/src/upgrades.rs). Only `PermissionAdapter` and `NavOracle` can replace their code after at least 24 hours. Changes to shared adapters can affect existing markets. `MarketFactory` selects a versioned code pair for new markets. Existing markets and vaults keep their code.
 
 ## Keepers
 
@@ -210,7 +213,7 @@ make test
 make test-deployment
 ```
 
-`make test` and `make protocol-test` build the WASMs and run `cargo test --workspace --locked --offline`. This includes the protocol contracts, Rust integration tests, keepers, wallet CLI and IntegrationPrice mock. The standalone LocalNav mock has a separate Cargo workspace. The Rust test path leaves the reports unchanged.
+`make test` and `make protocol-test` build the WASMs and run `cargo test --workspace --locked --offline`. This includes the protocol contracts, Rust integration tests, keepers, wallet CLI and IntegrationPrice mock. The Rust test path leaves the reports unchanged.
 
 ### Targeted tests
 
@@ -281,7 +284,7 @@ In Sandbox, select `profiles/stellar-testnet-wisdomtree.yaml` to use the [extern
 
 ### Testnet CLI
 
-Use the [read-only Rust tool](tests/integration/src/wallet_check/main.rs) to compare Horizon balances and trustlines with SAC authorization. Pass one or more public account addresses or set `STELLAR_TESTNET_ACCOUNTS`. Set `RADIUS_WALLET_BOOK` to an external-asset Testnet address book to check Radius eligibility. See the [wallet check guide](tests/integration/src/wallet_check/README.md) for output fields and address book selection.
+Use the [read-only Rust tool](tests/src/wallet_check/main.rs) to compare Horizon balances and trustlines with SAC authorization. Pass one or more public account addresses or set `STELLAR_TESTNET_ACCOUNTS`. Set `RADIUS_WALLET_BOOK` to an external-asset Testnet address book to check Radius eligibility. See the [wallet check guide](tests/src/wallet_check/README.md) for output fields and address book selection.
 
 ```bash
 cargo run --locked --bin wallet-check -- "$PUBLIC_ADDRESS"
@@ -298,8 +301,8 @@ New WTGXX markets in the integration deployment use one mock SEP-40 feed. `Integ
 
 ## Dependencies
 
-Soroban SDK 29.0.1, [OpenZeppelin Stellar Contracts 0.8.0](vendor/openzeppelin/README.md) and [Pyth Lazer Stellar SDK 0.4.0](vendor/pyth/README.md). The vendored libraries document their local SDK compatibility changes.
+Soroban SDK 30.1.0 and [OpenZeppelin Stellar Contracts](https://github.com/OpenZeppelin/stellar-contracts/tree/bb10b0a51dd331e6cacb6adf7bf87b706e413a12/packages/tokens). OpenZeppelin has not published a release for Soroban SDK 30, so [Cargo.toml](Cargo.toml) pins the upstream commit `bb10b0a`, which is later than release 0.8.0.
 
 ## License
 
-[Apache-2.0](LICENSE). Vendored code retains the [OpenZeppelin MIT license](vendor/openzeppelin/LICENSE) and the [Pyth Apache-2.0 license](vendor/pyth/LICENSE). The original Hello World example was based on [stellar/soroban-examples](https://github.com/stellar/soroban-examples).
+[Apache-2.0](LICENSE). LendingVault links OpenZeppelin Stellar Contracts, which is released under the [MIT license](https://github.com/OpenZeppelin/stellar-contracts/blob/bb10b0a51dd331e6cacb6adf7bf87b706e413a12/LICENSE). The original Hello World example was based on [stellar/soroban-examples](https://github.com/stellar/soroban-examples).

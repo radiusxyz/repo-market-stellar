@@ -2,11 +2,11 @@
 
 불변 조건의 Market과 LendingVault를 함께 배포합니다. 출처·재담보 깊이·하위 만기를 기록하고 검사합니다.
 
-[구현 구조 HTML](../../docs/visualizations/radius-stellar-browser.html#contracts) · [통합 테스트](../../tests/integration/README.md)
+[구현 구조 HTML](../../docs/visualizations/radius-stellar-browser.html#contracts) · [통합 테스트](../../tests/README.md)
 
 ## 신규 마켓 코드 관리
 
-- [코드 변경 절차](../../tests/integration/src/upgrades.rs)에 따라 `code_admin`이 신규 마켓과 대여 볼트의 WASM 조합을 제안함
+- [코드 변경 절차](../../tests/src/upgrades.rs)에 따라 `code_admin`이 신규 마켓과 대여 볼트의 WASM 조합을 제안함
 - 24시간 이후 같은 조합을 활성화함. 기존 마켓과 볼트는 배포 당시 코드를 유지함
 - `active_code()`는 현재 배포용 버전, `market_code(market)`은 생성 당시 버전을 반환함
 - `create_market_at_version(request, version)`은 대여자가 지정한 버전과 활성 버전이 다르면 거절함
@@ -27,7 +27,7 @@
 make protocol-test
 ```
 
-`integration_tests`에서 실제 컨트랙트와 Factory가 배포한 WASM을 연결합니다.
+`tests`에서 실제 컨트랙트와 Factory가 배포한 WASM을 연결합니다.
 공용 계약까지 WASM으로 연결한 경로도 실행합니다. 네트워크 배포·외부 감사는 별도입니다.
 공통 오류 코드는 [repo_types](../../crates/repo_types/src/lib.rs)를 참고하세요.
 

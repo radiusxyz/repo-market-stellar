@@ -1,6 +1,8 @@
 # PriceAdapter
 
-> 2026-11-13: 이 계약은 별도 외부 피드 회귀 테스트용이다. 기본 9종 배포는 [FixedPriceAdapter](../fixed_price_adapter/README.md)를 사용한다.
+> 외부 가격 피드로 담보를 평가하는 계약이며 기본 배포에는 포함하지 않음. 기본 배포는 [FixedPriceAdapter](../fixed_price_adapter/README.md)로 담보를 1:1 환산함.
+> 가격에 따른 담보 평가와 가격 하락 청산은 이 계약을 연결한 [통합 테스트](../../tests/src/market_pricing/README.md)에서 검증함.
+> Fixed 모드는 FixedPriceAdapter와 역할이 겹침. 실제 WTGXX 가격 피드를 확인하기 전이라 두 어댑터를 어느 쪽으로 합칠지는 정하지 않았음.
 
 하나의 가격 어댑터 코드에서 **Fixed 또는 Oracle 모드**를 선택합니다.
 모드·가격 정책·오라클 주소·자산 매핑은 생성자에서 고정되며 변경 API가 없습니다.
@@ -80,15 +82,14 @@ make protocol-test
 
 전체 WASM Fixed 경로, Oracle 모드의 실제 PriceAdapter WASM과 MockFeed,
 양쪽 가격·지분 환산, 가격 오류, 장애 시 퇴장, 초기 설정 거절을 검증합니다.
-[NAV 구조](../../docs/visualizations/radius-stellar-browser.html#nav)와 [가격 평가 테스트](../../tests/integration/src/market_pricing/pricing.rs)에서 확인할 수 있음
+[NAV 구조](../../docs/visualizations/radius-stellar-browser.html#nav)와 [가격 평가 테스트](../../tests/src/market_pricing/pricing.rs)에서 확인할 수 있음
 
 ## 공식 제공자와 두 네트워크
 
 `OracleConfig`에 `backend`와 `network_id`가 추가되었습니다. 기존 설정 ABI와 다릅니다.
-- backend: Sep40, Band, Dia, Chainlink, RedStone, Pyth(channel)
-- feed_asset: Stellar/Other(SEP-40), Band(Symbol), Dia(String), Chainlink(BytesN32), RedStone(String), Pyth(u32)
-- `update_prices(payload)`는 Pyth 모드만 허용하며, 고정 verifier 검증 후 캐시를 갱신합니다.
+- backend: Sep40, Band, Dia, Chainlink, RedStone
+- feed_asset: Stellar/Other(SEP-40), Band(Symbol), Dia(String), Chainlink(BytesN32), RedStone(String)
 
-[제공자별 테스트](../../tests/integration/src/market_pricing/provider_tests.rs)에서 가격 피드 호출과 오류 처리를 검증함
+[제공자별 테스트](../../tests/src/market_pricing/provider_tests.rs)에서 가격 피드 호출과 오류 처리를 검증함
 단일 피드 lastprice만 호출하는 구조를 제공자별 ABI로 확장했으며 기존 Fixed 모드도 유지합니다.
 실제 WTGXX/USDM1 피드는 확인되지 않았습니다. 미설정 프로필은 배포 준비가 되지 않은 상태입니다.

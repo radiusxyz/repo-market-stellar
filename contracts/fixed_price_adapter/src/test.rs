@@ -1,8 +1,11 @@
 //! [유형: 고정 가격 어댑터 단위] 지정 SAC와 직하위 지분 환산을 Mock 출처로 검증한다.
 //! 실행: cargo test --manifest-path fixed_price_adapter/Cargo.toml --locked --offline
-use super::*;
+use crate::contract::{FixedPriceAdapter, FixedPriceAdapterClient};
+use crate::storage::FixedAdapterConfig;
 use radius_repo_types::AssetConfig;
+use radius_repo_types::{AssetKind, Error};
 use soroban_sdk::{contract, contractimpl, testutils::Address as _};
+use soroban_sdk::{Address, Env, Vec};
 
 #[contract]
 // Factory 출처와 직하위 지분 환산을 제어하는 대역이다. 지분 2를 현금 3으로 평가한다.

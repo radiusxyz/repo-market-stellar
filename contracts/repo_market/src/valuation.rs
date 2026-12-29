@@ -1,6 +1,8 @@
 // 가격이 최소 단위로 나누어떨어지지 않아도 한도 판정까지 나머지를 보존함
-use super::*;
+use crate::errors::Error;
 use core::cmp::Ordering;
+use radius_repo_types::*;
+use soroban_sdk::{Address, Env, U256};
 
 pub(super) struct Value {
     unit: U256,

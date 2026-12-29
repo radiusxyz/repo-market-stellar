@@ -2,7 +2,7 @@
 
 개시의 자격·만기·예치·잠금·시장 개시·최종 담보 검사를 한 트랜잭션에 실행합니다.
 
-[구현 구조 HTML](../../docs/visualizations/radius-stellar-browser.html#contracts) · [통합 테스트와 완료 기준](../../tests/integration/src/repo_router/README.md)
+[구현 구조 HTML](../../docs/visualizations/radius-stellar-browser.html#contracts) · [통합 테스트와 완료 기준](../../tests/src/repo_router/README.md)
 
 ## 공개 인터페이스
 
@@ -22,7 +22,7 @@
 make protocol-test
 ```
 
-`integration_tests`에서 실제 컨트랙트와 Factory가 배포한 WASM을 연결합니다.
+`tests`에서 실제 컨트랙트와 Factory가 배포한 WASM을 연결합니다.
 로컬 WASM 검증과 실제 지갑·발행자 연동 검증은 별도로 진행함
 공통 오류 코드는 [repo_types](../../crates/repo_types/src/lib.rs)를 참고하세요.
 
@@ -75,11 +75,11 @@ make protocol-test
 5. `markets`의 키는 마켓 주소임. 빈 맵은 이번 정산에서 할당 손실이 없어 평가를 생략했다는 의미임. 개별 값이 `None`이면 해당 마켓은 미평가 상태임
 6. 이미 잔액을 동기화했거나 가격이 복구된 경우 `assess_vault(holder, collateral)`로 현재 할당 전체를 다시 평가함
 
-[두 대여자의 LLTV 비교](../../tests/integration/src/vault_connector/clawback.rs#L57) · [10개 마켓 평가](../../tests/integration/src/vault_connector/limits.rs#L7)
+[두 대여자의 LLTV 비교](../../tests/src/vault_connector/clawback.rs#L57) · [10개 마켓 평가](../../tests/src/vault_connector/limits.rs#L7)
 
 ## 직접 청산
 
 - `preview_liquidation(market, request)`로 가격·자격·납부액을 조회함
 - `liquidate(market, request)`에서 청산자 승인을 받고 등록 주소와 납부 조건을 다시 확인함
 - 신규 차입 중지와 독립적으로 실행함. 청산은 단일 호출이며 기존 `batch`에 추가하지 않음
-- [서명 한도, 환산식 및 검증 결과](../../tests/integration/src/liquidation/README.md)
+- [서명 한도, 환산식 및 검증 결과](../../tests/src/liquidation/README.md)

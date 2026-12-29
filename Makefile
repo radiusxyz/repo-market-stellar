@@ -74,29 +74,29 @@ test-pricing: protocol-build
 
 # 실제 전체 WASM을 연결한 거래 흐름·권한·회계·롤백 묶음.
 test-wasm: protocol-build
-	cargo test --manifest-path tests/integration/Cargo.toml --locked --offline wasm_scenarios
+	cargo test --manifest-path tests/Cargo.toml --locked --offline wasm_scenarios
 
 # WASM 권한 거부와 기존 정확한 보유자 승인 트리 성공 검증을 함께 실행한다.
 test-auth: protocol-build
-	cargo test --manifest-path tests/integration/Cargo.toml --locked --offline wasm_scenarios::authority
-	cargo test --manifest-path tests/integration/Cargo.toml --locked --offline exact_borrower_tree_and_router_bypass_rejection
+	cargo test --manifest-path tests/Cargo.toml --locked --offline wasm_scenarios::authority
+	cargo test --manifest-path tests/Cargo.toml --locked --offline exact_borrower_tree_and_router_bypass_rejection
 
 # 업무 회계: 현금·채권·지분·담보 할당의 전후 정합성.
 test-accounting: protocol-build
-	cargo test --manifest-path tests/integration/Cargo.toml --locked --offline wasm_scenarios::accounting
+	cargo test --manifest-path tests/Cargo.toml --locked --offline wasm_scenarios::accounting
 
 # 실패 지점별 업무 상태 복원. 이전에 확정된 별도 거래는 롤백 대상이 아니다.
 test-rollback: protocol-build
-	cargo test --manifest-path tests/integration/Cargo.toml --locked --offline wasm_scenarios::rollback
+	cargo test --manifest-path tests/Cargo.toml --locked --offline wasm_scenarios::rollback
 
 # 기초 담보 자격 철회 후에도 고정 대여자의 자유 LV 지분 반환이 가능한지 검증한다.
 test-regression: protocol-build
-	cargo test --manifest-path tests/integration/Cargo.toml --locked --offline review_revoked_holder
+	cargo test --manifest-path tests/Cargo.toml --locked --offline review_revoked_holder
 
 # 볼트의 1,000개 상태 전이 시퀀스와 정수 계산의 반올림·단조성 속성.
 test-properties: protocol-build
 	cargo test --manifest-path contracts/collateral_vault/Cargo.toml --locked --offline randomized_sequences
-	cargo test --manifest-path tests/integration/Cargo.toml --locked --offline arithmetic_property_sequences
+	cargo test --manifest-path tests/Cargo.toml --locked --offline arithmetic_property_sequences
 
 .PHONY: test-protocol-config
 # ProtocolConfig 권한·설정·TTL 단위 검증

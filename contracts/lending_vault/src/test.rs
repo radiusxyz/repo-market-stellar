@@ -1,7 +1,11 @@
 // 로컬 SDK 테스트: 각 사례는 별도 테스트 원장에서 조건을 구성하고 assert로 결과를 검사한다.
 // MockAuth는 호출 권한을 모의하므로 실제 지갑 서명이나 공개 네트워크 검증을 대신하지 않는다.
 extern crate std;
-use super::*;
+use crate::contract::{LendingVault, LendingVaultClient};
+use crate::errors::Error;
+use crate::storage::Key;
+use radius_repo_types::{LendingTerms, NavPolicy, VIRTUAL_SHARES};
+use soroban_sdk::{contract, contractimpl, token, Address, Env, MuxedAddress};
 use soroban_sdk::{
     testutils::{Address as _, IssuerFlags, Ledger, MockAuth, MockAuthInvoke},
     IntoVal,

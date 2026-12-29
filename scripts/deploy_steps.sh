@@ -7,9 +7,13 @@ source "${BASH_SOURCE[0]%/*}/stellar_cli.sh"
 
 modules=(collateral_vault collateral_vault_factory lending_vault permission_adapter
          participant_registry fixed_price_adapter repo_router repo_market market_factory
-         protocol_config market_registry nav_oracle local_nav)
+         protocol_config market_registry nav_oracle price_feed_adapter integration_price)
 order=(market_registry protocol_config permission_adapter participant_registry repo_router
-       fixed_price_adapter collateral_vault_factory local_nav nav_oracle market_factory)
+       fixed_price_adapter collateral_vault_factory integration_price price_feed_adapter
+       nav_oracle market_factory)
+# 모의 NAV 가격의 유효 시간(초). PriceFeedAdapter가 허용하는 최댓값인 72시간.
+# 이 시간이 지나면 integration_price의 set_price를 다시 호출해야 신규 진입이 열림.
+nav_max_age=259200
 
 fail() {
     echo "$*" >&2
@@ -17,8 +21,8 @@ fail() {
 }
 
 wasm_path() {
-    if [[ $1 == local_nav ]]; then
-        echo "mocks/local_nav/target/wasm32v1-none/release/local_nav.wasm"
+    if [[ $1 == integration_price ]]; then
+        echo "artifacts/integration_price.wasm"
     else
         echo "artifacts/radius_$1.wasm"
     fi
@@ -32,11 +36,11 @@ check_tools() {
     for tool in stellar jq curl shasum; do
         command -v "$tool" >/dev/null || fail "Missing $tool"
     done
-    # 배포 중 local_nav를 빌드하므로 프로토콜 빌드와 같은 CLI 버전을 요구함.
+    # 배포 중 integration_price를 빌드하므로 프로토콜 빌드와 같은 CLI 버전을 요구함.
     require_stellar_cli
     local name
     for name in "${modules[@]}"; do
-        if [[ $name != local_nav && ! -s $(wasm_path "$name") ]]; then
+        if [[ $name != integration_price && ! -s $(wasm_path "$name") ]]; then
             fail "Missing $(wasm_path "$name"). Run make build in radius-stellar."
         fi
     done
@@ -80,7 +84,9 @@ predict_contracts() {
 
 build_hashes() {
     local name hash
-    CARGO_TARGET_DIR="$root/mocks/local_nav/target" stellar contract build --manifest-path mocks/local_nav/Cargo.toml
+    # 모의 가격 피드는 make build 대상이 아니므로 같은 빌드 캐시로 여기서 빌드함.
+    CARGO_TARGET_DIR="$root/target/protocol" stellar contract build \
+        --manifest-path mocks/integration_price/Cargo.toml --out-dir artifacts
     hashes='{}'
     for name in "${modules[@]}"; do
         hash=$(sha256 < "$(wasm_path "$name")")
@@ -151,7 +157,7 @@ deploy_assets() {
 
 # 계약을 배포하고 두 네트워크에 같은 정책을 설정함. 팩토리 승인은 호출하는 쪽에서 마지막에 실행함.
 deploy_protocol() {
-    local name factory vault participants router assets asset suffix profile nav depth limit
+    local name factory vault participants router assets asset suffix profile nav feed depth limit
     for name in "${modules[@]}"; do
         submit "upload-$name" "$issuer_key" contract upload --build-only --optimize=false --wasm "$(wasm_path "$name")"
     done
@@ -168,8 +174,14 @@ deploy_protocol() {
     deploy repo_router --factory "$factory" --registry "$participants" --vault_factory "$vault"
     deploy fixed_price_adapter --config "$(jq -cn --arg factory "$factory" --argjson assets "$assets" '{$factory,$assets}')"
     deploy collateral_vault_factory --wasm_hash "$(wasm_hash collateral_vault)" --router "$router" --market_factory "$factory"
-    deploy local_nav --admin "$issuer" --collateral "$collateral"
-    deploy nav_oracle --owner "$code_admin" --collateral "$collateral" --initial_source "$(contract_id local_nav)" --source_delay 60
+    # NAV는 모의 SEP-40 피드를 PriceFeedAdapter로 검증해 NavOracle에 연결함. 담보 환산은 1:1 고정을 유지함.
+    deploy integration_price --admin "$issuer" --collateral "$collateral"
+    feed=$(jq -cn --arg collateral "$collateral" --arg feed "$(contract_id integration_price)" \
+        --arg network_id "$(digest "$STELLAR_NETWORK_PASSPHRASE")" --argjson max_age "$nav_max_age" \
+        '{$collateral,$feed,feed_asset:{Stellar:$collateral},$network_id,decimals:7,$max_age}')
+    deploy price_feed_adapter --config "$feed"
+    deploy nav_oracle --owner "$code_admin" --collateral "$collateral" \
+        --initial_source "$(contract_id price_feed_adapter)" --source_delay 60
     deploy market_factory --router "$router" --registry "$participants" --vault_factory "$vault" \
         --protocol_config "$(contract_id protocol_config)" --market_registry "$(contract_id market_registry)" \
         --market_hash "$(wasm_hash repo_market)" --vault_hash "$(wasm_hash lending_vault)" --base_assets "$assets" --code_admin "$code_admin"

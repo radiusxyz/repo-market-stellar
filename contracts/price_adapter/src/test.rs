@@ -1,8 +1,10 @@
-//! [유형: 기존 가격 어댑터 계산 단위] 기본 배포에서 제외한 Fixed/Oracle 공용 코드의 회귀 검사다.
-//! 제공자별 실제 ABI·서명 검증은 integration_tests/src/provider_tests.rs에서 별도로 검증한다.
+//! [유형: 가격 어댑터 계산 단위] 기본 배포에 포함하지 않는 Fixed/Oracle 공용 코드의 단위 검사다.
+//! 제공자별 실제 ABI·서명 검증은 tests/src/market_pricing/provider_tests.rs에서 별도로 검증한다.
 //! 실행: cargo test --manifest-path price_adapter/Cargo.toml --locked --offline
-use super::*;
+use crate::contract::{exchange, PriceAdapter, PriceAdapterClient};
+use crate::storage::{AdapterConfig, FixedPrice, PriceMode};
 use soroban_sdk::testutils::Address as _;
+use soroban_sdk::{Address, Env};
 
 // [유형: 고정 비율 계산]
 // 검증 대상: 같은 소수점의 두 SAC를 명시된 2:1 가격으로 환산하며 내림한다.

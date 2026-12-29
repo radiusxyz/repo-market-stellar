@@ -1,4 +1,8 @@
-use super::*;
+use crate::contract::{PriceFeedAdapter, PriceFeedAdapterClient};
+use crate::dependencies::{FeedAsset, PriceData};
+use crate::errors::Error;
+use crate::storage::FeedConfig;
+use soroban_sdk::{contract, contractimpl, Address, Env};
 use soroban_sdk::{
     testutils::{Address as _, Ledger},
     Symbol,

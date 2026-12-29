@@ -1,5 +1,10 @@
 // 미리보기에서는 지급과 담보 이전 없이 최신 원장으로 한도와 자격을 대조함
-use super::*;
+use crate::errors::Error;
+use crate::position::vault;
+use crate::storage::read;
+use crate::valuation;
+use radius_repo_types::*;
+use soroban_sdk::Env;
 
 pub(super) fn quote(e: &Env, c: &MarketConfig, r: &LiquidationRequest) -> LiquidationQuote {
     require(

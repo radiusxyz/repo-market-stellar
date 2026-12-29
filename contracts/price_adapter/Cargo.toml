@@ -15,7 +15,5 @@ soroban-sdk = { workspace = true }
 
 radius-repo-types = { workspace = true }
 
-pyth-lazer-stellar-sdk = { workspace = true }
-
 [dev-dependencies]
 soroban-sdk = { workspace = true, features = ["testutils"] }
