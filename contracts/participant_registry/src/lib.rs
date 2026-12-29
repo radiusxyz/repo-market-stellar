@@ -4,6 +4,7 @@
 // 관리자의 신규 개시 중지와 참여자의 대리인 등록을 별도로 관리한다.
 
 mod contract;
+mod errors;
 mod events;
 mod storage;
 
@@ -11,4 +12,5 @@ mod storage;
 mod test;
 
 pub use contract::*;
+pub use errors::*;
 pub use events::*;

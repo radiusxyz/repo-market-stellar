@@ -17,10 +17,10 @@ pub enum NavOracleError {
     NoPendingOwner = 11,
     Overflow = 12,
 }
-pub type Error = NavOracleError;
-
 pub(crate) fn check(e: &Env, ok: bool, error: Error) {
     if !ok {
         panic_with_error!(e, error);
     }
 }
+// 기존 Rust 호출 경로를 유지하고 WASM에서는 공통 Error와 이름을 구분함
+pub use NavOracleError as Error;

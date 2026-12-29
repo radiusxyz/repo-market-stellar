@@ -4,6 +4,7 @@
 // Router가 개시를 요청하고, Market이 현금 볼트 정산과 담보 볼트 해제를 연결한다. 직접 청산은 고정 Router를 통해서만 실행함
 
 mod contract;
+mod errors;
 mod events;
 mod liquidation;
 mod position;
@@ -14,4 +15,5 @@ mod valuation;
 mod test;
 
 pub use contract::*;
+pub use errors::*;
 pub use events::*;

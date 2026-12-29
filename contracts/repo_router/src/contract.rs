@@ -1,3 +1,4 @@
+use crate::errors::Error;
 use crate::storage::{addr, Key};
 use crate::validation::{
     assess, batch_config, can_borrow, check_draw, check_markets, collect_markets, config,

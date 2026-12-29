@@ -17,7 +17,7 @@ The EVM version of [repo-market](https://github.com/radiusxyz/repo-market) uses 
 |---|---|---|
 | Schedule a check | [`borrow`](https://github.com/radiusxyz/repo-market/blob/6acd39b2970518b07f6bade1cbc3ade40a59b0b7/src/market/modules/MarketBorrowing.sol#L51-L72) calls back into the active EVC to request a check. The market guards `borrow` itself with `nonReentrant`. | The router collects affected markets before and after the draw. Each vault call returns before the router asks a market to read that vault. |
 | Combine actions | The EVC runs [`checkAccountStatus`](https://github.com/radiusxyz/repo-market/blob/6acd39b2970518b07f6bade1cbc3ade40a59b0b7/src/market/Market.sol#L186-L201) at the end of a call or batch. | `RepoRouter.open` bundles a draw into one invocation. For custom sequences, `RepoRouter.batch` accepts 1–16 supported actions. The router sets this limit. |
-| Authorize a draw | The market borrows on behalf of the account identified by the EVC. | Both [`lock`](contracts/collateral_vault/src/contract.rs#L255-L266) and [`open_position`](contracts/repo_market/src/contract.rs#L63-L69) use `require_auth` to verify the configured router and the holder. |
+| Authorize a draw | The market borrows on behalf of the account identified by the EVC. | Both [`lock`](contracts/collateral_vault/src/contract.rs#L255-L266) and [`open_position`](contracts/repo_market/src/contract.rs#L64-L70) use `require_auth` to verify the configured router and the holder. |
 
 ## Architecture
 
@@ -66,7 +66,7 @@ The borrower holds collateral in a [`CollateralVault`](contracts/collateral_vaul
 
 ![RepoRouter.open locks collateral, opens the position, syncs the vault and checks affected markets. Each step returns before the next begins.](.github/diagrams/call-order.svg)
 
-For a draw with new collateral, `CollateralVault.lock` has already returned when `RepoMarket.open_position` reads `CollateralVault.allocation`. After the market returns, the router syncs the vault and calls [`check_account_status`](contracts/repo_router/src/validation.rs#L59-L68) for each affected market. If any check fails, the lock, debt and cash transfer all roll back together.
+For a draw with new collateral, `CollateralVault.lock` has already returned when `RepoMarket.open_position` reads `CollateralVault.allocation`. After the market returns, the router syncs the vault and calls [`check_account_status`](contracts/repo_router/src/validation.rs#L60-L69) for each affected market. If any check fails, the lock, debt and cash transfer all roll back together.
 
 ## How a market works
 
@@ -171,7 +171,7 @@ An exhausted allocation still requires full payment. The legacy market entry poi
 | [`nav_oracle`](contracts/nav_oracle/), [`price_feed_adapter`](contracts/price_feed_adapter/) | NAV source selection and SEP-40 USD feed validation |
 | [`repo_types`](crates/repo_types/), [`test-suites`](test-suites/) | Shared types, contract clients, arithmetic and cross-contract tests |
 
-Every contract folder uses the same source layout. `lib.rs` only declares the modules. `contract.rs` holds the contract type and all entry points. `storage.rs` holds the keys, stored types and TTL constants, and `errors.rs`, `events.rs` and `dependencies.rs` hold the error codes, events and clients of other contracts where a contract has them. Larger contracts add feature modules such as `accounting.rs`, `liquidation.rs` and `valuation.rs`. Unit tests stay in `test.rs`.
+Every contract folder uses the same source layout. `lib.rs` only declares the modules. `contract.rs` holds the contract type and all entry points. `storage.rs` holds the keys, stored types and TTL constants. `errors.rs` names the contract's error type, which is either its own codes or the shared protocol errors from [`repo_types`](crates/repo_types/src/lib.rs). `events.rs` and `dependencies.rs` hold the events and the clients of other contracts where a contract has them. Larger contracts add feature modules such as `accounting.rs`, `liquidation.rs` and `valuation.rs`. Unit tests stay in `test.rs`.
 
 The standard build produces 13 protocol WASMs and a separate [legacy price adapter](contracts/price_adapter/) for regression tests. The deploy scripts build the [mock price feed](mocks/integration_price/) separately.
 

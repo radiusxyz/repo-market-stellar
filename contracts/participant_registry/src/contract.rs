@@ -1,7 +1,8 @@
+use crate::errors::Error;
 use crate::events::{DelegateSet, OpeningsPaused};
 use crate::storage::Key;
 use radius_repo_types::{
-    bump, require, Error, FactoryClient, PermissionAdapterClient, TTL_EXTEND, TTL_THRESHOLD,
+    bump, require, FactoryClient, PermissionAdapterClient, TTL_EXTEND, TTL_THRESHOLD,
 };
 use soroban_sdk::{contract, contractimpl, token, Address, Env, Executable};
 

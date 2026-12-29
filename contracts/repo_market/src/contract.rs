@@ -1,3 +1,4 @@
+use crate::errors::Error;
 use crate::events::{
     FeeDeferred, FeePaid, Liquidated, MarginCleared, MarginDeficit, PositionClosed, PositionOpened,
     Repaid,

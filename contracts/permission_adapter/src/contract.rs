@@ -1,7 +1,8 @@
+use crate::errors::Error;
 use crate::events::ApprovalUpdated;
 use crate::storage::Key;
 use radius_repo_types::upgrade::{self, UpgradePlan};
-use radius_repo_types::{bump, require, Error, TTL_EXTEND, TTL_THRESHOLD};
+use radius_repo_types::{bump, require, TTL_EXTEND, TTL_THRESHOLD};
 use soroban_sdk::{contract, contractimpl, Address, BytesN, Env, Executable};
 
 // 외부 KYC 결과를 권한 있는 동기화 주체가 기록한다. 외부 API를 직접 조회하지 않는다.

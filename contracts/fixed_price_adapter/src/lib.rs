@@ -4,10 +4,12 @@
 // 지분은 팩토리 등록을 확인한 뒤 직하위 LendingVault의 현금 수량으로 환산한다.
 
 mod contract;
+mod errors;
 mod storage;
 
 #[cfg(test)]
 mod test;
 
 pub use contract::*;
+pub use errors::*;
 pub use storage::*;

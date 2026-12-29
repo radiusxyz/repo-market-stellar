@@ -1,6 +1,8 @@
+use crate::errors::Error;
+use crate::events::MarketCodeActivated;
 use crate::storage::Key;
 use radius_repo_types::*;
-use soroban_sdk::{contractevent, contracttype, BytesN, Env};
+use soroban_sdk::{contracttype, BytesN, Env};
 
 /// 신규 시장에 사용할 두 코드만 묶어서 변경함. Factory 자체에는 코드 교체 경로가 없음
 #[contracttype]
@@ -16,19 +18,6 @@ pub struct MarketCode {
 pub struct MarketCodeProposal {
     pub code: MarketCode,
     pub ready_at: u64,
-}
-
-#[contractevent]
-pub struct MarketCodeProposed {
-    pub proposal: MarketCodeProposal,
-}
-#[contractevent]
-pub struct MarketCodeCancelled {
-    pub code: MarketCode,
-}
-#[contractevent]
-pub struct MarketCodeActivated {
-    pub code: MarketCode,
 }
 
 pub(crate) fn validate(e: &Env, code: &MarketCode) {

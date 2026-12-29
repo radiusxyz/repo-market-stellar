@@ -5,6 +5,7 @@
 
 mod code;
 mod contract;
+mod errors;
 mod events;
 mod storage;
 
@@ -13,4 +14,5 @@ mod test;
 
 pub use code::{MarketCode, MarketCodeProposal};
 pub use contract::*;
+pub use errors::*;
 pub use events::*;

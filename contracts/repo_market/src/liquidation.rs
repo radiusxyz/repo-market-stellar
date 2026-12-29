@@ -1,4 +1,5 @@
 // 미리보기에서는 지급과 담보 이전 없이 최신 원장으로 한도와 자격을 대조함
+use crate::errors::Error;
 use crate::position::vault;
 use crate::storage::read;
 use crate::valuation;

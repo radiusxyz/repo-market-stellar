@@ -1,5 +1,6 @@
+use crate::errors::Error;
 use crate::storage::{config, FixedAdapterConfig, Key};
-use radius_repo_types::{bump, require, AssetKind, Error, FactoryClient, LendingClient};
+use radius_repo_types::{bump, require, AssetKind, FactoryClient, LendingClient};
 use soroban_sdk::{contract, contractimpl, token, Address, Env, Executable};
 
 // 현금과 기초 자산 모두 배포 시 고정된 목록에 있어야 한다.

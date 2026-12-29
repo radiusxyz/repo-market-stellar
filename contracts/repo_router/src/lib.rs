@@ -4,6 +4,7 @@
 // 중간 단계가 실패하면 현금과 담보의 변경도 함께 롤백된다.
 
 mod contract;
+mod errors;
 mod storage;
 mod validation;
 
@@ -11,3 +12,4 @@ mod validation;
 mod test;
 
 pub use contract::*;
+pub use errors::*;

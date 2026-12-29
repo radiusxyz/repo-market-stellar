@@ -1,8 +1,7 @@
 use crate::code;
-use crate::code::{
-    activate, validate, MarketCode, MarketCodeCancelled, MarketCodeProposal, MarketCodeProposed,
-};
-use crate::events::MarketCreated;
+use crate::code::{activate, validate, MarketCode, MarketCodeProposal};
+use crate::errors::Error;
+use crate::events::{MarketCodeCancelled, MarketCodeProposed, MarketCreated};
 use crate::storage::{addr, Key};
 use radius_repo_types::*;
 use soroban_sdk::xdr::ToXdr;
