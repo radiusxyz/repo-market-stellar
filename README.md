@@ -83,7 +83,7 @@ If the protocol fee transfer fails, the vault sets the fee aside and repayment s
 
 ### Market terms
 
-The [creation request](crates/repo_types/src/lib.rs) has eleven fields. `MarketFactory.create_market` returns the market and lending vault addresses together.
+The [creation request](packages/repo_types/src/lib.rs) has eleven fields. `MarketFactory.create_market` returns the market and lending vault addresses together.
 
 | Fields | How to set them |
 |---|---|
@@ -170,9 +170,9 @@ An exhausted allocation still requires full payment. The legacy market entry poi
 | [`fixed_price_adapter`](contracts/fixed_price_adapter/) | Base asset and lending share valuation |
 | [`price_adapter`](contracts/price_adapter/) | Collateral valuation from an external SEP-40 price feed. Not part of the default deployment |
 | [`nav_oracle`](contracts/nav_oracle/), [`price_feed_adapter`](contracts/price_feed_adapter/) | NAV source selection and SEP-40 USD feed validation |
-| [`repo_types`](crates/repo_types/), [`tests`](tests/) | Shared types, contract clients, arithmetic and cross-contract tests |
+| [`repo_types`](packages/repo_types/), [`tests`](tests/) | Shared types, contract clients, arithmetic and cross-contract tests |
 
-Every contract folder uses the same source layout. `lib.rs` only declares the modules. `contract.rs` holds the contract type and all entry points. `storage.rs` holds the keys, stored types and TTL constants. `errors.rs` names the contract's error type, which is either its own codes or the shared protocol errors from [`repo_types`](crates/repo_types/src/lib.rs). `events.rs` and `dependencies.rs` hold the events and the clients of other contracts where a contract has them. Larger contracts add feature modules such as `accounting.rs`, `liquidation.rs` and `valuation.rs`. Unit tests stay in `test.rs`.
+Every contract folder uses the same source layout. `lib.rs` only declares the modules. `contract.rs` holds the contract type and all entry points. `storage.rs` holds the keys, stored types and TTL constants. `errors.rs` names the contract's error type, which is either its own codes or the shared protocol errors from [`repo_types`](packages/repo_types/src/lib.rs). `events.rs` and `dependencies.rs` hold the events and the clients of other contracts where a contract has them. Larger contracts add feature modules such as `accounting.rs`, `liquidation.rs` and `valuation.rs`. Unit tests stay in `test.rs`.
 
 The standard build produces 13 protocol WASMs and the [`price_adapter`](contracts/price_adapter/) WASM. The default deployment values collateral through `fixed_price_adapter` and does not deploy `price_adapter`. The integration tests use it to value collateral from a price feed and to liquidate after a price drop. The deploy scripts build the [mock price feed](mocks/integration_price/) separately.
 

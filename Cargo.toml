@@ -2,7 +2,7 @@
 resolver = "2"
 members = [
   "contracts/*",
-  "crates/*",
+  "packages/*",
   "tests",
   "mocks/integration_price",
 ]
@@ -30,7 +30,7 @@ radius-price-feed-adapter = { path = "contracts/price_feed_adapter" }
 radius-protocol-config = { path = "contracts/protocol_config" }
 radius-repo-market = { path = "contracts/repo_market" }
 radius-repo-router = { path = "contracts/repo_router" }
-radius-repo-types = { path = "crates/repo_types" }
+radius-repo-types = { path = "packages/repo_types" }
 # OpenZeppelin은 soroban-sdk 30용 배포판을 아직 내지 않아 상위 저장소의 커밋을 고정함.
 # crates.io에 배포판이 나오면 버전 지정으로 바꿈.
 stellar-tokens = { git = "https://github.com/OpenZeppelin/stellar-contracts", rev = "bb10b0a51dd331e6cacb6adf7bf87b706e413a12" }
