@@ -45,4 +45,3 @@ Sandbox
 - [Rust 지갑 조회 도구](../tests/src/wallet_check/)
 - [빌드와 배포 절차](../README.md#deploy)
 - [Rust 통합 테스트와 배포 전 검사](../tests/README.md)
-- [Rust Keeper](../crates/keepers/README.md)

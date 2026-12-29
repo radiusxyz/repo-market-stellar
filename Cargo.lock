@@ -1800,7 +1800,6 @@ dependencies = [
  "radius-collateral-vault",
  "radius-collateral-vault-factory",
  "radius-fixed-price-adapter",
- "radius-keepers",
  "radius-lending-vault",
  "radius-market-factory",
  "radius-market-registry",
@@ -1822,19 +1821,6 @@ dependencies = [
  "stellar-strkey 0.0.16",
  "stellar-xdr 28.0.0",
  "wasmparser",
-]
-
-[[package]]
-name = "radius-keepers"
-version = "0.1.0"
-dependencies = [
- "hex",
- "reqwest",
- "serde",
- "serde_json",
- "stellar-strkey 0.0.16",
- "stellar-xdr 28.0.0",
- "time",
 ]
 
 [[package]]
@@ -2678,7 +2664,6 @@ version = "28.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f93d09ff8b9f919b084f664003c4c546ac66a76affd5429460dbe29f4b326f8e"
 dependencies = [
- "base64 0.22.1",
  "crate-git-revision 0.0.9",
  "escape-bytes",
  "ethnum",

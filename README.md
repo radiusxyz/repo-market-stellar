@@ -180,13 +180,9 @@ New deployments support [restricted upgrades](tests/src/upgrades.rs). Only `Perm
 
 ## Keepers
 
-Build [the Rust keeper binary](crates/keepers/README.md) with `cargo build --locked -p radius-keepers`. Run one of three commands per process. All start in read-only mode. Use `--execute` to allow Stellar CLI submissions and `--watch SECONDS` to repeat a scan.
+The contracts extend storage TTL when they are used, and six of them expose a permissionless `keep_alive` entry point. Entries and code that nobody touches still need an off-chain keeper to extend or restore them. Deferred fees and liquidations also need someone to submit the transaction.
 
-| Command | Purpose | Network |
-|---|---|---|
-| `radius-keepers storage` | Check TTL, restore archived entries and extend storage | [Configured RPC and passphrase](crates/keepers/README.md) |
-| `radius-keepers fee` | Retry deferred fees after the recipient regains authorization | Standalone |
-| `radius-keepers liquidation` | Preview and settle eligible positions within configured limits | Standalone |
+The keeper (`radius-keepers`) is no longer part of this repository. It moved to the operator repository `repo-market-operator-stellar`, which is private. The contract side is covered here by the [TTL tests](tests/src/ttl.rs).
 
 ## Build and test
 
@@ -213,7 +209,7 @@ make test
 make test-deployment
 ```
 
-`make test` and `make protocol-test` build the WASMs and run `cargo test --workspace --locked --offline`. This includes the protocol contracts, Rust integration tests, keepers, wallet CLI and IntegrationPrice mock. The Rust test path leaves the reports unchanged.
+`make test` and `make protocol-test` build the WASMs and run `cargo test --workspace --locked --offline`. This includes the protocol contracts, Rust integration tests, wallet CLI and IntegrationPrice mock. The Rust test path leaves the reports unchanged.
 
 ### Targeted tests
 

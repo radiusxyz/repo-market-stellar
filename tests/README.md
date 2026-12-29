@@ -33,7 +33,7 @@
 - `cargo run --locked --bin wallet-check -- "$PUBLIC_ADDRESS"`는 공개 Testnet에서 신뢰선과 SAC 승인을 대조함. 주소록이 있으면 Radius 참여 자격도 조회함
 - `cargo test --locked --offline --bin wallet-check`는 지갑 조회 기능의 단위 테스트만 실행함. 공개 원장에 연결하지 않음
 - 이전 콘솔의 서명 대역·초안 재사용·견적 파싱·화면용 수량 표시는 계약 테스트에서 제외함
-- [Keeper 통합 테스트](src/keepers.rs)가 검증하는 13자리 지분·보류 수수료의 복원 후 정산과 기존 공개 Testnet의 복원 기록은 별도 사례임
+- [TTL 통합 테스트](src/ttl.rs)가 검증하는 13자리 지분·보류 수수료의 복원 후 정산과 기존 공개 Testnet의 복원 기록은 별도 사례임
 
 ## 테스트 하나만 실행하기
 

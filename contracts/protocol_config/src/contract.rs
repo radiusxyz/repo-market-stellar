@@ -9,7 +9,7 @@ use soroban_sdk::{contract, contractimpl, panic_with_error, Address, Env, Execut
 
 #[contract]
 pub struct ProtocolConfig;
-// V1: 접근 시 TTL 연장. 미사용 키·코드의 주기적 연장과 복원은 radius-keepers storage가 담당
+// V1: 접근 시 TTL 연장. 미사용 키·코드의 주기적 연장과 복원은 별도 운영 저장소의 radius-keepers storage가 담당
 pub(crate) fn admin(e: &Env) {
     let a: Address = e.storage().instance().get(&Key::Admin).unwrap();
     a.require_auth();
