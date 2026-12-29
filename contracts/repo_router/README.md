@@ -10,6 +10,7 @@
 - `top_up(holder, market, deposit_amount, amount)`
 - `withdraw(holder, market, amount)`
 
+- 보유자에게 해당 담보의 볼트가 없으면 `open`이 자격 검사 뒤에 볼트를 먼저 만듦. 볼트 생성도 같은 승인에 포함되며 뒤 단계가 실패하면 함께 취소됨. `batch`, `top_up`, 단독 인출은 볼트를 만들지 않고 `NoCollateral`을 반환함
 - 개설 거래는 보유자가 `open` 호출과 하위 예치·잠금·차입을 함께 승인함. 사전 예치한 자유 담보를 사용할 때는 `deposit_amount`에 0을 전달할 수 있음
 - 최초 및 추가 차입에는 [차입자 자격](../participant_registry/README.md)을 적용함. 현금 대여자 자격은 담보 차입에 사용할 수 없음
 - 기초 SAC 담보는 Market이 지급 전에 볼트 승인을 검사하고, Router가 최종 한도 검사 후 차입자와 볼트의 자격을 다시 확인함. 지분 담보에는 기초 SAC의 볼트 승인을 요구하지 않음

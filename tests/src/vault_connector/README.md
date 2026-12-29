@@ -77,7 +77,7 @@ A 상환으로 풀린 100은 볼트에 남고 보유자가 별도로 인출할 �
 | --- | --- | --- | --- |
 | 01 | 보유자별 승인과 할당 분리 | 통합 [300 예치와 A 상환](approved_deposit.rs#L9) · 단위 [A만 잠금 해제](../../../contracts/collateral_vault/src/test.rs#L214) | 상환 후 자유 담보 150과 B 할당 150을 확인함 |
 | 02 | 서로 다른 대여자와 동시 거래 | 통합 [A만 상환하고 B 상태 대조](shared_vault.rs#L275) | 별도 사례에서 A에 10,000, B에 15,000을 잠금. A 상환 전후 B의 채무·할당·현금·대여자 지분이 일치함 |
-| 03 | 사전 승인과 조합별 유일성 | 단위 [예측 주소 승인과 중복 배포 거절](../../../contracts/collateral_vault_factory/src/test.rs#L74) · [다른 보유자 또는 자산](../../../contracts/collateral_vault_factory/src/test.rs#L158) | 동일 조합으로 다시 배포할 수 없고 보유자나 자산이 다르면 주소가 달라짐 |
+| 03 | 사전 승인과 조합별 유일성 | 단위 [예측 주소 승인과 중복 배포 거절](../../../contracts/collateral_vault_factory/src/test.rs#L74) · [다른 보유자 또는 자산](../../../contracts/collateral_vault_factory/src/test.rs#L164) | 동일 조합으로 다시 배포할 수 없고 보유자나 자산이 다르면 주소가 달라짐 |
 | 04 | 클로백 후 장부 갱신 | 단위 [회수와 재동기화](../../../contracts/collateral_vault/src/test.rs#L275) | 첫 sync_balance에서 손실을 반영하고 재호출 시 중복 차감하지 않음 |
 | 05 | 자유 담보 우선 손실 배분 | 단위 [회수량별 비교](../../../contracts/collateral_vault/src/test.rs#L275) · 통합 [두 대여자의 연속 회수와 상환](clawback.rs#L7) | 자유 담보를 먼저 차감한 뒤 초과분만 할당 비율로 반영함 |
 | 06 | 활성 할당 최대 10개 | 통합 [10개 평가와 11번째 개설 거절](limits.rs#L7) · 단위 [한도 및 재사용](../../../contracts/collateral_vault/src/test.rs#L360) | 11번째 할당 거절 후 기존 할당 하나를 해제하면 새 마켓이 그 자리를 사용함 |
