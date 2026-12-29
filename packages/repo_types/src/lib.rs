@@ -414,6 +414,15 @@ pub trait RouterConfiguration {
 impl MarketLinks {
     pub fn matches_router_and_registry(&self, e: &Env, factory: &Address) -> bool {
         let router = RouterLinksClient::new(e, &self.router).router_links();
+        self.matches_links_and_registry(e, factory, &router)
+    }
+    // Router가 호출 중일 때 사용함. Router를 다시 호출하지 않고 Router가 넘긴 연결 정보와 대조함
+    pub fn matches_links_and_registry(
+        &self,
+        e: &Env,
+        factory: &Address,
+        router: &RouterLinks,
+    ) -> bool {
         router.market_factory == *factory
             && router.participants == self.participants
             && router.vault_factory == self.vault_factory
@@ -472,6 +481,8 @@ pub trait VaultFactory {
     fn vault_of(e: Env, owner: Address, asset: Address) -> Option<Address>;
     // 소유자·자산에서 유도한 salt로 배포 전 볼트 주소를 계산한다.
     fn compute_address(e: Env, owner: Address, asset: Address) -> Address;
+    // 고정 Router만 호출함. 첫 차입 거래 안에서 볼트를 만들며 Router가 자신의 연결 정보를 넘김
+    fn deploy_from_router(e: Env, owner: Address, asset: Address, links: RouterLinks) -> Address;
 }
 #[contractclient(name = "CollateralClient")]
 pub trait Collateral {

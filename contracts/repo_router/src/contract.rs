@@ -2,7 +2,7 @@ use crate::errors::Error;
 use crate::storage::{addr, Key};
 use crate::validation::{
     assess, batch_config, can_borrow, check_draw, check_markets, collect_markets, config,
-    holder_vault,
+    holder_vault, links,
 };
 use radius_repo_types::*;
 use soroban_sdk::{contract, contractimpl, contracttype, Address, Env, Map, Vec};
@@ -62,11 +62,7 @@ impl RepoRouter {
         MarketClient::new(&e, &market).preview_liquidation(&request)
     }
     pub fn router_links(e: Env) -> RouterLinks {
-        RouterLinks {
-            market_factory: addr(&e, Key::Factory),
-            participants: addr(&e, Key::Registry),
-            vault_factory: addr(&e, Key::VaultFactory),
-        }
+        links(&e)
     }
     // 발행자 회수 후 누구나 호출 가능함. CV 호출이 끝난 뒤에만 각 마켓을 호출함
     pub fn sync_and_assess(e: Env, holder: Address, collateral: Address) -> VaultAssessment {
@@ -205,6 +201,7 @@ impl RepoRouter {
         Self::batch(e, holder, actions);
     }
     // 보유자 승인을 받아 필요한 예치와 담보 잠금을 수행하고 대출을 연 뒤 최종 LTV를 검사한다.
+    // 보유자에게 이 담보의 볼트가 없으면 먼저 만든다. 뒤 단계가 실패하면 볼트도 함께 취소된다.
     pub fn open(
         e: Env,
         holder: Address,

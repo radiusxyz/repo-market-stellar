@@ -3,7 +3,8 @@ use crate::storage::{addr, Key};
 use radius_repo_types::*;
 use soroban_sdk::{Address, Env, Map};
 
-// 등록 시장의 출처와 담보, 신규 개시 중지 상태, 보유자 자격, 담보 볼트 존재 여부를 검사한다.
+// 등록 시장의 출처와 담보, 신규 개시 중지 상태, 보유자 자격을 검사한다.
+// 보유자에게 이 담보의 볼트가 없으면 같은 거래 안에서 만든다. 자격 검사 뒤에만 만든다.
 pub(crate) fn config(e: &Env, market: &Address, holder: &Address) -> (MarketConfig, Address) {
     let f = addr(e, Key::Factory);
     let record = FactoryClient::new(e, &f)
@@ -16,10 +17,19 @@ pub(crate) fn config(e: &Env, market: &Address, holder: &Address) -> (MarketConf
         Error::UnknownMarket,
     );
     can_borrow(e, holder, &record.collateral);
-    let v = VaultFactoryClient::new(e, &addr(e, Key::VaultFactory))
+    let vf = VaultFactoryClient::new(e, &addr(e, Key::VaultFactory));
+    let v = vf
         .vault_of(holder, &record.collateral)
-        .unwrap_or_else(|| soroban_sdk::panic_with_error!(e, Error::NoCollateral));
+        .unwrap_or_else(|| vf.deploy_from_router(holder, &record.collateral, &links(e)));
     (c, v)
+}
+// Router에 고정된 연결 주소. router_links 조회와 볼트 생성 요청이 같은 값을 쓴다.
+pub(crate) fn links(e: &Env) -> RouterLinks {
+    RouterLinks {
+        market_factory: addr(e, Key::Factory),
+        participants: addr(e, Key::Registry),
+        vault_factory: addr(e, Key::VaultFactory),
+    }
 }
 // 신규 진입 중지와 보유자 자격을 Registry에서 검사한다. 실패하면 Registry 오류로 중단한다.
 pub(crate) fn can_borrow(e: &Env, holder: &Address, collateral: &Address) {

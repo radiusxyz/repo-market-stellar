@@ -1,7 +1,7 @@
 use crate::errors::Error;
 use crate::events::VaultDeployed;
 use crate::storage::{Key, TTL_EXTEND, TTL_THRESHOLD};
-use radius_repo_types::{FactoryClient, MarketRegistryClient};
+use radius_repo_types::{FactoryClient, MarketLinks, MarketRegistryClient, RouterLinks};
 use soroban_sdk::xdr::ToXdr;
 use soroban_sdk::{contract, contractimpl, Address, BytesN, ContractExecutable, Env};
 
@@ -82,14 +82,56 @@ impl CollateralVaultFactory {
         // 배포 전 설정만 순차 조회함. 사용자 자격과 신규 개설 중지는 차입 시 검사함
         let router = Self::router(env.clone());
         let factory = Self::market_factory(env.clone());
-        let links = FactoryClient::new(&env, &factory).market_links();
-        if links.vault_factory != env.current_contract_address()
-            || links.router != router
-            || !links.matches_router_and_registry(&env, &factory)
-            || !MarketRegistryClient::new(&env, &links.market_registry).is_factory(&factory)
+        let links = Self::links(&env, &router, &factory)?;
+        if !links.matches_router_and_registry(&env, &factory) {
+            return Err(Error::InvalidConfig);
+        }
+        Ok(Self::create(env, owner, asset, router, factory))
+    }
+    // 고정 Router가 첫 차입 거래 안에서 호출함. 소유자 승인과 설정 검사는 deploy와 같음.
+    // 호출 중인 Router를 다시 호출하면 재진입이므로, Router가 넘긴 연결 정보와 대조함.
+    // 사용자 자격과 신규 개설 중지는 Router가 이 호출 전에 검사함
+    pub fn deploy_from_router(
+        env: Env,
+        owner: Address,
+        asset: Address,
+        links: RouterLinks,
+    ) -> Result<Address, Error> {
+        let router = Self::router(env.clone());
+        router.require_auth();
+        owner.require_auth();
+        if Self::vault_of(env.clone(), owner.clone(), asset.clone()).is_some() {
+            return Err(Error::AlreadyDeployed);
+        }
+        let factory = Self::market_factory(env.clone());
+        if !Self::links(&env, &router, &factory)?.matches_links_and_registry(&env, &factory, &links)
         {
             return Err(Error::InvalidConfig);
         }
+        Ok(Self::create(env, owner, asset, router, factory))
+    }
+}
+
+impl CollateralVaultFactory {
+    // MarketFactory의 연결 정보가 이 팩토리와 고정 Router, 승인된 MarketFactory를 가리키는지 확인한다.
+    fn links(env: &Env, router: &Address, factory: &Address) -> Result<MarketLinks, Error> {
+        let links = FactoryClient::new(env, factory).market_links();
+        if links.vault_factory != env.current_contract_address()
+            || links.router != *router
+            || !MarketRegistryClient::new(env, &links.market_registry).is_factory(factory)
+        {
+            return Err(Error::InvalidConfig);
+        }
+        Ok(links)
+    }
+    // 볼트를 배포하고 정방향·역방향 출처 정보를 저장한다.
+    fn create(
+        env: Env,
+        owner: Address,
+        asset: Address,
+        router: Address,
+        factory: Address,
+    ) -> Address {
         let salt = Self::salt_for(env.clone(), owner.clone(), asset.clone());
         let vault = env
             .deployer()
@@ -120,6 +162,6 @@ impl CollateralVaultFactory {
             salt,
         }
         .publish(&env);
-        Ok(vault)
+        vault
     }
 }
