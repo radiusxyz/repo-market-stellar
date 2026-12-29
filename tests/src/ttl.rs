@@ -26,7 +26,7 @@ fn wait_until(f: &F, time: u64) {
 // 컨트랙트가 가진 persistent 항목의 이름과 남은 TTL. 음수는 만료되어 보관된 상태임
 fn entries(f: &F, contract: &Address) -> StdVec<(String, i64)> {
     let now = i64::from(f.e.ledger().sequence());
-    let id = contract.try_into().unwrap();
+    let id = contract.into();
     f.e.to_ledger_snapshot()
         .ledger_entries
         .iter()
@@ -65,7 +65,7 @@ fn keep_code(f: &F, market: &Address, lv: &Address) {
     let permission = ParticipantRegistryClient::new(&f.e, &f.registry).permission_adapter();
     let nav = LendingClient::new(&f.e, lv).nav_policy().adapter;
     for id in [
-        market,
+        &MarketFactoryClient::new(&f.e, &f.factory).market_engine(market),
         lv,
         &f.cv,
         &f.vf,
@@ -116,7 +116,8 @@ fn settlement_restores_archived_market_data_while_code_is_live() {
         keep_code(&f, &market, &lv);
         wait_until(&f, p.liquidation_opens_at().unwrap());
         assert!(code_ttls(&f).iter().any(|n| *n > 0));
-        for contract in [&market, &lv, &f.cv] {
+        assert!(row_metrics(&f, &market).0 < 0);
+        for contract in [&lv, &f.cv] {
             assert!(entries(&f, contract).iter().all(|(_, ttl)| *ttl < 0));
         }
         let router = RepoRouterClient::new(&f.e, &f.router);
@@ -153,7 +154,8 @@ fn funds_can_be_claimed_from_an_ended_market_after_everything_is_archived() {
     f.market_at(&market).repay(&f.a, &f.a);
     wait_until(&f, f.e.ledger().timestamp() + 200 * DAY);
     assert!(code_ttls(&f).iter().all(|ttl| *ttl < 0));
-    for contract in [&market, &lv, &f.cv] {
+    assert!(row_metrics(&f, &market).0 < 0);
+    for contract in [&lv, &f.cv] {
         assert!(entries(&f, contract).iter().all(|(_, ttl)| *ttl < 0));
     }
     let lending = radius_lending_vault::LendingVaultClient::new(&f.e, &lv);
@@ -205,7 +207,7 @@ fn archived_maturity_and_deferred_fee_match_live_redemption() {
             .set_fee(&1000, &Some(f.third.clone()));
         let terms = f.market().config().params;
         let (market, lv) = f.create(&terms);
-        let m = radius_repo_market::RepoMarketClient::new(e, &market);
+        let m = f.market_at(&market);
         let v = radius_lending_vault::LendingVaultClient::new(e, &lv);
         let router = RepoRouterClient::new(e, &f.router);
         let cv = CollateralClient::new(e, &f.cv);
@@ -290,4 +292,154 @@ fn archived_maturity_and_deferred_fee_match_live_redemption() {
         ]
     }
     assert_eq!(settle(false), settle(true));
+}
+
+// 엔진 공통 인스턴스나 다른 마켓의 만료 원장을 섞지 않고 Market(id) 한 건을 찾음
+fn row_metrics(f: &F, id: &Address) -> (i64, usize) {
+    use soroban_sdk::xdr::{Limits, WriteXdr};
+    let engine = (&f.engine).into();
+    let target = ScVal::Address(id.into());
+    let snapshot = f.e.to_ledger_snapshot();
+    snapshot
+        .ledger_entries
+        .iter()
+        .find_map(|(k, (v, ttl))| {
+            let LedgerKey::ContractData(d) = &**k else {
+                return None;
+            };
+            let ScVal::Vec(Some(parts)) = &d.key else {
+                return None;
+            };
+            if d.contract != engine
+                || parts.len() != 2
+                || parts[1] != target
+                || !matches!(&parts[0],ScVal::Symbol(s) if s.0.to_utf8_string_lossy()=="Market")
+            {
+                return None;
+            }
+            Some((
+                i64::from(ttl.unwrap()) - i64::from(f.e.ledger().sequence()),
+                v.to_xdr(Limits::none()).unwrap().len(),
+            ))
+        })
+        .expect("Market(id)")
+}
+
+// Mainnet의 초기 수명 120일과 최대 수명 180일을 적용하고, 6시간 간격으로 만료 원장을 점검함.
+// 거래를 제출할 때만 keep_alive를 실행해 P2, 만기, 차입자 지정, 다른 주소의 조회 격리를 확인함.
+#[test]
+fn market_row_renewals_cover_maturity_and_unsettled_debt() {
+    for days in [180, 360, 365] {
+        let f = network();
+        f.e.ledger()
+            .with_mut(|l| l.min_persistent_entry_ttl = 120 * LEDGERS_PER_DAY);
+        let start_time = f.e.ledger().timestamp();
+        let p = terms(&f, days);
+        let (market, _) = start(&f, &p);
+        let m = f.market_at(&market);
+        let position = m.position(&f.a).unwrap();
+        let ttl = || row_metrics(&f, &market).0 as u32;
+        let size = row_metrics(&f, &market).1;
+        use soroban_sdk::xdr::{Limits, WriteXdr};
+        let engine = (&f.engine).into();
+        let instance =
+            f.e.to_ledger_snapshot()
+                .ledger_entries
+                .iter()
+                .find_map(|(key, (v, _))| match &**key {
+                    LedgerKey::ContractData(d)
+                        if d.contract == engine && d.key == ScVal::LedgerKeyContractInstance =>
+                    {
+                        Some(v.to_xdr(Limits::none()).unwrap().len())
+                    }
+                    _ => None,
+                })
+                .unwrap();
+        std::println!("term={days}d active RepoMarket={size} B engine={instance} B");
+        assert!(size < 2072);
+        let mut left = 120 * LEDGERS_PER_DAY - 1;
+        assert_eq!(ttl(), left);
+        m.keep_alive(&f.a);
+        assert_eq!(ttl(), left);
+        let mut renewals = 0;
+        for step in 1..=4 * days {
+            left = left.checked_sub(LEDGERS_PER_DAY / 4).unwrap();
+            if left > 100_000 {
+                continue;
+            }
+            wait_until(&f, start_time + step * DAY / 4);
+            assert_eq!(ttl(), left);
+            m.keep_alive(&f.third);
+            assert_eq!(ttl(), left);
+            m.keep_alive(&f.a);
+            let cost = f.e.cost_estimate().resources();
+            std::println!(
+                "step={step} instructions={} writes={} bytes={} rent_byte_ledgers={}",
+                cost.instructions,
+                cost.write_entries,
+                cost.write_bytes,
+                cost.persistent_rent_ledger_bytes
+            );
+            left = (((days + 7) * 4 - step) as u32 * (LEDGERS_PER_DAY / 4)).min(MAX_TTL - 1);
+            assert_eq!(ttl(), left);
+            assert_eq!(m.position(&f.a), Some(position.clone()));
+            assert_eq!(m.config().params.maturity, p.maturity);
+            renewals += 1;
+        }
+        assert_eq!(renewals, if days == 180 { 1 } else { 2 });
+        wait_until(&f, p.maturity);
+        assert_eq!(ttl(), 7 * LEDGERS_PER_DAY);
+        assert_eq!(m.debtOf(&f.a), position.due);
+        assert_eq!(m.borrower(), Some(f.a.clone()));
+        wait_until(&f, p.maturity + 2 * DAY);
+        m.keep_alive(&f.a);
+        assert_eq!(ttl(), radius_repo_types::TTL_EXTEND);
+        assert_eq!(m.debtOf(&f.a), position.due);
+        assert!(m.position(&f.third).is_none());
+    }
+}
+
+// 서로 다른 두 마켓에서 같은 차입자가 빌려도 영속 키 연장은 마켓별로 독립적임
+#[test]
+fn keep_alive_does_not_renew_a_sibling_market() {
+    let f = network();
+    let (a, _) = start(&f, &terms(&f, 90));
+    let (b, _) = start(&f, &terms(&f, 100));
+    let now = f.e.ledger().timestamp();
+    let until = row_metrics(&f, &a).0;
+    let threshold = i64::from(radius_repo_types::TTL_THRESHOLD);
+    wait_until(&f, now + (until - threshold - 1) as u64 * 5);
+    let m = f.market_at(&a);
+    m.keep_alive(&f.a);
+    assert_eq!(row_metrics(&f, &a).0, threshold + 1);
+    wait_until(&f, f.e.ledger().timestamp() + 5);
+    let sibling = row_metrics(&f, &b);
+    m.keep_alive(&f.a);
+    assert!(row_metrics(&f, &a).0 > threshold);
+    assert_eq!(row_metrics(&f, &b), sibling);
+}
+
+// B가 보관된 동안에도 A를 조회할 수 있고 B만 복원해도 A 장부와 TTL은 그대로임
+#[test]
+fn archived_sibling_restores_without_rewriting_live_market() {
+    let f = network();
+    let (a, _) = start(&f, &terms(&f, 90));
+    let (b, _) = start(&f, &terms(&f, 100));
+    let first = f.market_at(&a);
+    let second = f.market_at(&b);
+    let before = second.position(&f.a).unwrap();
+    let now = f.e.ledger().timestamp();
+    let ttl = row_metrics(&f, &b).0 as u64;
+    wait_until(
+        &f,
+        now + (ttl - u64::from(radius_repo_types::TTL_THRESHOLD)) * 5,
+    );
+    first.keep_alive(&f.a);
+    wait_until(&f, now + (ttl + 1) * 5);
+    assert!(first.position(&f.a).is_some());
+    let active = row_metrics(&f, &a);
+    assert!(active.0 > 0 && row_metrics(&f, &b).0 < 0);
+    assert_eq!(second.position(&f.a), Some(before));
+    assert!(row_metrics(&f, &b).0 > 0);
+    assert_eq!(row_metrics(&f, &a), active);
 }

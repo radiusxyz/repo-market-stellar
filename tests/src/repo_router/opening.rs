@@ -90,8 +90,8 @@ fn three_actual_open_positions_keep_original_tokens_at_the_bottom() {
     assert_eq!(token::Client::new(&f.e, &f.coll).balance(&bcv), 0);
     assert_eq!(token::Client::new(&f.e, &f.coll).balance(&ccv), 0);
     assert_eq!(token::Client::new(&f.e, &f.coll).balance(&f.cv), 10000);
-    assert!(radius_repo_market::RepoMarketClient::new(&f.e, &m2).debtOf(&f.b) > 0);
-    assert!(radius_repo_market::RepoMarketClient::new(&f.e, &m3).debtOf(&f.third) > 0);
+    assert!(f.market_at(&m2).debtOf(&f.b) > 0);
+    assert!(f.market_at(&m3).debtOf(&f.third) > 0);
 }
 
 // [유형: 실제 계약 혼합 통합]
@@ -212,14 +212,11 @@ fn protocol_config_min_debt_rejects_open_and_preserves_existing_terms() {
         .is_err());
     router.open(&f.a, &market, &10000, &10000, &9000, &params.maturity);
     f.e.ledger().set_timestamp(
-        f.e.ledger().timestamp().max(
-            radius_repo_market::RepoMarketClient::new(&f.e, &market)
-                .config()
-                .params
-                .maturity,
-        ),
+        f.e.ledger()
+            .timestamp()
+            .max(f.market_at(&market).config().params.maturity),
     );
-    radius_repo_market::RepoMarketClient::new(&f.e, &market).repay(&f.a, &f.a);
+    f.market_at(&market).repay(&f.a, &f.a);
 }
 
 // [전체 WASM: 추가 차입 경계] 만기 직전 추가 차입은 허용하고 정확한 만기부터 거부하며 채무는 만기에 고정된다.
@@ -298,7 +295,7 @@ fn first_draw_rounds_up_and_uses_cash_before_payout() {
     let lending = LendingClient::new(&f.e, &lv);
     lending.deposit(&101, &f.b, &f.b, &f.b);
     let router = RepoRouterClient::new(&f.e, &f.router);
-    let market = radius_repo_market::RepoMarketClient::new(&f.e, &m);
+    let market = f.market_at(&m);
     assert!(router
         .try_open(&f.a, &m, &100, &100, &50, &request.maturity)
         .is_err());
@@ -328,7 +325,7 @@ fn first_draw_min_debt_uses_principal_not_interest() {
     let (market, lv) = f.create(&params);
     token::StellarAssetClient::new(&f.e, &f.cash).set_authorized(&lv, &true);
     LendingClient::new(&f.e, &lv).deposit(&100, &f.b, &f.b, &f.b);
-    let m = radius_repo_market::RepoMarketClient::new(&f.e, &market);
+    let m = f.market_at(&market);
     let r = RepoRouterClient::new(&f.e, &f.router);
     // 현금 비율 하한은 1이며 P2=20. min_debt만이 원금 19를 거부하는 조건이다.
     assert!(r
@@ -409,16 +406,22 @@ fn opened_event_reports_draw_and_total_repayment() {
     let router = RepoRouterClient::new(&f.e, &f.router);
     let maturity = f.market().config().params.maturity;
     for (collateral, p1, p2) in [(10_000, 1_000, 1_010), (0, 500, 1_515)] {
-        let before = f.e.events().all().filter_by_contract(&f.m).events().len();
+        let before =
+            f.e.events()
+                .all()
+                .filter_by_contract(&f.engine)
+                .events()
+                .len();
         router.open(&f.a, &f.m, &collateral, &collateral, &p1, &maturity);
-        let events = f.e.events().all().filter_by_contract(&f.m);
+        let events = f.e.events().all().filter_by_contract(&f.engine);
         let expected = radius_repo_market::PositionOpened {
+            market: f.m.clone(),
             holder: f.a.clone(),
             p1,
             p2,
             maturity,
         }
-        .to_xdr(&f.e, &f.m);
+        .to_xdr(&f.e, &f.engine);
         assert_eq!(&events.events()[before..], &[expected]);
         assert_eq!(f.market().position(&f.a).unwrap().due, p2);
     }

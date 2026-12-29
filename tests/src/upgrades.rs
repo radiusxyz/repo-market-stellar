@@ -207,10 +207,30 @@ fn factory_versions_only_new_pairs_and_preserves_existing_settlement() {
     assert!(factory.try_create_market_at_version(&request, &1).is_err());
     let (new, new_lv) = factory.create_market_at_version(&request, &2);
     assert_eq!(factory.market_code(&new), Some(v2.clone()));
-    assert_eq!(new.executable(), Some(Executable::Wasm(v2.market_hash)));
+    let new_engine = factory.market_engine(&new);
+    assert_ne!(new_engine, f.engine);
+    assert!(radius_repo_market::RepoMarketClient::new(e, &new_engine)
+        .try_config(&f.m)
+        .is_err());
+    assert!(radius_repo_market::RepoMarketClient::new(e, &f.engine)
+        .try_config(&new)
+        .is_err());
+    e.mock_auths(&[]);
+    e.as_contract(&new_engine, || {
+        assert!(cv.try_unlock(&f.m).is_err());
+        assert!(lv.try_pay_fee(&f.m, &f.b, &1).is_err());
+    });
+    e.mock_all_auths();
+    assert_eq!(
+        factory.market_engine(&new).executable(),
+        Some(Executable::Wasm(v2.market_hash))
+    );
     assert_eq!(new_lv.executable(), Some(Executable::Wasm(v2.vault_hash)));
     assert_eq!(factory.market_code(&f.m), Some(old.clone()));
-    assert_eq!(f.m.executable(), Some(Executable::Wasm(old.market_hash)));
+    assert_eq!(
+        f.engine.executable(),
+        Some(Executable::Wasm(old.market_hash))
+    );
     assert_eq!(f.lv.executable(), Some(Executable::Wasm(old.vault_hash)));
     assert_eq!(f.cv.executable(), vault_code);
     assert_eq!(f.market().config(), cfg);
@@ -272,6 +292,8 @@ fn unavailable_new_code_cannot_partially_register_a_market() {
     factory.activate_code(&recovery);
     let (new, _) = factory.create_market(&request);
     assert_eq!(factory.market_code(&new), Some(recovery));
+    // 동일 WASM을 재활성화해도 이전 버전과 엔진을 공유하지 않음
+    assert_ne!(factory.market_engine(&new), f.engine);
 }
 
 // Soroban 환경 30의 코드 교체 호스트 함수와 공개 진입점을 함께 확인함

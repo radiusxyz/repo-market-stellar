@@ -2,7 +2,7 @@
 //! Mock 볼트는 요청 금액을 기록할 뿐 토큰을 전송하지 않는다. 실제 회계는 전체 WASM 테스트가 담당한다.
 //! 실행: cargo test --manifest-path repo_market/Cargo.toml --locked --offline
 use crate::contract::{RepoMarket, RepoMarketClient};
-use crate::storage::{cfg, read, save, Key};
+use crate::storage::{load, save, Key};
 use radius_repo_types::*;
 use soroban_sdk::{
     contract, contractimpl,
@@ -79,11 +79,18 @@ impl Dependencies {
     pub fn quote(_e: Env, _asset: Address, _cash: Address, amount: i128) -> i128 {
         amount
     }
-    pub fn pay_out(e: Env, _holder: Address, principal: i128, due: i128) {
+    pub fn pay_out(e: Env, _market: Address, _holder: Address, principal: i128, due: i128) {
         e.storage().instance().set(&"principal", &principal);
         e.storage().instance().set(&"remaining", &due);
     }
-    pub fn settle(e: Env, _holder: Address, _payer: Address, paid: i128, remaining: i128) {
+    pub fn settle(
+        e: Env,
+        _market: Address,
+        _holder: Address,
+        _payer: Address,
+        paid: i128,
+        remaining: i128,
+    ) {
         e.storage().instance().set(&"paid", &paid);
         e.storage().instance().set(&"remaining", &remaining);
     }
@@ -110,6 +117,7 @@ const DAY: u64 = 86400;
 struct F {
     e: Env,
     market: Address,
+    id: Address,
     dependencies: Address,
     holder: Address,
     maturity: u64,
@@ -127,9 +135,11 @@ impl F {
         let lender = Address::generate(&e);
         DependenciesClient::new(&e, &dependencies).setup(&lender);
         let maturity = 1000 + 30 * DAY;
-        let market = e.register(
-            RepoMarket,
-            (MarketConfig {
+        let market = e.register(RepoMarket, (dependencies.clone(),));
+        let id = Address::generate(&e);
+        RepoMarketClient::new(&e, &market).create(
+            &id,
+            &MarketConfig {
                 protocol_policy: ProtocolPolicy {
                     max_apr: 10000,
                     max_term: 365 * 86400,
@@ -165,9 +175,10 @@ impl F {
                 market_factory: dependencies.clone(),
                 registry: dependencies.clone(),
                 depth: 1,
-            },),
+            },
         );
         Self {
+            id,
             e,
             market,
             dependencies,
@@ -182,7 +193,8 @@ impl F {
         DependenciesClient::new(&self.e, &self.dependencies)
     }
     fn open(&self) {
-        self.client().open_position(&self.holder, &10000, &9000);
+        self.client()
+            .open_position(&self.id, &self.holder, &10000, &9000);
     }
 }
 
@@ -195,16 +207,19 @@ impl F {
 fn opening_records_fixed_repurchase_price_and_payout_arguments() {
     let f = F::new();
     f.open();
-    let p = f.client().position(&f.holder).unwrap();
+    let p = f.client().position(&f.id, &f.holder).unwrap();
     assert_eq!(p.principal, 9000);
     assert_eq!(p.due, 9090);
     assert_eq!(p.opened, 1000);
     assert_eq!(f.mock().accounting(), (9000, 0, 9090));
-    assert!(f.client().check_position(&f.holder));
-    f.client().open_position(&f.holder, &10000, &10);
-    assert_eq!(f.client().position(&f.holder).unwrap().principal, 9010);
-    assert_eq!(f.client().debtOf(&f.holder), 9010);
-    assert_eq!(f.client().position(&f.holder).unwrap().due, 9101);
+    assert!(f.client().check_position(&f.id, &f.holder));
+    f.client().open_position(&f.id, &f.holder, &10000, &10);
+    assert_eq!(
+        f.client().position(&f.id, &f.holder).unwrap().principal,
+        9010
+    );
+    assert_eq!(f.client().debtOf(&f.id, &f.holder), 9010);
+    assert_eq!(f.client().position(&f.id, &f.holder).unwrap().due, 9101);
 }
 
 // [NAV 진입 거부] 하한 미달·비정상 값·피드 오류는 첫/추가 차입을 막고 포지션·지급 기록을 보존한다.
@@ -222,17 +237,20 @@ fn unavailable_nav_blocks_first_and_additional_draws_without_state_changes() {
                 f.open();
             }
             f.mock().set_nav(&price, &available);
-            let before = (f.client().position(&f.holder), f.mock().accounting());
-            assert!(!f.client().navAboveFloor());
+            let before = (f.client().position(&f.id, &f.holder), f.mock().accounting());
+            assert!(!f.client().navAboveFloor(&f.id));
             assert_eq!(
-                f.client().try_open_position(&f.holder, &10000, &10),
+                f.client().try_open_position(&f.id, &f.holder, &10000, &10),
                 Err(Ok(Error::NavUnavailable.into()))
             );
             assert_eq!(
-                (f.client().position(&f.holder), f.mock().accounting()),
+                (f.client().position(&f.id, &f.holder), f.mock().accounting()),
                 before
             );
-            assert_eq!(f.client().borrower(), existing.then(|| f.holder.clone()));
+            assert_eq!(
+                f.client().borrower(&f.id),
+                existing.then(|| f.holder.clone())
+            );
         }
     }
 }
@@ -242,10 +260,13 @@ fn unavailable_nav_blocks_first_and_additional_draws_without_state_changes() {
 fn nav_at_floor_allows_first_and_additional_draws() {
     let f = F::new();
     f.mock().set_nav(&9_500_000, &true);
-    assert!(f.client().navAboveFloor());
+    assert!(f.client().navAboveFloor(&f.id));
     f.open();
-    f.client().open_position(&f.holder, &10000, &10);
-    assert_eq!(f.client().position(&f.holder).unwrap().principal, 9010);
+    f.client().open_position(&f.id, &f.holder, &10000, &10);
+    assert_eq!(
+        f.client().position(&f.id, &f.holder).unwrap().principal,
+        9010
+    );
 }
 
 // [NAV 장애와 출구 분리] 피드 조회가 실패해도 고정 1:1 건전성 검사와 만기 전액 상환은 가능하다.
@@ -254,11 +275,11 @@ fn health_and_maturity_repayment_do_not_depend_on_nav() {
     let f = F::new();
     f.open();
     f.mock().set_nav(&0, &false);
-    assert!(!f.client().navAboveFloor());
-    assert!(f.client().check_account_status(&f.holder));
+    assert!(!f.client().navAboveFloor(&f.id));
+    assert!(f.client().check_account_status(&f.id, &f.holder));
     f.e.ledger().set_timestamp(f.maturity);
-    assert_eq!(f.client().repay(&f.holder, &f.holder), 9090);
-    assert!(f.client().position(&f.holder).is_none());
+    assert_eq!(f.client().repay(&f.id, &f.holder, &f.holder), 9090);
+    assert!(f.client().position(&f.id, &f.holder).is_none());
 }
 
 // [유형: 만기 후 상환]
@@ -271,13 +292,13 @@ fn repayment_after_maturity_uses_fixed_due_and_rejects_double_payment() {
     let f = F::new();
     f.open();
     f.e.ledger().set_timestamp(f.maturity + 100 * DAY);
-    assert_eq!(f.client().debtOf(&f.holder), 9090);
-    f.client().repay(&f.holder, &f.holder);
-    assert_eq!(f.client().debtOf(&f.holder), 0);
+    assert_eq!(f.client().debtOf(&f.id, &f.holder), 9090);
+    f.client().repay(&f.id, &f.holder, &f.holder);
+    assert_eq!(f.client().debtOf(&f.id, &f.holder), 0);
     assert_eq!(f.mock().allocation(&f.market), 0);
     assert_eq!(f.mock().accounting(), (9000, 9090, 0));
     assert_eq!(
-        f.client().try_repay(&f.holder, &f.holder),
+        f.client().try_repay(&f.id, &f.holder, &f.holder),
         Err(Ok(Error::NoDebt.into()))
     );
 }
@@ -293,15 +314,15 @@ fn missing_authorization_rejects_open_and_repay() {
     f.e.mock_auths(&[]);
     assert!(f
         .client()
-        .try_open_position(&f.holder, &10000, &9000)
+        .try_open_position(&f.id, &f.holder, &10000, &9000)
         .is_err());
-    assert!(f.client().position(&f.holder).is_none());
+    assert!(f.client().position(&f.id, &f.holder).is_none());
     f.e.mock_all_auths();
     f.open();
     f.e.mock_auths(&[]);
-    let before = f.client().position(&f.holder);
-    assert!(f.client().try_repay(&f.holder, &f.holder).is_err());
-    assert_eq!(f.client().position(&f.holder), before);
+    let before = f.client().position(&f.id, &f.holder);
+    assert!(f.client().try_repay(&f.id, &f.holder, &f.holder).is_err());
+    assert_eq!(f.client().position(&f.id, &f.holder), before);
     assert_eq!(f.mock().accounting(), (9000, 0, 9090));
 }
 
@@ -310,7 +331,7 @@ fn missing_authorization_rejects_open_and_repay() {
 fn is_matured_tracks_time_without_a_controller_or_position_transition() {
     let f = F::new();
     f.open();
-    let before = f.client().position(&f.holder);
+    let before = f.client().position(&f.id, &f.holder);
     f.e.mock_auths(&[]);
     for (at, expected) in [
         (f.maturity - 1, false),
@@ -318,10 +339,10 @@ fn is_matured_tracks_time_without_a_controller_or_position_transition() {
         (f.maturity + 365 * DAY, true),
     ] {
         f.e.ledger().set_timestamp(at);
-        assert_eq!(f.client().isMatured(), expected);
-        assert_eq!(f.client().position(&f.holder), before);
+        assert_eq!(f.client().isMatured(&f.id), expected);
+        assert_eq!(f.client().position(&f.id, &f.holder), before);
     }
-    assert_eq!(f.client().debtOf(&f.holder), 9090);
+    assert_eq!(f.client().debtOf(&f.id, &f.holder), 9090);
 }
 
 // [신규·추가 차입 경계] 만기부터 모든 차입을 거부하고 기존 포지션과 지급 장부를 보존한다.
@@ -332,15 +353,16 @@ fn maturity_rejects_first_and_additional_draws() {
         if existing {
             f.open();
         }
-        let position = f.client().position(&f.holder);
+        let position = f.client().position(&f.id, &f.holder);
         let accounting = f.mock().accounting();
         for at in [f.maturity, f.maturity + 365 * DAY] {
             f.e.ledger().set_timestamp(at);
             assert_eq!(
-                f.client().try_open_position(&f.holder, &10000, &9000),
+                f.client()
+                    .try_open_position(&f.id, &f.holder, &10000, &9000),
                 Err(Ok(Error::Maturity.into()))
             );
-            assert_eq!(f.client().position(&f.holder), position);
+            assert_eq!(f.client().position(&f.id, &f.holder), position);
             assert_eq!(f.mock().accounting(), accounting);
         }
     }
@@ -354,58 +376,37 @@ fn repayment_opens_at_exact_maturity_without_a_grace_period() {
     let payer = Address::generate(&f.e);
     f.e.ledger().set_timestamp(f.maturity - 1);
     assert_eq!(
-        f.client().try_repay(&f.holder, &payer),
+        f.client().try_repay(&f.id, &f.holder, &payer),
         Err(Ok(Error::NotMatured.into()))
     );
     assert_eq!(f.mock().accounting(), (9000, 0, 9090));
     f.e.ledger().set_timestamp(f.maturity);
-    assert_eq!(f.client().repay(&f.holder, &payer), 9090);
-    assert!(f.client().position(&f.holder).is_none());
-    assert_eq!(f.client().debtOf(&f.holder), 0);
+    assert_eq!(f.client().repay(&f.id, &f.holder, &payer), 9090);
+    assert!(f.client().position(&f.id, &f.holder).is_none());
+    assert_eq!(f.client().debtOf(&f.id, &f.holder), 0);
     assert_eq!(f.mock().accounting(), (9000, 9090, 0));
 }
 
-// [유형: TTL]
-// 검증 대상: keep_alive는 서명 없이 지정 보유자의 포지션과 인스턴스 TTL을 연장한다.
-// 사전 조건: 실제 포지션과 TTL 격리 검사용 별도 저장 항목을 준비하고 원장을 진행한다.
-// 실행: 승인 없이 한 보유자의 keep_alive만 호출한다.
-// 기대 결과: 요청한 포지션과 인스턴스는 500,000원장이 되며 다른 포지션의 남은 TTL은 그대로다.
+// 한 마켓의 장부를 다른 주소로 읽거나 대신 종료할 수 없어야 함
 #[test]
-fn keep_alive_extends_only_the_requested_position_and_instance() {
-    use soroban_sdk::testutils::storage::{Instance, Persistent};
+fn market_loan_is_bound_to_the_borrower_until_close() {
     let f = F::new();
-    f.open();
     let other = Address::generate(&f.e);
-    // 단일 차입자 정책과 독립적으로 저장 키 간 TTL 격리만 검증한다.
-    let fixture = f.client().position(&f.holder).unwrap();
-    f.e.as_contract(&f.market, || save(&f.e, &other, &fixture));
-    f.e.ledger()
-        .set_sequence_number(f.e.ledger().sequence() + 420000);
-    let other_before = f.e.as_contract(&f.market, || {
-        f.e.storage()
-            .persistent()
-            .get_ttl(&Key::Position(other.clone()))
-    });
-    f.e.mock_auths(&[]);
-    f.client().keep_alive(&f.holder);
+    f.open();
+    let m = f.client();
+    let before = m.position(&f.id, &f.holder).unwrap();
+    assert!(m.position(&f.id, &other).is_none());
+    assert_eq!(m.debtOf(&f.id, &other), 0);
+    f.e.ledger().set_timestamp(f.maturity);
+    assert_eq!(
+        m.try_repay(&f.id, &other, &f.holder),
+        Err(Ok(Error::NoDebt.into()))
+    );
+    assert_eq!(m.position(&f.id, &f.holder), Some(before));
+    assert_eq!(m.repay(&f.id, &f.holder, &other), 9090);
+    assert_eq!(m.borrower(&f.id), Some(f.holder.clone()));
     f.e.as_contract(&f.market, || {
-        assert_eq!(
-            f.e.storage()
-                .persistent()
-                .get_ttl(&Key::Position(f.holder.clone())),
-            500000
-        );
-        for key in [
-            Key::LastDraw(f.holder.clone()),
-            Key::PrincipalTimesStart(f.holder.clone()),
-        ] {
-            assert_eq!(f.e.storage().persistent().get_ttl(&key), 500_000);
-        }
-        assert_eq!(f.e.storage().instance().get_ttl(), 500000);
-        assert_eq!(
-            f.e.storage().persistent().get_ttl(&Key::Position(other)),
-            other_before
-        );
+        assert!(load(&f.e, &f.id).loan(&f.holder).is_none())
     });
 }
 
@@ -417,13 +418,15 @@ fn seizure_in_progress_rejects_repayment() {
     f.open();
     f.e.ledger().set_timestamp(f.maturity);
     f.e.as_contract(&f.market, || {
-        f.e.storage().instance().set(&Key::Seizing, &true)
+        f.e.storage()
+            .temporary()
+            .set(&Key::Seizing(f.id.clone()), &true)
     });
     assert_eq!(
-        f.client().try_repay(&f.holder, &f.holder),
+        f.client().try_repay(&f.id, &f.holder, &f.holder),
         Err(Ok(Error::SeizureInProgress.into()))
     );
-    assert_eq!(f.client().debtOf(&f.holder), 9090);
+    assert_eq!(f.client().debtOf(&f.id, &f.holder), 9090);
     assert_eq!(f.mock().accounting(), (9000, 0, 9090));
 }
 
@@ -444,15 +447,16 @@ fn health_uses_strict_cross_products_without_rounding_or_overflow() {
         (i128::MAX, i128::MAX, 9999, false),
     ] {
         f.e.as_contract(&f.market, || {
-            let mut c = cfg(&f.e);
-            c.params.borrow_ltv = ltv;
-            f.e.storage().instance().set(&Key::Config, &c);
-            let mut p = read(&f.e, &f.holder).unwrap();
-            p.due = due;
-            save(&f.e, &f.holder, &p);
+            let mut row = load(&f.e, &f.id);
+            row.config.params.borrow_ltv = ltv;
+            let crate::storage::LoanState::Active(l) = &mut row.loan else {
+                panic!()
+            };
+            l.position.due = due;
+            save(&f.e, &f.id, &row);
         });
         f.mock().set_allocation(&value);
-        assert_eq!(f.client().check_account_status(&f.holder), expected);
+        assert_eq!(f.client().check_account_status(&f.id, &f.holder), expected);
     }
 }
 
@@ -466,12 +470,12 @@ fn health_uses_strict_cross_products_without_rounding_or_overflow() {
 fn constructor_rejects_unsafe_liquidation_terms_and_exposes_deadlines() {
     extern crate std;
     let f = F::new();
-    assert_eq!(f.client().liquidation_opens_at(), f.maturity + DAY);
+    assert_eq!(f.client().liquidation_opens_at(&f.id), f.maturity + DAY);
     assert_eq!(
-        f.client().public_liquidation_opens_at(),
+        f.client().public_liquidation_opens_at(&f.id),
         f.maturity + 2 * DAY
     );
-    let good = f.client().config();
+    let good = f.client().config(&f.id);
     let cases: [fn(&mut MarketTerms); 7] = [
         |t| t.liquidation_discount_bps = 0,
         |t| t.liquidation_discount_bps = MAX_LIQUIDATION_DISCOUNT_BPS + 1,
@@ -485,7 +489,7 @@ fn constructor_rejects_unsafe_liquidation_terms_and_exposes_deadlines() {
         let mut config = good.clone();
         change(&mut config.params);
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            f.e.register(RepoMarket, (config,))
+            f.client().create(&Address::generate(&f.e), &config)
         }));
         assert!(result.is_err());
     }
@@ -493,11 +497,12 @@ fn constructor_rejects_unsafe_liquidation_terms_and_exposes_deadlines() {
     edge.params.liquidation_discount_bps = 500;
     edge.params.grace_period = MAX_PERIOD;
     edge.params.lender_priority_period = MAX_PERIOD;
-    let market = f.e.register(RepoMarket, (edge.clone(),));
+    let market = f.e.register(RepoMarket, (edge.market_factory.clone(),));
     let client = RepoMarketClient::new(&f.e, &market);
-    assert_eq!(client.config(), edge);
+    client.create(&f.id, &edge);
+    assert_eq!(client.config(&f.id), edge);
     assert_eq!(
-        client.public_liquidation_opens_at(),
+        client.public_liquidation_opens_at(&f.id),
         f.maturity + 2 * MAX_PERIOD
     );
 }

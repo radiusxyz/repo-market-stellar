@@ -2,7 +2,6 @@
 use super::*;
 use radius_lending_vault::LendingVaultClient;
 use radius_nav_oracle::{Error as OracleError, NavOracleClient};
-use radius_repo_market::RepoMarketClient;
 
 // 관리자 전환은 기존 하위·상위 마켓 모두에 반영되고 불변 floor는 유지된다.
 // 낮은 가격에서 예치·차입은 전체 취소되며, 승인된 정상 가격원으로 돌아오면 재개된다.
@@ -84,7 +83,7 @@ fn wasm_source_switch_reaches_existing_markets_and_preserves_floor() {
             &terms.maturity
         )
         .is_err());
-    assert_eq!(RepoMarketClient::new(&f.e, &upper).position(&f.b), None);
+    assert_eq!(f.market_at(&upper).position(&f.b), None);
     oracle.set_active_source(&initial);
     RepoRouterClient::new(&f.e, &f.router).open(
         &f.b,

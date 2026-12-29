@@ -136,13 +136,13 @@ fn local_margin_cash_settlement_and_no_replay() {
     let payments = [MockAuthInvoke {
         contract: &f.lv,
         fn_name: "settle_direct",
-        args: (&req, &preview, 91000i128).into_val(&f.e),
+        args: (&f.m, &req, &preview, 91000i128).into_val(&f.e),
         sub_invokes: &transfers,
     }];
     let settlements = [MockAuthInvoke {
-        contract: &f.m,
+        contract: &f.engine,
         fn_name: "settle_direct",
-        args: (&req,).into_val(&f.e),
+        args: (&f.m, &req).into_val(&f.e),
         sub_invokes: &payments,
     }];
     let root = MockAuthInvoke {
@@ -317,7 +317,7 @@ fn local_deferred_fee_and_release_after_liquidation() {
     let t = f.market().config().params;
     let (market, lv) = f.create(&t);
     let v = radius_lending_vault::LendingVaultClient::new(&f.e, &lv);
-    let m = radius_repo_market::RepoMarketClient::new(&f.e, &market);
+    let m = f.market_at(&market);
     let r = RepoRouterClient::new(&f.e, &f.router);
     v.deposit(&20000, &f.b, &f.b, &f.b);
     r.open(&f.a, &market, &10000, &10000, &9000, &t.maturity);
@@ -401,7 +401,7 @@ fn three_levels_reprice_after_collateral_loss_and_recovery() {
     f.share_vault(&f.third, &lv2);
     r.open(&f.third, &m3, &pledged, &pledged, &8000, &t.maturity);
     let bottom = token::StellarAssetClient::new(&f.e, &f.coll);
-    let third = radius_repo_market::RepoMarketClient::new(&f.e, &m3);
+    let third = f.market_at(&m3);
     assert_eq!(third.liquidation_status(&f.third).collateral_value, 10000);
     // 1단계 현금을 모두 인출 가능한 범위에서 줄여 손실이 상위 마켓으로 전파되도록 함
     let lv = radius_lending_vault::LendingVaultClient::new(&f.e, &f.lv);
@@ -423,7 +423,7 @@ fn three_levels_reprice_after_collateral_loss_and_recovery() {
     req.max_cash = 0;
     let q = r.liquidate(&m3, &req);
     assert_eq!((q.lower_cash, q.cash, q.seized), (8080, 0, 0));
-    let second = radius_repo_market::RepoMarketClient::new(&f.e, &m2);
+    let second = f.market_at(&m2);
     assert_eq!(second.position(&f.b).unwrap().due, 8989);
     assert_eq!(f.market().position(&f.a).unwrap().due, 9090);
     assert_eq!(second.repay(&f.b, &f.b), 8989);
@@ -467,10 +467,7 @@ fn collateral_cap_preserves_existing_market_and_applies_to_new_levels() {
     let (m, lv) = f.create(&terms);
     pc.set_liquidation_ltv_cap(&f.coll, &Some(9400));
     assert_eq!(f.market().liquidation_threshold(&f.a), 9500);
-    assert_eq!(
-        radius_repo_market::RepoMarketClient::new(&f.e, &m).liquidation_threshold(&f.a),
-        9600
-    );
+    assert_eq!(f.market_at(&m).liquidation_threshold(&f.a), 9600);
     terms.collateral = lv;
     terms.collateral_market = Some(m);
     terms.borrow_ltv = 9100;

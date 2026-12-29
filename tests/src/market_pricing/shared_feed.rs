@@ -4,7 +4,6 @@ use integration_price::{IntegrationPrice, IntegrationPriceClient};
 use radius_lending_vault::LendingVaultClient;
 use radius_price_adapter::{providers::OracleBackend, FeedBinding, OracleAsset, OracleConfig};
 use radius_price_feed_adapter::{FeedAsset, FeedConfig};
-use radius_repo_market::RepoMarketClient;
 use radius_repo_types::{LiquidationRequest, Trigger};
 
 const MAX_AGE: u64 = 3 * DAY;
@@ -74,7 +73,7 @@ fn shared_market(f: &F) -> (Address, Address, Address, Address) {
     terms.maturity += 1;
     let (id, vault) = f.create(&terms);
     let lv = LendingVaultClient::new(e, &vault);
-    let market = RepoMarketClient::new(e, &id);
+    let market = f.market_at(&id);
     assert_eq!(lv.nav_policy().adapter, oracle);
     assert_eq!(market.config().params.adapter, adapter);
     lv.deposit(&100_000, &f.b, &f.b, &f.b);
@@ -90,7 +89,7 @@ fn one_update_controls_nav_and_health_only_for_new_markets() {
     let (id, vault, feed, usdm1) = shared_market(&f);
     let price = IntegrationPriceClient::new(e, &feed);
     let lv = LendingVaultClient::new(e, &vault);
-    let market = RepoMarketClient::new(e, &id);
+    let market = f.market_at(&id);
     let router = RepoRouterClient::new(e, &f.router);
     let terms = market.config().params;
     let initial = market.position_health(&f.a);

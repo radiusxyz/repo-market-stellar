@@ -16,7 +16,7 @@
 | unlock(market) | 해당 마켓의 잠금 지분을 자유 지분으로 전환 |
 | allocation / allocations / unencumbered | 현재 기초 자산 환산액을 내림 조회 |
 | allocated_shares / free_shares / balance / total_supply | CV 지분 수량 조회 |
-| seize(market, recipient, amount) | 마켓 배정 한도에서 지분 소각·기초 자산 전송, 현재 Market 청산 진입점은 미지원 |
+| seize(market, recipient, amount) | 등록된 공통 엔진 승인 후 해당 ID의 배정 한도에서 지분 소각·기초 자산 전송 |
 
 ## 환산과 회계
 
@@ -54,7 +54,7 @@
 ## Ethereum과 남는 차이
 
 - EVC sub-account 대신 owner/asset별 CV 사용
-- Market별 지분 잠금 장부와 Router 최종 검사 유지
+- 마켓 ID별 지분 잠금 장부와 Router 최종 검사 유지
 - 상위 단계의 LV 지분도 CV로 감싸며 EVC 직접 담보 등록은 도입하지 않음
 - 예치·출금의 수량 기반 API 유지, 별도 mint(shares)·수령자 지정·allowance 인터페이스 미제공
 - 기존 배포의 자산 회계 저장 구조와 비호환, 신규 CV·연결 Factory·Router 배포 필요

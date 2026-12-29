@@ -523,7 +523,7 @@ fn pledged_shares_limit_receivables_to_lower_collateral() {
         &8900,
         &terms.maturity,
     );
-    let upper = radius_repo_market::RepoMarketClient::new(&f.e, &market);
+    let upper = f.market_at(&market);
     let initial = upper.liquidation_status(&f.b);
     assert_eq!(initial.collateral_value, 10000);
     assert!(!initial.liquidatable);

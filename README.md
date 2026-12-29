@@ -17,7 +17,7 @@ The EVM version of [repo-market](https://github.com/radiusxyz/repo-market) uses 
 |---|---|---|
 | Schedule a check | [`borrow`](https://github.com/radiusxyz/repo-market/blob/6acd39b2970518b07f6bade1cbc3ade40a59b0b7/src/market/modules/MarketBorrowing.sol#L51-L72) calls back into the active EVC to request a check. The market guards `borrow` itself with `nonReentrant`. | The router collects affected markets before and after the draw. Each vault call returns before the router asks a market to read that vault. |
 | Combine actions | The EVC runs [`checkAccountStatus`](https://github.com/radiusxyz/repo-market/blob/6acd39b2970518b07f6bade1cbc3ade40a59b0b7/src/market/Market.sol#L186-L201) at the end of a call or batch. | `RepoRouter.open` bundles a draw into one invocation. For custom sequences, `RepoRouter.batch` accepts 1–16 supported actions. The router sets this limit. |
-| Authorize a draw | The market borrows on behalf of the account identified by the EVC. | Both [`lock`](contracts/collateral_vault/src/contract.rs#L255-L266) and [`open_position`](contracts/repo_market/src/contract.rs#L64-L70) use `require_auth` to verify the configured router and the holder. |
+| Authorize a draw | The market borrows on behalf of the account identified by the EVC. | Both [`lock`](contracts/collateral_vault/src/contract.rs#L255-L266) and [`open_position`](contracts/repo_market/src/contract.rs) use `require_auth` to verify the configured router and the holder. |
 
 ## Architecture
 
@@ -25,7 +25,7 @@ The lender funds the lending vault. The borrower pledges assets in a separate co
 
 [Lender view](#lender-view) · [Borrower view](#borrower-view) · [One draw, in call order](#one-draw-in-call-order)
 
-![One repo market from creation to repayment. MarketFactory deploys RepoMarket and LendingVault together. RepoRouter coordinates the borrower’s collateral vault and the market. LendingVault pays the borrower directly.](.github/diagrams/architecture.svg)
+![One repo market from creation to repayment. MarketFactory creates an entry in the shared RepoMarket and deploys a dedicated LendingVault. RepoRouter coordinates the borrower’s collateral vault and the market. LendingVault pays the borrower directly.](.github/diagrams/architecture.svg)
 
 **How to read the three maps**
 
@@ -37,7 +37,7 @@ The lender funds the lending vault. The borrower pledges assets in a separate co
 
 Each map spans several transactions. A green arrow from `LendingVault` to the borrower shows payment of the loan principal. It does not imply a callback into the borrower.
 
-- **Markets.** An approved `MarketFactory` deploys a `RepoMarket` and a `LendingVault` together. The market tracks debt and maturity. The vault holds cash and issues shares. `MarketRegistry` records which factory created each pair.
+- **Markets.** Each approved `MarketFactory` deploys one shared `RepoMarket` per code version. Each market has a separate persistent entry, keyed by ID, and its own `LendingVault` for cash and shares. `MarketRegistry` records the factory, engine and vault for that ID.
 - **Collateral.** `CollateralVaultFactory` deploys one vault per owner and collateral asset. A vault can lock separate portions of its shares for different markets.
 - **Router.** `RepoRouter` can deposit collateral, lock shares, draw cash and check every affected position in one transaction. If any check fails, the entire transaction rolls back.
 - **Config.** `ProtocolConfig` sets lending policies, collateral profiles and loan-to-value (LTV) limits by depth. The factory copies the applicable terms into each new market. Changing the defaults leaves existing terms in place.
@@ -45,7 +45,7 @@ Each map spans several transactions. A green arrow from `LendingVault` to the bo
 
 ### Lender view
 
-The lender interacts directly with [`LendingVault`](contracts/lending_vault/src/contract.rs) to fund the market and redeem shares. Only the market can instruct the vault to pay out a loan or settle a debt.
+The lender interacts directly with [`LendingVault`](contracts/lending_vault/src/contract.rs) to fund the market and redeem shares. The vault requires the configured engine’s authorization and a matching market ID to pay out or settle a debt.
 
 ![The lender creates a market through MarketFactory and deposits cash into LendingVault. RepoMarket directs the vault to pay the borrower and collect repayment.](.github/diagrams/architecture-lender.svg)
 
@@ -66,7 +66,7 @@ The borrower holds collateral in a [`CollateralVault`](contracts/collateral_vaul
 
 ![RepoRouter.open locks collateral, opens the position, syncs the vault and checks affected markets. Each step returns before the next begins.](.github/diagrams/call-order.svg)
 
-For a draw with new collateral, `CollateralVault.lock` has already returned when `RepoMarket.open_position` reads `CollateralVault.allocation`. After the market returns, the router syncs the vault and calls [`check_account_status`](contracts/repo_router/src/validation.rs#L60-L69) for each affected market. If any check fails, the lock, debt and cash transfer all roll back together.
+For a draw with new collateral, `CollateralVault.lock` has already returned when `RepoMarket.open_position` reads `CollateralVault.allocation`. After the market returns, the router syncs the vault and calls [`check_account_status`](contracts/repo_router/src/validation.rs) for each affected market. If any check fails, the lock, debt and cash transfer all roll back together.
 
 ## How a market works
 
@@ -75,15 +75,17 @@ For a draw with new collateral, `CollateralVault.lock` has already returned when
 - **Create.** The lender authorizes `MarketFactory.create_market(request)`. The request can name a borrower. Otherwise, the first successful draw fixes the borrower for the life of the market.
 - **Fund.** Only the designated lender can deposit cash into `LendingVault`. Each deposit issues `rlVault` shares to that lender.
 - **Draw.** The borrower prepares a collateral vault and calls `RepoRouter.open`. The first draw must meet both the minimum principal and the minimum fraction of available cash. Later draws can reuse locked collateral or add more.
-- **Accrue interest.** Each draw earns simple interest from its own draw time to maturity, using the market's ACT/360 or ACT/365 basis. `debtOf(account)` reports debt accrued so far. `position(account).due` gives the full amount due at maturity.
-- **Repay.** At the exact maturity timestamp, deposits and draws close, interest stops and full repayment opens. Any payer can authorize `RepoMarket.repay(account, payer)`. Early and partial repayment are unsupported.
+- **Accrue interest.** Each draw earns simple interest from its own draw time to maturity, using the market's ACT/360 or ACT/365 basis. `debtOf(market_id, account)` reports debt accrued so far. `position(market_id, account).due` gives the full amount due at maturity.
+- **Repay.** At the exact maturity timestamp, deposits and draws close, interest stops and full repayment opens. Any payer can authorize `RepoMarket.repay(market_id, account, payer)`. Early and partial repayment are unsupported.
 - **Exit.** Repayment clears the position and unlocks that market's collateral. The borrower can then withdraw the released assets. The lender can redeem vault shares for available cash, including interest net of protocol fees.
 
-If the protocol fee transfer fails, the vault sets the fee aside and repayment still completes. Anyone can call `RepoMarket.collect_fees()` to retry payment to the original recipient.
+If the protocol fee transfer fails, the vault sets the fee aside and repayment still completes. Anyone can call `RepoMarket.collect_fees(market_id)` to retry payment to the original recipient.
 
 ### Market terms
 
-The [creation request](packages/repo_types/src/lib.rs) has eleven fields. `MarketFactory.create_market` returns the market and lending vault addresses together.
+The [creation request](packages/repo_types/src/lib.rs) has eleven fields. `MarketFactory.create_market` returns `(market_id, lending_vault)`. The ID has the Stellar address format and serves as a storage key. Resolve the callable address with `MarketFactory.market_engine(market_id)` or `market_info(market_id).engine` before invoking the engine. Pass the same ID as the first argument to market operations and use it to filter events.
+
+**Deployment compatibility.** This ABI requires a fresh deployment of the connected contracts and updated client bindings. Existing deployments keep their original ABI and balances. New code versions leave earlier markets on their original engine. The [isolation tests](tests/src/singleton.rs) cover cross-market authorization and the [TTL tests](tests/src/ttl.rs) cover independent renewal and restoration.
 
 | Fields | How to set them |
 |---|---|
@@ -144,13 +146,13 @@ A wallet marked Approved in WisdomTree Connect does not establish either on-chai
 
 **Liquidation eligibility is evaluated per market.** After an issuer clawback, anyone can call `RepoRouter.sync_and_assess(holder, collateral)`. It syncs the vault, absorbs the shortfall with free collateral and checks all allocations if a loss remains. The SAC does not call the router automatically.
 
-- `RepoMarket.liquidation_status(holder)` compares P2 with the current allocation value in cash units. The position crosses its LLTV when `P2 × 10,000 > collateral_value × liquidation_ltv`. Equality stays within the threshold. Outstanding debt with zero allocated collateral qualifies.
+- `RepoMarket.liquidation_status(market_id, holder)` compares P2 with the current allocation value in cash units. The position crosses its LLTV when `P2 × 10,000 > collateral_value × liquidation_ltv`. Equality stays within the threshold. Outstanding debt with zero allocated collateral qualifies.
 - A failed market evaluation returns an unavailable entry in the router report. Retry with `assess_vault` after prices recover or if the vault was already synced. An empty report from `sync_and_assess` means no new allocation loss triggered a check.
 - The [two-market test](tests/src/vault_connector/clawback.rs) covers separate thresholds, debt preservation and full collateral loss.
 
 **Direct liquidation runs through the router.** The administrator can set a base collateral LLTV cap. The lender chooses a fixed threshold within that cap and the discount limit. New re-pledge markets must inherit the threshold and meet the current cap. Existing markets retain their terms.
 
-1. Read `RepoMarket.position_health(holder)` for both limits and health factors. Use `RepoRouter.preview_liquidation(market, request)` to estimate payment and seizure.
+1. Read `RepoMarket.position_health(market_id, holder)` for both limits and health factors. Use `RepoRouter.preview_liquidation(market, request)` to estimate payment and seizure.
 2. The liquidator authorizes `RepoRouter.liquidate(market, request)` with a recipient, maximum cash, maximum shares and minimum collateral receipt. The router verifies the market and the market recalculates the quote. Margin breaches bypass lender priority. For nonpayment, the lender can act after the grace period and eligible third parties after the priority period.
 3. Withdraw available lower-vault cash first. Cover the balance with current-market shares and cash. Transfer collateral only up to the allocation, release the remainder and close the position atomically. A failed fee transfer becomes a deferred fee.
 
@@ -160,7 +162,7 @@ An exhausted allocation still requires full payment. The legacy market entry poi
 
 | Folder | Contents |
 |---|---|
-| [`market_factory`](contracts/market_factory/), [`market_registry`](contracts/market_registry/) | Market and lending vault deployment, factory approval and share provenance |
+| [`market_factory`](contracts/market_factory/), [`market_registry`](contracts/market_registry/) | Market ID registration, versioned engine and vault deployment, factory approval and share provenance |
 | [`repo_market`](contracts/repo_market/) | Borrower selection, debt, maturity, repayment and protocol fee collection |
 | [`repo_router`](contracts/repo_router/) | Atomic draws, top-ups, collateral exits and batches of up to 16 actions |
 | [`collateral_vault_factory`](contracts/collateral_vault_factory/), [`collateral_vault`](contracts/collateral_vault/) | Owner and asset lookup, custody, share accounting and market allocations |

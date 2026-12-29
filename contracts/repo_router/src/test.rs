@@ -93,6 +93,7 @@ impl MockServices {
         assert_eq!(market, e.current_contract_address());
         let c = cfg(&e);
         Some(MarketRecord {
+            engine: market.clone(),
             lending_vault: c.lending_vault,
             collateral: c.params.collateral,
             cash: c.params.asset,
@@ -100,7 +101,7 @@ impl MockServices {
             maturity: c.params.maturity,
         })
     }
-    pub fn config(e: Env) -> MarketConfig {
+    pub fn config(e: Env, _market: Address) -> MarketConfig {
         record(&e, "config");
         cfg(&e)
     }
@@ -151,7 +152,13 @@ impl MockServices {
         assert_eq!(market, e.current_contract_address());
         e.storage().instance().get(&MockKey::Locked).unwrap_or(0)
     }
-    pub fn open_position(e: Env, _holder: Address, collateral: i128, principal: i128) {
+    pub fn open_position(
+        e: Env,
+        _market: Address,
+        _holder: Address,
+        collateral: i128,
+        principal: i128,
+    ) {
         record(&e, "open");
         let locked: i128 = e.storage().instance().get(&MockKey::Locked).unwrap();
         assert_eq!(collateral, locked);
@@ -164,7 +171,7 @@ impl MockServices {
     pub fn sync_balance(_e: Env) -> (i128, i128) {
         (0, 0)
     }
-    pub fn check_account_status(e: Env, _holder: Address) -> bool {
+    pub fn check_account_status(e: Env, _market: Address, _holder: Address) -> bool {
         record(&e, "check");
         // 최종 검사를 제거한 경우에도 발견할 수 있도록, 앞선 상태 변경 후 false를 반환한다.
         e.storage()
@@ -173,7 +180,7 @@ impl MockServices {
             .unwrap()
             != 4
     }
-    pub fn position(e: Env, _holder: Address) -> Option<Position> {
+    pub fn position(e: Env, _market: Address, _holder: Address) -> Option<Position> {
         record(&e, "position");
         if !e
             .storage()
@@ -297,6 +304,7 @@ fn mock_open_records_required_checks_and_call_order() {
         "deposit",
         "lock",
         "open",
+        "market_info",
         "check",
         "pause",
         "eligible",
@@ -322,6 +330,7 @@ fn mock_zero_deposit_skips_only_the_deposit_call() {
         "vault_of",
         "lock",
         "open",
+        "market_info",
         "check",
         "pause",
         "eligible",

@@ -12,6 +12,7 @@ pub struct FactoryProposal {
 }
 #[contractevent]
 pub struct MarketRegistered {
+    pub engine: Address,
     pub market: Address,
     pub factory: Address,
     pub lending_vault: Address,

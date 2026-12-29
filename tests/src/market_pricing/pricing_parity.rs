@@ -3,7 +3,6 @@
 use super::*;
 use radius_fixed_price_adapter::FixedPriceAdapterClient;
 use radius_lending_vault::LendingVaultClient;
-use radius_repo_market::RepoMarketClient;
 use radius_repo_types::Error;
 
 fn nav_config(f: &F) -> radius_price_feed_adapter::FeedConfig {
@@ -59,7 +58,7 @@ fn wasm_lending_value_accrues_net_interest_and_excludes_donations_through_redemp
         .set_fee(&1000, &Some(f.b.clone()));
     let terms = f.market().config().params;
     let (market, vault) = f.create(&terms);
-    let m = RepoMarketClient::new(&f.e, &market);
+    let m = f.market_at(&market);
     let lv = LendingVaultClient::new(&f.e, &vault);
     let cash = token::Client::new(&f.e, &f.cash);
     let adapter = FixedPriceAdapterClient::new(&f.e, &f.adapter);
@@ -171,7 +170,7 @@ fn wasm_nav_gates_first_and_additional_draws_but_preserves_health_and_exits() {
     terms.lender = f.third.clone();
     terms.borrow_ltv = 9100;
     let (market, vault) = f.create(&terms);
-    let upper = RepoMarketClient::new(&f.e, &market);
+    let upper = f.market_at(&market);
     let upper_lv = LendingVaultClient::new(&f.e, &vault);
     upper_lv.deposit(&20000, &f.third, &f.third, &f.third);
     assert_eq!(upper_lv.nav_policy(), policy);

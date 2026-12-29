@@ -7,6 +7,8 @@
 | --- | --- | --- |
 | [Vault Connector](src/vault_connector/) | `make test-vault-connector` | `make test-shared-vault` |
 | [RepoRouter와 참여 자격](src/repo_router/) | `make test-repo-router` | `make test-opening`, `make test-permissions` |
+| [공유 엔진과 ID별 권한](src/singleton.rs) | `make test-integration` | `cargo test --locked -p radius-integration-tests test::singleton::` |
+| [마켓별 수명·복원](src/ttl.rs) | `make test-integration` | `cargo test --locked -p radius-integration-tests test::ttl::` |
 | [마켓과 가격 책정](src/market_pricing/) | `make test-market-pricing` | `make test-market-creation`, `make test-pricing`, `make test-repayment` |
 
 - `make test-integration`은 WASM을 빌드한 뒤 전체 통합 테스트를 실행함

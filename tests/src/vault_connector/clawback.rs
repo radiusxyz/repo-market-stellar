@@ -1,7 +1,6 @@
 //! Vault Connector 04·05 | 실제 WASM과 로컬 SAC에서 두 대여자의 담보 손실을 검증함
 use super::*;
 use radius_collateral_vault::CollateralVaultClient;
-use radius_repo_market::RepoMarketClient;
 
 #[test]
 fn clawback_protects_both_markets_until_free_is_exhausted() {
@@ -11,7 +10,7 @@ fn clawback_protects_both_markets_until_free_is_exhausted() {
     let mut terms = a.config().params;
     terms.lender = f.third.clone();
     let (market_b, lv_b) = f.create(&terms);
-    let b = RepoMarketClient::new(&f.e, &market_b);
+    let b = f.market_at(&market_b);
     LendingClient::new(&f.e, &lv_b).deposit(&1_000, &f.third, &f.third, &f.third);
     let cv = CollateralVaultClient::new(&f.e, &f.cv);
     let issuer = token::StellarAssetClient::new(&f.e, &f.coll);
@@ -85,7 +84,7 @@ fn sync_and_assess_splits_only_excess_and_flags_only_b() {
         assert_eq!(risk.lltv_bps, limit);
         assert_eq!(risk.liquidatable, hit);
         assert_eq!(cv.allocation(id), amount);
-        let market = RepoMarketClient::new(&f.e, id);
+        let market = f.market_at(id);
         assert_eq!(market.position(&f.a).unwrap().due, due);
         assert!(!market.check_position(&f.a));
     }

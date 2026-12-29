@@ -255,6 +255,7 @@ pub struct Position {
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MarketRecord {
+    pub engine: Address,
     pub lending_vault: Address,
     // 담보 토큰 주소: 기초 SAC 또는 등록된 LendingVault 지분
     pub collateral: Address,
@@ -276,7 +277,7 @@ pub struct RegisteredMarket {
 #[contractclient(name = "MarketRegistryClient")]
 pub trait MarketRegistration {
     fn is_factory(e: Env, factory: Address) -> bool;
-    fn register(e: Env, factory: Address, market: Address);
+    fn register(e: Env, factory: Address, market: Address, engine: Address);
     fn market_info(e: Env, market: Address) -> Option<MarketRecord>;
     fn share_market(e: Env, share: Address) -> Option<Address>;
 }
@@ -496,6 +497,7 @@ pub trait Collateral {
 pub trait Lending {
     fn settle_direct(
         e: Env,
+        market: Address,
         request: LiquidationRequest,
         quote: LiquidationQuote,
         prior_cash: i128,
@@ -517,6 +519,7 @@ pub trait Lending {
     fn accruedFees(e: Env) -> i128;
     fn nav_policy(e: Env) -> NavPolicy;
     fn market(e: Env) -> Address;
+    fn engine(e: Env) -> Address;
     fn lender(e: Env) -> Address;
     fn maturity(e: Env) -> u64;
     fn available_cash(e: Env) -> i128;
@@ -529,12 +532,19 @@ pub trait Lending {
     fn convert_to_shares(e: Env, assets: i128) -> i128;
     // 지정 현금을 인출할 때 소각해야 할 지분 수량을 올림 계산한다.
     fn preview_withdraw(e: Env, assets: i128) -> i128;
-    fn pay_out(e: Env, holder: Address, principal: i128, due: i128);
-    fn settle(e: Env, holder: Address, payer: Address, paid: i128, remaining: i128);
+    fn pay_out(e: Env, market: Address, holder: Address, principal: i128, due: i128);
+    fn settle(
+        e: Env,
+        market: Address,
+        holder: Address,
+        payer: Address,
+        paid: i128,
+        remaining: i128,
+    );
     // 전송했으면 true, 수령자 전송 실패로 보류했으면 false를 반환한다.
-    fn pay_fee(e: Env, recipient: Address, amount: i128) -> bool;
+    fn pay_fee(e: Env, market: Address, recipient: Address, amount: i128) -> bool;
     fn deferred_fees(e: Env) -> i128;
-    fn claim_deferred_fee(e: Env, recipient: Address) -> i128;
+    fn claim_deferred_fee(e: Env, market: Address, recipient: Address) -> i128;
     fn deposit(e: Env, assets: i128, receiver: Address, from: Address, operator: Address) -> i128;
     fn withdraw(e: Env, assets: i128, receiver: Address, owner: Address, operator: Address)
         -> i128;
@@ -572,36 +582,42 @@ pub struct LiquidationQuote {
 
 #[contractclient(name = "MarketClient")]
 pub trait Market {
-    fn settle_direct(e: Env, request: LiquidationRequest) -> LiquidationQuote;
-    fn preview_liquidation(e: Env, request: LiquidationRequest) -> LiquidationQuote;
-    fn borrower(e: Env) -> Option<Address>;
+    fn factory(e: Env) -> Address;
+    fn create(e: Env, market: Address, config: MarketConfig);
+    fn settle_direct(e: Env, market: Address, request: LiquidationRequest) -> LiquidationQuote;
+    fn preview_liquidation(
+        e: Env,
+        market: Address,
+        request: LiquidationRequest,
+    ) -> LiquidationQuote;
+    fn borrower(e: Env, market: Address) -> Option<Address>;
     // 배포 시 고정한 설정을 조회한다.
-    fn config(e: Env) -> MarketConfig;
+    fn config(e: Env, market: Address) -> MarketConfig;
     // 보유자의 원금·만기 채무·개시 시각을 조회한다.
-    fn position(e: Env, holder: Address) -> Option<Position>;
+    fn position(e: Env, market: Address, holder: Address) -> Option<Position>;
     // Ethereum과 동일하게 현재 시각이 만기 이상인지 조회한다.
     #[allow(non_snake_case)]
-    fn isMatured(e: Env) -> bool;
+    fn isMatured(e: Env, market: Address) -> bool;
     #[allow(non_snake_case)]
-    fn navAboveFloor(e: Env) -> bool;
-    fn repay(e: Env, account: Address, payer: Address) -> i128;
+    fn navAboveFloor(e: Env, market: Address) -> bool;
+    fn repay(e: Env, market: Address, account: Address, payer: Address) -> i128;
     #[allow(non_snake_case)]
-    fn debtOf(e: Env, account: Address) -> i128;
-    fn open_position(e: Env, holder: Address, collateral: i128, principal: i128);
+    fn debtOf(e: Env, market: Address, account: Address) -> i128;
+    fn open_position(e: Env, market: Address, holder: Address, collateral: i128, principal: i128);
     // 담보를 현금 가치로 환산하여 잔여 채무가 차입 LTV 이내인지 검사한다.
-    fn check_position(e: Env, holder: Address) -> bool;
+    fn check_position(e: Env, market: Address, holder: Address) -> bool;
     // 채무가 없으면 가격 조회 없이 통과하는 계정 건전성 검사.
-    fn check_account_status(e: Env, holder: Address) -> bool;
+    fn check_account_status(e: Env, market: Address, holder: Address) -> bool;
     // 실제 담보 잔고를 동기화한 뒤 부족 여부를 이벤트로 알린다.
-    fn check_margin(e: Env, holder: Address);
-    fn liquidation_status(e: Env, holder: Address) -> LiquidationStatus;
-    fn position_health(e: Env, holder: Address) -> PositionHealth;
+    fn check_margin(e: Env, market: Address, holder: Address);
+    fn liquidation_status(e: Env, market: Address, holder: Address) -> LiquidationStatus;
+    fn position_health(e: Env, market: Address, holder: Address) -> PositionHealth;
     // 대여자가 미상환 채무를 만기 청산할 수 있는 시각
-    fn liquidation_opens_at(e: Env) -> u64;
+    fn liquidation_opens_at(e: Env, market: Address) -> u64;
     // 누구나 미상환 채무를 만기 청산할 수 있는 시각
-    fn public_liquidation_opens_at(e: Env) -> u64;
+    fn public_liquidation_opens_at(e: Env, market: Address) -> u64;
     // 지분 직접 보유 또는 본인의 지분 볼트 보유를 통해 현재 청구권자인지 확인한다.
-    fn is_claimant(e: Env, who: Address) -> bool;
+    fn is_claimant(e: Env, market: Address, who: Address) -> bool;
 }
 #[contractclient(name = "AdapterClient")]
 pub trait Adapter {

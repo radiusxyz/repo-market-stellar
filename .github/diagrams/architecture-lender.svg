@@ -30,8 +30,8 @@
 <text x="142" y="321" font-size="13.5" font-weight="500" fill="#101318" text-anchor="middle">Checks NAV on new deposits</text>
 <text x="142" y="340" font-size="13.5" font-weight="500" fill="#101318" text-anchor="middle">Limits exits to available cash</text>
 <rect x="374" y="248" width="232" height="112" rx="10" fill="#ffffff" stroke="#1456c2" stroke-width="2"/>
-<text x="490" y="278" font-size="17" font-weight="750" fill="#1456c2" text-anchor="middle">RepoMarket</text>
-<text x="490" y="302" font-size="13.5" font-weight="500" fill="#101318" text-anchor="middle">Records the borrower’s debt</text>
+<text x="490" y="278" font-size="17" font-weight="750" fill="#1456c2" text-anchor="middle">Shared RepoMarket</text>
+<text x="490" y="302" font-size="13.5" font-weight="500" fill="#101318" text-anchor="middle">Tracks debt by market ID</text>
 <text x="490" y="321" font-size="13.5" font-weight="500" fill="#101318" text-anchor="middle">Checks the collateral limit</text>
 <text x="490" y="340" font-size="13.5" font-weight="500" fill="#101318" text-anchor="middle">Clears debt on repayment</text>
 <rect x="714" y="260" width="222" height="88" rx="10" fill="#17263c" stroke="none" stroke-width="0"/>
@@ -41,9 +41,9 @@
 <text x="119" y="193" font-size="13" font-weight="700" fill="#1456c2" text-anchor="middle" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">deposit · mint</text>
 <text x="119" y="222" font-size="13" font-weight="700" fill="#1456c2" text-anchor="middle" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">withdraw · redeem</text>
 <path d="M400 165 V205 H233 V245" fill="none" stroke="#7042bc" stroke-width="2.4" marker-end="url(#architecture-lender-deployment)" stroke-dasharray="6 5"/>
-<path d="M490 165 V245" fill="none" stroke="#7042bc" stroke-width="2.4" marker-end="url(#architecture-lender-deployment)" stroke-dasharray="6 5"/>
+<path d="M490 165 V245" fill="none" stroke="#1456c2" stroke-width="2.4" marker-end="url(#architecture-lender-call)"/>
 <text x="318" y="193" font-size="13" font-weight="700" fill="#7042bc" text-anchor="middle" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">deploys</text>
-<text x="536" y="210" font-size="13" font-weight="700" fill="#7042bc" text-anchor="middle" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">deploys</text>
+<text x="536" y="210" font-size="13" font-weight="700" fill="#1456c2" text-anchor="middle" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">adds ID</text>
 <path d="M373 304 H263" fill="none" stroke="#1456c2" stroke-width="2.4" marker-end="url(#architecture-lender-call)"/>
 <text x="318" y="292" font-size="13" font-weight="700" fill="#1456c2" text-anchor="middle" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">pay_out</text>
 <text x="318" y="326" font-size="13" font-weight="700" fill="#1456c2" text-anchor="middle" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">settle</text>

@@ -148,7 +148,7 @@ fn omitted_shared_market_blocks_exit_and_rolls_back_repayment() {
     r.batch(&f.a, &soroban_sdk::vec![&f.e, Repay(f.m.clone())]);
     assert!(f.market().position(&f.a).is_none());
     assert!(r.try_withdraw(&f.a, &f.m, &1).is_err());
-    radius_repo_market::RepoMarketClient::new(&f.e, &m2).repay(&f.a, &f.a);
+    f.market_at(&m2).repay(&f.a, &f.a);
     r.withdraw(&f.a, &f.m, &20000);
     assert_eq!(token::Client::new(&f.e, &f.coll).balance(&f.cv), 0);
 }
@@ -178,7 +178,7 @@ fn withdrawal_strict_ltv_boundary_and_fractional_headroom() {
     let r = RepoRouterClient::new(&f.e, &f.router);
     let cv = radius_collateral_vault::CollateralVaultClient::new(&f.e, &f.cv);
     r.open(&f.a, &market, &11000, &10000, &9000, &terms.maturity);
-    let m = radius_repo_market::RepoMarketClient::new(&f.e, &market);
+    let m = f.market_at(&market);
     assert_eq!(m.position(&f.a).unwrap().due, 9090);
     let token = token::Client::new(&f.e, &f.coll);
     let before = (token.balance(&f.a), token.balance(&f.cv), cv.unencumbered());
@@ -275,7 +275,6 @@ fn equality_in_shared_market_rolls_back_repay_and_withdraw() {
 fn distinct_lenders_repay_only_a() {
     use radius_collateral_vault::CollateralVaultClient;
     use radius_lending_vault::LendingVaultClient;
-    use radius_repo_market::RepoMarketClient;
 
     // 기본 마켓 A의 대여자는 f.b이며 이미 100,000을 공급함
     let f = F::wasm();
@@ -283,7 +282,7 @@ fn distinct_lenders_repay_only_a() {
     let mut terms = a.config().params;
     terms.lender = f.third.clone();
     let (market_b, vault_b) = f.create(&terms);
-    let b = RepoMarketClient::new(&f.e, &market_b);
+    let b = f.market_at(&market_b);
     let lv_a = LendingVaultClient::new(&f.e, &f.lv);
     let lv_b = LendingVaultClient::new(&f.e, &vault_b);
     let cv = CollateralVaultClient::new(&f.e, &f.cv);

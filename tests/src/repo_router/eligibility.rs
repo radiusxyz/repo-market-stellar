@@ -33,7 +33,7 @@ fn cash_sac_alone_allows_lending_but_not_receiving_collateral() {
         &params.maturity,
     );
     f.e.ledger().set_timestamp(params.maturity);
-    let paid = radius_repo_market::RepoMarketClient::new(&f.e, &market).repay(&f.a, &f.a);
+    let paid = f.market_at(&market).repay(&f.a, &f.a);
     let received = lv.redeem(&(2 * shares), &f.b, &f.b, &f.b);
     assert!(received > 20000 && received <= 20000 + paid - 8000);
     assert_eq!(

@@ -2,7 +2,6 @@
 
 use super::*;
 use radius_lending_vault::LendingVaultClient;
-use radius_repo_market::RepoMarketClient;
 
 const UNIT: i128 = 10_000_000;
 const OFFSET: i128 = 1_000_000; // 현금 7자리, 지분 13자리
@@ -51,7 +50,7 @@ fn interest_rounds_up_then_fee_rounds_down_at_one_unit_boundary() {
     ] {
         let f = F::wasm();
         let (market, vault) = funded_market(&f, principal, 1);
-        let m = RepoMarketClient::new(&f.e, &market);
+        let m = f.market_at(&market);
         let lv = LendingVaultClient::new(&f.e, &vault);
         let cash = token::Client::new(&f.e, &f.cash);
         let due = principal + interest;

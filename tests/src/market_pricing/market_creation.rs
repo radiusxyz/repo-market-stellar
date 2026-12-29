@@ -63,7 +63,8 @@ fn year_basis_rejects_unsupported_configuration() {
                 .is_err()
         );
         let rejected = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            f.e.register(MARKET, (config,));
+            radius_repo_market::RepoMarketClient::new(&f.e, &f.engine)
+                .create(&Address::generate(&f.e), &config);
         }));
         assert!(rejected.is_err());
     }
@@ -106,7 +107,7 @@ fn protocol_config_wasm_snapshots_policy_and_adapter_per_market() {
     request.borrow_ltv = 8500;
     let (market, _) = factory.create_market(&request);
     assert_ne!(market, f.m);
-    let next = radius_repo_market::RepoMarketClient::new(&f.e, &market).config();
+    let next = f.market_at(&market).config();
     assert_eq!(next.params.adapter, adapter);
     assert_eq!(next.params.borrow_ltv, 8500);
     assert_eq!(next.min_debt, 100);
@@ -139,13 +140,7 @@ fn protocol_config_allows_fee_settings_but_rejects_incompatible_profiles() {
     let factory = MarketFactoryClient::new(&f.e, &f.factory);
     pc.set_fee(&100, &Some(f.b.clone()));
     let (market, _) = factory.create_market(&request);
-    assert_eq!(
-        radius_repo_market::RepoMarketClient::new(&f.e, &market)
-            .config()
-            .protocol_policy
-            .fee_bps,
-        100
-    );
+    assert_eq!(f.market_at(&market).config().protocol_policy.fee_bps, 100);
     pc.set_fee(&0, &None);
     let mut profile = pc.collateral_profile(&f.coll).unwrap();
     profile.participants = f.adapter.clone();
@@ -172,7 +167,7 @@ fn protocol_config_applies_base_profile_and_depth_specific_ltv() {
     params.grace_period = 0;
     params.liquidation_ltv = 0;
     let (market, _) = f.create(&params);
-    let cfg = radius_repo_market::RepoMarketClient::new(&f.e, &market).config();
+    let cfg = f.market_at(&market).config();
     assert_eq!(cfg.params.borrow_ltv, 8000);
     assert_eq!(cfg.params.adapter, f.adapter);
     pc.set_max_depth(&1);
@@ -180,10 +175,7 @@ fn protocol_config_applies_base_profile_and_depth_specific_ltv() {
     assert!(MarketFactoryClient::new(&f.e, &f.factory)
         .try_create_market(&radius_repo_types::MarketRequest::from(&params))
         .is_err());
-    assert_eq!(
-        radius_repo_market::RepoMarketClient::new(&f.e, &market).config(),
-        cfg
-    );
+    assert_eq!(f.market_at(&market).config(), cfg);
 }
 
 // [유형: 실제 WASM TTL 유지] 거래 없이 TTL 임계값에 도달해도 유지 호출로 정책을 보존한다.
@@ -234,10 +226,7 @@ fn collateral_market_must_match_registered_share_provenance() {
     request.designated_borrower = Some(f.a.clone());
     let (market, _) = factory.create_market(&request);
     assert_eq!(
-        radius_repo_market::RepoMarketClient::new(&f.e, &market)
-            .config()
-            .params
-            .collateral_market,
+        f.market_at(&market).config().params.collateral_market,
         Some(f.m.clone())
     );
 }
@@ -276,7 +265,7 @@ fn max_term_creation_boundary_and_snapshot() {
     assert!(factory.try_create_market(&req).is_err());
     req.maturity = now + 100;
     let (m, lv) = factory.create_market(&req);
-    let market = radius_repo_market::RepoMarketClient::new(&f.e, &m);
+    let market = f.market_at(&m);
     assert_eq!(market.config().protocol_policy.max_term, 100);
     assert_eq!(
         radius_lending_vault::LendingVaultClient::new(&f.e, &lv).maturity(),
@@ -297,7 +286,7 @@ fn assert_created_borrow_ltv(ltv: u32) {
     let mut request = radius_repo_types::MarketRequest::from(&f.market().config().params);
     request.borrow_ltv = ltv;
     let (market, vault) = factory.create_market(&request);
-    let config = radius_repo_market::RepoMarketClient::new(&f.e, &market).config();
+    let config = f.market_at(&market).config();
     assert_eq!(config.params.borrow_ltv, ltv);
     assert_eq!(config.lending_vault, vault);
     assert_eq!(factory.market_info(&market).unwrap().lending_vault, vault);
@@ -340,9 +329,7 @@ fn selected_ltv_and_first_draw_creation_boundaries() {
         request.borrow_ltv = ltv;
         request.min_first_draw_bps = bps;
         let (m, _) = factory.create_market(&request);
-        let terms = radius_repo_market::RepoMarketClient::new(&f.e, &m)
-            .config()
-            .params;
+        let terms = f.market_at(&m).config().params;
         assert_eq!(terms.borrow_ltv, ltv);
         assert_eq!(terms.min_first_draw_bps, bps);
     }
@@ -367,7 +354,7 @@ fn creation_apr_limit_and_distinct_designated_borrower() {
     for borrower in [None, Some(f.a.clone())] {
         request.designated_borrower = borrower;
         let (m, _) = factory.create_market(&request);
-        let config = radius_repo_market::RepoMarketClient::new(&f.e, &m).config();
+        let config = f.market_at(&m).config();
         assert_eq!(config.params.apr, 600);
         assert_eq!(config.protocol_policy.max_apr, 600);
     }
@@ -395,13 +382,13 @@ fn market_registry_records_and_revocation_preserves_existing_exit() {
         registry.markets_slice(&0, &100),
         soroban_sdk::vec![&f.e, f.m.clone()]
     );
-    assert!(registry.try_register(&f.factory, &f.m).is_err());
+    assert!(registry.try_register(&f.factory, &f.m, &f.engine).is_err());
     f.open();
     registry.revoke_factory(&f.factory);
     let mut request = radius_repo_types::MarketRequest::from(&f.market().config().params);
     request.apr = 1100;
     assert!(factory.try_create_market(&request).is_err());
-    assert!(registry.try_register(&f.factory, &f.m).is_err());
+    assert!(registry.try_register(&f.factory, &f.m, &f.engine).is_err());
     assert_eq!(registry.market_count(), 1);
     assert_eq!(registry.record(&f.m), Some(record));
     // Factory 취소는 기존 채무의 상환·담보 반환·현금 환매를 막지 않는다.
@@ -444,7 +431,7 @@ fn market_registry_lower_provenance_and_factory_auth() {
     assert_eq!(registry.market_at(&1), Some(upper));
     f.e.mock_auths(&[]);
     assert!(registry
-        .try_register(&f.factory, &Address::generate(&f.e))
+        .try_register(&f.factory, &Address::generate(&f.e), &f.engine)
         .is_err());
     assert_eq!(registry.market_count(), 2);
 }
@@ -456,15 +443,19 @@ fn market_registry_rejects_forged_factory_and_vault_links() {
     let factory = MarketFactoryClient::new(&f.e, &f.factory);
     let registry_address = factory.market_registry();
     let registry = radius_market_registry::MarketRegistryClient::new(&f.e, &registry_address);
-    let mut config = f.market().config();
-    config.market_factory = f.router.clone();
-    let wrong_factory = f.e.register(MARKET, (config.clone(),));
-    assert!(registry.try_register(&f.factory, &wrong_factory).is_err());
-    config.market_factory = f.factory.clone();
+    let config = f.market().config();
+    let wrong_factory = f.e.register(MARKET, (f.router.clone(),));
+    let wrong_id = Address::generate(&f.e);
+    assert!(registry
+        .try_register(&f.factory, &wrong_id, &wrong_factory)
+        .is_err());
     // 기존 LV는 원래 마켓을 가리키므로 새 마켓과의 연결 검사는 실패해야 한다.
-    let wrong_vault = f.e.register(MARKET, (config,));
-    assert!(registry.try_register(&f.factory, &wrong_vault).is_err());
-    assert!(!registry.is_market(&wrong_factory));
+    let wrong_vault = Address::generate(&f.e);
+    radius_repo_market::RepoMarketClient::new(&f.e, &f.engine).create(&wrong_vault, &config);
+    assert!(registry
+        .try_register(&f.factory, &wrong_vault, &f.engine)
+        .is_err());
+    assert!(!registry.is_market(&wrong_id));
     assert!(!registry.is_market(&wrong_vault));
     assert_eq!(registry.market_count(), 1);
 }
@@ -512,7 +503,7 @@ fn rehypothecation_requires_equal_terms_and_strictly_lower_ltv() {
     assert_eq!(registry.market_count(), 1);
     req.asset = f.cash.clone();
     let (m, _) = factory.create_market(&req);
-    let cfg = radius_repo_market::RepoMarketClient::new(&f.e, &m).config();
+    let cfg = f.market_at(&m).config();
     assert_eq!(cfg.params.borrow_ltv, 9100);
     assert_eq!(cfg.params.maturity, original.maturity);
     assert_eq!(cfg.router, f.router);
@@ -543,7 +534,7 @@ fn registry_rechecks_lower_market_terms() {
         let market = Address::generate(&f.e);
         let lv = Address::generate(&f.e);
         config.lending_vault = lv.clone();
-        f.e.register_at(&market, MARKET, (config.clone(),));
+        radius_repo_market::RepoMarketClient::new(&f.e, &f.engine).create(&market, &config);
         let mut lending_terms = radius_repo_types::LendingTerms {
             apr: config.params.apr,
             year_basis_days: config.params.year_basis_days,
@@ -563,6 +554,7 @@ fn registry_rechecks_lower_market_terms() {
                 config.params.lender.clone(),
                 config.params.asset.clone(),
                 market.clone(),
+                f.engine.clone(),
                 f.factory.clone(),
                 config.params.maturity,
                 radius_lending_vault::LendingVaultClient::new(&f.e, &f.lv).nav_policy(),
@@ -570,7 +562,7 @@ fn registry_rechecks_lower_market_terms() {
             ),
         );
         assert_eq!(
-            registry.try_register(&f.factory, &market),
+            registry.try_register(&f.factory, &market, &f.engine),
             Err(Ok(radius_market_registry::Error::InvalidConfig.into()))
         );
         assert_eq!(registry.record(&market), None);
@@ -594,7 +586,7 @@ fn liquidation_threshold_is_above_borrow_limit_and_fixed_per_market() {
         request.liquidation_ltv = lltv;
         let (market, _) = factory.create_market(&request);
         assert_ne!(market, f.m);
-        let client = radius_repo_market::RepoMarketClient::new(&f.e, &market);
+        let client = f.market_at(&market);
         assert_eq!(client.liquidation_threshold(&f.a), lltv);
         assert_eq!(client.config().params.liquidation_ltv, lltv);
         assert_eq!(f.market().liquidation_threshold(&f.a), 9500);

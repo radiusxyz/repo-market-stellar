@@ -21,6 +21,7 @@ pub trait MarketRegistry {
     // 자산 종류, 기초 SAC, 재담보 깊이 등의 등록 정보를 조회한다.
     fn asset_config(env: Env, asset: Address) -> Option<AssetConfig>;
     // 등록된 시장이 받는 담보 자산 주소를 조회한다.
+    fn market_engine(env: Env, market: Address) -> Address;
     fn market_asset(env: Env, market: Address) -> Option<Address>;
     // 수령자의 자격 또는 등록된 지분 담보 볼트 여부를 확인한다.
     fn can_receive(env: Env, asset: Address, recipient: Address) -> bool;

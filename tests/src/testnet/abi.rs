@@ -12,14 +12,14 @@ fn deployment_and_contract_arguments_match_wasm() {
     for (name, wasm, constructor) in [
         ("collateral_vault", CV, "owner asset router market_factory"),
         ("collateral_vault_factory", VF, "wasm_hash router market_factory"),
-        ("lending_vault", LV, "lender asset market registry maturity nav_policy terms"),
+        ("lending_vault", LV, "lender asset market engine registry maturity nav_policy terms"),
         ("market_factory", MF, "router registry vault_factory protocol_config market_registry market_hash vault_hash base_assets code_admin"),
         ("market_registry", MR, "admin_address factory_delay"),
         ("nav_oracle", NAV, "owner collateral initial_source source_delay"),
         ("participant_registry", REGISTRY, "admin factory permission_adapter"),
         ("permission_adapter", PERMISSION, "updater upgrade_admin"),
         ("protocol_config", PC, "admin_address max_depth"),
-        ("repo_market", MARKET, "config"),
+        ("repo_market", MARKET, "factory"),
         ("repo_router", ROUTER, "factory registry vault_factory"),
         ("price_adapter", ADAPTER, "config"),
         ("price_feed_adapter", NAV_ADAPTER, "config"),
@@ -38,7 +38,23 @@ fn deployment_and_contract_arguments_match_wasm() {
         check("__constructor", constructor);
         match name {
             "collateral_vault_factory" => check("deploy", "owner asset"),
-            "market_factory" => check("create_market_at_version", "request version"),
+            "market_factory" => {
+                check("create_market_at_version", "request version");
+                check("market_engine", "market");
+            }
+            "market_registry" => check("register", "factory market engine"),
+            "lending_vault" => {
+                check("deposit", "amount receiver from operator");
+                check("withdraw", "amount receiver owner operator");
+                check("redeem", "amount receiver owner operator");
+                check("market", "");
+                check("engine", "");
+                check("pay_out", "market holder principal due");
+                check("settle", "market holder payer paid remaining");
+                check("settle_direct", "market request quote prior_cash");
+                check("pay_fee", "market recipient amount");
+                check("claim_deferred_fee", "market recipient");
+            }
             "protocol_config" => {
                 check("set_nav_policy", "asset policy");
                 check("set_collateral", "asset profile");
@@ -52,14 +68,15 @@ fn deployment_and_contract_arguments_match_wasm() {
                 check("open", "holder market deposit_amount collateral principal maturity");
                 check("withdraw", "holder market amount");
             }
-            "lending_vault" => {
-                check("deposit", "amount receiver from operator");
-                check("withdraw", "amount receiver owner operator");
-                check("redeem", "amount receiver owner operator");
-            }
             "repo_market" => {
-                check("repay", "account payer");
-                check("isMatured", "");
+                check("create", "market config");
+                check("config", "market");
+                check("open_position", "market holder collateral principal");
+                check("keep_alive", "market holder");
+                check("collect_fees", "market");
+                check("settle_direct", "market request");
+                check("repay", "market account payer");
+                check("isMatured", "market");
                 for retired in ["repay_accrued", "repay_accrued_at", "mark_default"] {
                     assert!(!methods.contains_key(retired));
                 }

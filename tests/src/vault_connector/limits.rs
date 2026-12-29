@@ -24,9 +24,7 @@ fn ten_active_markets_are_assessed_and_an_eleventh_cannot_lock() {
                 .try_open(&f.a, &market, &0, &100, &80, &terms.maturity)
                 .is_err());
             assert_eq!(cv.allocation(&market), 0);
-            assert!(radius_repo_market::RepoMarketClient::new(&f.e, &market)
-                .position(&f.a)
-                .is_none());
+            assert!(f.market_at(&market).position(&f.a).is_none());
         } else {
             router.open(&f.a, &market, &0, &100, &80, &terms.maturity);
         }
@@ -46,9 +44,9 @@ fn ten_active_markets_are_assessed_and_an_eleventh_cannot_lock() {
     }
 }
 
-// 07. SDK로 호출자만 A 마켓으로 설정함. 실제 청산 거래를 만들지 않고 볼트의 압류 권한을 검증함
+// 07. SDK에서 등록된 엔진과 무관한 호출자를 구분함. 실제 청산 거래를 만들지 않고 볼트의 압류 권한을 검증함
 #[test]
-fn vault_seize_requires_own_market_and_honors_exact_limit() {
+fn vault_seize_requires_registered_engine_and_honors_market_limit() {
     let f = F::wasm();
     let mut terms = f.market().config().params;
     terms.lender = f.third.clone();
@@ -62,8 +60,13 @@ fn vault_seize_requires_own_market_and_honors_exact_limit() {
     let before = sac.balance(&f.b);
     f.e.mock_auths(&[]);
     assert!(cv.try_seize(&f.m, &f.b, &1).is_err());
-    f.e.as_contract(&f.m, || {
+    // 다른 컨트랙트의 승인은 어느 마켓에도 유효하지 않음
+    f.e.as_contract(&lv, || {
+        assert!(cv.try_seize(&f.m, &f.b, &1).is_err());
         assert!(cv.try_seize(&b, &f.b, &1).is_err());
+    });
+    // 공통 엔진도 A의 할당량을 넘어서 B의 담보를 사용할 수 없음
+    f.e.as_contract(&f.engine, || {
         assert!(cv.try_seize(&f.m, &f.b, &101).is_err());
         cv.seize(&f.m, &f.b, &100);
         assert!(cv.try_seize(&f.m, &f.b, &1).is_err());

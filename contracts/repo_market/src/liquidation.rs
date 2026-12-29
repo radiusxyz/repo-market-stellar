@@ -1,19 +1,26 @@
 // 미리보기에서는 지급과 담보 이전 없이 최신 원장으로 한도와 자격을 대조함
 use crate::errors::Error;
 use crate::position::vault;
-use crate::storage::read;
+use crate::storage::Row;
 use crate::valuation;
 use radius_repo_types::*;
 use soroban_sdk::Env;
 
-pub(super) fn quote(e: &Env, c: &MarketConfig, r: &LiquidationRequest) -> LiquidationQuote {
+pub(super) fn quote(
+    e: &Env,
+    market: &soroban_sdk::Address,
+    row: &Row,
+    r: &LiquidationRequest,
+) -> LiquidationQuote {
     require(
         e,
         r.max_cash >= 0 && r.max_shares >= 0 && r.min_seized >= 0,
         Error::InvalidAmount,
     );
     require(e, r.holder != r.liquidator, Error::Ineligible);
-    let p = read(e, &r.holder)
+    let c = &row.config;
+    let p = row
+        .position(&r.holder)
         .filter(|p| p.due > 0)
         .unwrap_or_else(|| soroban_sdk::panic_with_error!(e, Error::NoDebt));
     let cv = vault(e, c, &r.holder);
@@ -22,13 +29,14 @@ pub(super) fn quote(e: &Env, c: &MarketConfig, r: &LiquidationRequest) -> Liquid
         cv != r.recipient && r.recipient != c.lending_vault,
         Error::InvalidRecipient,
     );
-    let amount = CollateralClient::new(e, &cv).allocation(&e.current_contract_address());
+    let amount = CollateralClient::new(e, &cv).allocation(market);
     let t = &c.params;
     let registry = RegistryClient::new(e, &c.registry);
     let lv = LendingClient::new(e, &c.lending_vault);
     require(
         e,
-        lv.market() == e.current_contract_address()
+        lv.market() == *market
+            && lv.engine() == e.current_contract_address()
             && lv.outstanding() == p.due
             && lv.position_due(&r.holder) == p.due,
         Error::MissingState,

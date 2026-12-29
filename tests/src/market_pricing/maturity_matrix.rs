@@ -1,7 +1,6 @@
 //! #63 공개 원장에서는 원하는 초를 지정할 수 없어 독립된 WASM 환경에서 시각을 고정함
 use super::*;
 use radius_lending_vault::{Error as VaultError, LendingVaultClient};
-use radius_repo_market::RepoMarketClient;
 use radius_repo_types::{Error, LendingPolicy, MarketRequest};
 
 const UNIT: i128 = 10_000_000;
@@ -140,7 +139,7 @@ fn repayment_unlocks_only_at_maturity_and_redeems_at_the_same_quote_afterwards()
         let r = RepoRouterClient::new(&f.e, &f.router);
         let v = LendingVaultClient::new(&f.e, &f.lv);
         let c = CollateralClient::new(&f.e, &f.cv);
-        let m = RepoMarketClient::new(&f.e, &f.m);
+        let m = f.market_at(&f.m);
         let cash = token::Client::new(&f.e, &f.cash);
         let collateral = token::Client::new(&f.e, &f.coll);
         let initial = collateral.balance(&f.a);

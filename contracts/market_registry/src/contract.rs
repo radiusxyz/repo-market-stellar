@@ -135,7 +135,7 @@ impl MarketRegistry {
         .publish(&e);
     }
     // Factory 직접 호출 권한과 현재 승인을 재확인하고 배포된 계약의 정보를 읽는다.
-    pub fn register(e: Env, factory: Address, market: Address) {
+    pub fn register(e: Env, factory: Address, market: Address, engine: Address) {
         factory.require_auth();
         check(
             &e,
@@ -147,7 +147,9 @@ impl MarketRegistry {
             Self::record(e.clone(), market.clone()).is_none(),
             Error::AlreadyRegistered,
         );
-        let c = MarketClient::new(&e, &market).config();
+        let book = MarketClient::new(&e, &engine);
+        check(&e, book.factory() == factory, Error::InvalidConfig);
+        let c = book.config(&market);
         check(
             &e,
             c.market_factory == factory && c.params.valid_ltv(),
@@ -159,6 +161,7 @@ impl MarketRegistry {
         check(
             &e,
             lv.market() == market
+                && lv.engine() == engine
                 && lv.query_asset() == c.params.asset
                 && lv.maturity() == c.params.maturity
                 && lv.lender() == c.params.lender
@@ -190,7 +193,7 @@ impl MarketRegistry {
                     Error::InvalidConfig,
                 );
                 // 등록 단계에서도 하위 시장의 거래 조건을 재검사한다.
-                let lower_config = MarketClient::new(&e, lower).config();
+                let lower_config = MarketClient::new(&e, &r.info.engine).config(lower);
                 check(
                     &e,
                     lv.nav_policy() == LendingClient::new(&e, &r.info.lending_vault).nav_policy()
@@ -210,6 +213,7 @@ impl MarketRegistry {
         };
         check(&e, c.depth == depth, Error::InvalidConfig);
         let info = MarketRecord {
+            engine: engine.clone(),
             lending_vault: c.lending_vault.clone(),
             collateral: c.params.collateral,
             cash: c.params.asset,
@@ -230,6 +234,7 @@ impl MarketRegistry {
         write(&e, &Key::Index(count), &market);
         e.storage().instance().set(&Key::Count, &next);
         MarketRegistered {
+            engine,
             market,
             factory,
             lending_vault: c.lending_vault,

@@ -46,7 +46,7 @@ fn usdc_wtgxx_pilot_from_funding_to_redemption() {
     let shares = lender.deposit(&DEPOSIT, &f.b, &f.b, &f.b);
     assert_eq!(cash.balance(&f.b), 30 * UNIT);
     let router = RepoRouterClient::new(&f.e, &f.router);
-    let m = radius_repo_market::RepoMarketClient::new(&f.e, &market);
+    let m = f.market_at(&market);
     let vault = CollateralClient::new(&f.e, &f.cv);
     let blocked = || {
         assert!(router

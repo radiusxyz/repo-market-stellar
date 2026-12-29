@@ -16,16 +16,26 @@ use stellar_tokens::fungible::total_supply::{FungibleTotalSupply, TotalSupply};
 use stellar_tokens::fungible::{Base, FungibleToken};
 use stellar_tokens::vault::{FungibleVault, Vault};
 
+// 같은 엔진의 다른 마켓은 이 볼트의 현금과 수수료를 이동할 수 없음
+fn authorize_market(e: &Env, market: &Address) {
+    if addr(e, Key::Market) != *market {
+        panic_with_error!(e, Error::InvalidContract);
+    }
+    addr(e, Key::Engine).require_auth();
+}
+
 #[contract]
 pub struct LendingVault;
 #[contractimpl]
 impl LendingVault {
     // 대여자 승인으로 시장·수령 정책·현금 SAC를 고정하고 청구권 장부와 지분 메타데이터를 초기화한다.
+    #[allow(clippy::too_many_arguments)]
     pub fn __constructor(
         e: Env,
         lender: Address,
         asset: Address,
         market: Address,
+        engine: Address,
         registry: Address,
         maturity: u64,
         nav_policy: NavPolicy,
@@ -46,7 +56,7 @@ impl LendingVault {
             panic_with_error!(&e, Error::Matured)
         }
         e.storage().instance().set(&Key::Maturity, &maturity);
-        for a in [&market, &registry] {
+        for a in [&engine, &registry] {
             if !matches!(a.executable(), Some(Executable::Wasm(_))) {
                 panic_with_error!(&e, Error::InvalidContract)
             }
@@ -56,6 +66,7 @@ impl LendingVault {
         }
         e.storage().instance().set(&Key::Lender, &lender);
         e.storage().instance().set(&Key::Market, &market);
+        e.storage().instance().set(&Key::Engine, &engine);
         e.storage().instance().set(&Key::Registry, &registry);
         e.storage().persistent().set(&Key::Debt, &0i128);
         bump(&e, &Key::Debt);
@@ -111,6 +122,9 @@ impl LendingVault {
         addr(&e, Key::Lender)
     }
     // 이 볼트의 지급·정산을 요청할 수 있는 고정 시장 주소를 조회한다.
+    pub fn engine(e: Env) -> Address {
+        addr(&e, Key::Engine)
+    }
     pub fn market(e: Env) -> Address {
         addr(&e, Key::Market)
     }
@@ -131,8 +145,8 @@ impl LendingVault {
         e.storage().persistent().get(&k).unwrap_or(0)
     }
     // 고정 Market만 호출한다. 자체 원금·실행시각 장부로 전달된 만기 채권 증가분을 교차 확인한다.
-    pub fn pay_out(e: Env, holder: Address, principal: i128, due: i128) {
-        addr(&e, Key::Market).require_auth();
+    pub fn pay_out(e: Env, market: Address, holder: Address, principal: i128, due: i128) {
+        authorize_market(&e, &market);
         if principal <= 0 || due < principal || holder == e.current_contract_address() {
             panic_with_error!(&e, Error::InvalidAmount)
         }
@@ -207,8 +221,15 @@ impl LendingVault {
         }
     }
     // 만기 전액 상환만 수납한다. Market 역호출 없이 해당 원금·가중시각을 전체 장부에서 제거한다.
-    pub fn settle(e: Env, holder: Address, payer: Address, paid: i128, remaining: i128) {
-        addr(&e, Key::Market).require_auth();
+    pub fn settle(
+        e: Env,
+        market: Address,
+        holder: Address,
+        payer: Address,
+        paid: i128,
+        remaining: i128,
+    ) {
+        authorize_market(&e, &market);
         nonnegative(&e, paid);
         let old = Self::position_due(e.clone(), holder.clone());
         if old == 0 {
@@ -237,11 +258,12 @@ impl LendingVault {
     // 전용 마켓만 호출할 수 있음. 기존 settle의 만기 검사와 분리함
     pub fn settle_direct(
         e: Env,
+        market: Address,
         request: LiquidationRequest,
         quote: LiquidationQuote,
         prior_cash: i128,
     ) {
-        addr(&e, Key::Market).require_auth();
+        authorize_market(&e, &market);
         let payer = &request.liquidator;
         let old = Self::position_due(e.clone(), request.holder.clone());
         if old <= 0
@@ -307,8 +329,8 @@ impl LendingVault {
     // 고정 Market이 계산한 상환 수수료를 대여자 현금에서 떼어 전송한다. Market을 재호출하지 않는다.
     // 수령자 trustline 해제 등으로 전송이 실패해도 상환을 막지 않도록 수수료를 보류 장부로 옮긴다.
     // 실제로 전송했으면 true, 보류했으면 false를 반환한다.
-    pub fn pay_fee(e: Env, recipient: Address, amount: i128) -> bool {
-        addr(&e, Key::Market).require_auth();
+    pub fn pay_fee(e: Env, market: Address, recipient: Address, amount: i128) -> bool {
+        authorize_market(&e, &market);
         if amount <= 0 || recipient == e.current_contract_address() {
             panic_with_error!(&e, Error::InvalidSettlement);
         }
@@ -347,8 +369,8 @@ impl LendingVault {
         deferred_fee(&e)
     }
     // 고정 Market의 요청으로 보류 수수료 전액을 수령자에게 전송한다. 전송 실패 시 보류 상태를 유지한다.
-    pub fn claim_deferred_fee(e: Env, recipient: Address) -> i128 {
-        addr(&e, Key::Market).require_auth();
+    pub fn claim_deferred_fee(e: Env, market: Address, recipient: Address) -> i128 {
+        authorize_market(&e, &market);
         if recipient == e.current_contract_address() {
             panic_with_error!(&e, Error::InvalidSettlement);
         }

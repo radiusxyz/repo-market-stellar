@@ -23,7 +23,7 @@ fn open_and_repay(bps: u32, term: u64, delay: u64) -> i128 {
     terms.maturity = start + term;
     terms.apr = bps;
     let (market, vault) = f.create(&terms);
-    let m = radius_repo_market::RepoMarketClient::new(&f.e, &market);
+    let m = f.market_at(&market);
     let config = m.config();
     assert_eq!(config.params.year_basis_days, 360);
     assert_eq!(config.params.apr, bps);

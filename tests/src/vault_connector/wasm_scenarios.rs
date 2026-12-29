@@ -89,7 +89,7 @@ mod scenarios {
             (&m3, &lv3, &cv3, &f.third, &d, 10000 * SHARE_SCALE),
         ];
         for (market, vault, collateral_vault, borrower, lender, locked) in entries {
-            let m = radius_repo_market::RepoMarketClient::new(&f.e, market);
+            let m = f.market_at(market);
             let lv = LendingVaultClient::new(&f.e, vault);
             let cv = CollateralVaultClient::new(&f.e, collateral_vault);
             let due = m.debtOf(borrower);

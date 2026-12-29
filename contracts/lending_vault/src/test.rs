@@ -50,12 +50,23 @@ impl Market {
         let r: Address = e.storage().instance().get(&0u32).unwrap();
         r.require_auth();
         holder.require_auth();
-        LendingVaultClient::new(&e, &vault).pay_out(&holder, &principal, &due);
+        LendingVaultClient::new(&e, &vault).pay_out(
+            &e.current_contract_address(),
+            &holder,
+            &principal,
+            &due,
+        );
     }
     pub fn repay(e: Env, vault: Address, holder: Address, payer: Address) {
         payer.require_auth();
         let c = LendingVaultClient::new(&e, &vault);
-        c.settle(&holder, &payer, &c.position_due(&holder), &0);
+        c.settle(
+            &e.current_contract_address(),
+            &holder,
+            &payer,
+            &c.position_due(&holder),
+            &0,
+        );
     }
     pub fn settle_amount(
         e: Env,
@@ -66,7 +77,13 @@ impl Market {
         remaining: i128,
     ) {
         payer.require_auth();
-        LendingVaultClient::new(&e, &vault).settle(&holder, &payer, &paid, &remaining);
+        LendingVaultClient::new(&e, &vault).settle(
+            &e.current_contract_address(),
+            &holder,
+            &payer,
+            &paid,
+            &remaining,
+        );
     }
     pub fn repay_with_fee(
         e: Env,
@@ -78,9 +95,15 @@ impl Market {
     ) {
         payer.require_auth();
         let c = LendingVaultClient::new(&e, &vault);
-        c.settle(&holder, &payer, &c.position_due(&holder), &0);
+        c.settle(
+            &e.current_contract_address(),
+            &holder,
+            &payer,
+            &c.position_due(&holder),
+            &0,
+        );
         if fee > 0 {
-            c.pay_fee(&recipient, &fee);
+            c.pay_fee(&e.current_contract_address(), &recipient, &fee);
         }
     }
     pub fn indirect(e: Env, proxy: Address, vault: Address, holder: Address) {
@@ -110,7 +133,12 @@ struct Proxy;
 #[contractimpl]
 impl Proxy {
     pub fn forward(e: Env, vault: Address, holder: Address) {
-        LendingVaultClient::new(&e, &vault).pay_out(&holder, &100, &110);
+        LendingVaultClient::new(&e, &vault).pay_out(
+            &LendingVaultClient::new(&e, &vault).market(),
+            &holder,
+            &100,
+            &110,
+        );
     }
 }
 // 실제 LendingVault와 현금 SAC에 Mock Router·Market·수령 정책을 연결한 단위 테스트 환경이다.
@@ -159,6 +187,7 @@ impl F {
             (
                 l.clone(),
                 a.clone(),
+                m.clone(),
                 m.clone(),
                 g.clone(),
                 maturity,
@@ -256,7 +285,7 @@ fn borrower_only_open_tree_and_market_direct_authority() {
     let f = F::new();
     f.fund();
     f.e.mock_auths(&[]);
-    assert!(f.c().try_pay_out(&f.b, &500, &550).is_err());
+    assert!(f.c().try_pay_out(&f.m, &f.b, &500, &550).is_err());
     assert!(MarketClient::new(&f.e, &f.m)
         .try_open(&f.v, &f.b, &500, &550)
         .is_err());
@@ -348,7 +377,7 @@ fn repayment_tree_has_payer_no_lender_and_exits_ignore_registry() {
     let settle = MockAuthInvoke {
         contract: &f.v,
         fn_name: "settle",
-        args: (&f.b, &f.b, 550i128, 0i128).into_val(&f.e),
+        args: (&f.m, &f.b, &f.b, 550i128, 0i128).into_val(&f.e),
         sub_invokes: &ts,
     };
     let ss = [settle];
@@ -563,6 +592,7 @@ fn compiled_wasm_supports_standard_vault_and_token_paths() {
         (
             f.l.clone(),
             f.a.clone(),
+            f.m.clone(),
             f.m.clone(),
             f.g.clone(),
             f.maturity,

@@ -103,7 +103,7 @@ fn empty_reads_and_timestamp_overflow() {
     assert!(c.markets_slice(&u32::MAX, &u32::MAX).is_empty());
     assert_eq!(c.record(&f.factory), None);
     assert!(!c.is_market(&f.factory));
-    assert!(c.try_register(&f.factory, &f.factory).is_err());
+    assert!(c.try_register(&f.factory, &f.factory, &f.factory).is_err());
     f.e.ledger().set_timestamp(u64::MAX);
     assert!(c.try_propose_factory(&f.factory).is_err());
     assert_eq!(c.proposed_ready_at(&f.factory), None);

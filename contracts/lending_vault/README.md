@@ -1,17 +1,17 @@
 # LendingVault
 
-시장별 고정 대여자·현금 SAC·RepoMarket을 갖는 현금 볼트입니다. 지분은 `radius Lending Vault` / `rlVault`이며, 현금·발생 채무·이자 수수료를 반영한 총자산에 대한 비례 청구권입니다.
+시장별 고정 대여자·현금 SAC·마켓 ID와 공유 엔진 주소을 갖는 현금 볼트입니다. 지분은 `radius Lending Vault` / `rlVault`이며, 현금·발생 채무·이자 수수료를 반영한 총자산에 대한 비례 청구권입니다.
 
 ## 배포·인터페이스
 
 생성자:
 
 ```text
-__constructor(lender, asset, market, registry, maturity, nav_policy,
+__constructor(lender, asset, market, engine, registry, maturity, nav_policy,
               terms: LendingTerms { apr, year_basis_days, fee_bps })
 ```
 
-lender 승인과 배포된 Market·Registry 연결을 요구합니다. 만기·이자 기준·수수료율·NAV 정책은 배포 시 고정됩니다. 설정 교체·업그레이드 API는 없습니다.
+대여자 승인과 배포된 엔진·Factory 연결을 요구함. `market()`은 ID를, `engine()`은 호출 권한을 가진 RepoMarket 주소를 반환함 만기·이자 기준·수수료율·NAV 정책은 배포 시 고정됩니다. 설정 교체·업그레이드 API는 없습니다.
 
 | 함수 | 결과 및 권한 |
 | --- | --- |
@@ -19,11 +19,12 @@ lender 승인과 배포된 Market·Registry 연결을 요구합니다. 만기·�
 | `mint(shares, receiver, from, operator)` | 목표 지분에 필요한 현금 반환. 예치와 같은 권한 |
 | `withdraw(assets, receiver, owner, operator)` | 현금 지급·지분 소각. operator 승인, 타인 지분이면 allowance 필요 |
 | `redeem(amount, receiver, owner, operator)` | amount만큼 LV 지분을 소각하고 현금 반환. 출금과 같은 권한 |
-| `pay_out(holder, principal, due)` | 고정 Market만. 원금 지급·만기 P2·발생 이자용 원금/시각 기록 |
-| `settle(holder, payer, paid, remaining)` | 고정 Market만. 전액 상환 수납·포지션 정리, payer 승인 |
-| `pay_fee(recipient, amount)` | 고정 Market만. 수수료 즉시 지급, 전송 실패 시 보류 장부로 옮기고 `false` 반환 |
+| `pay_out(market, holder, principal, due)` | ID 일치 및 엔진 승인 필요. 원금 지급·만기 P2·발생 이자용 원금/시각 기록 |
+| `settle(market, holder, payer, paid, remaining)` | ID 일치 및 엔진 승인 필요. 전액 상환 수납·포지션 정리, payer 승인 |
+| `settle_direct(market, request, quote, prior_cash)` | ID와 엔진 권한 대조 후 청산 대금 정산 |
+| `pay_fee(market, recipient, amount)` | ID 일치 및 엔진 승인 필요. 수수료 즉시 지급, 전송 실패 시 보류 장부로 옮기고 `false` 반환 |
 | `deferred_fees()` | 보류 중인 수수료 합계 조회 |
-| `claim_deferred_fee(recipient)` | 고정 Market만. 보류 수수료 전액 전송, 실패 시 보류 유지 |
+| `claim_deferred_fee(market, recipient)` | ID 일치 및 엔진 승인 필요. 보류 수수료 전액 전송, 실패 시 보류 유지 |
 | `convert_to_* / preview_* / max_*` | 현재 순자산 기준 환산·미리보기·현금/정수 범위 한도 |
 | `available_cash()` | 직접 기부를 제외한 내부 회계 현금 |
 | `totalBorrows()` / `accruedFees()` | 현재 발생 총채무 / 그 이자에 대한 수수료 평가액 |

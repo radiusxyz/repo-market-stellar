@@ -187,6 +187,11 @@ impl F {
         }
     }
     fn client(&self) -> MarketFactoryClient<'_> {
+        // 앞선 독립 거래의 사용량을 다음 Factory 호출에 합산하지 않음
+        self.e
+            .cost_estimate()
+            .budget()
+            .reset_limits(1_000_000_000, 256 * 1024 * 1024);
         MarketFactoryClient::new(&self.e, &self.factory)
     }
     fn config(&self) -> radius_protocol_config::ProtocolConfigClient<'_> {
@@ -224,7 +229,7 @@ fn deploys_real_wasm_pair_and_registers_provenance() {
     let cfg = f.client().asset_config(&vault).unwrap();
     assert_eq!(cfg.kind, AssetKind::LendingShare);
     assert_eq!(cfg.base_asset, f.params.collateral);
-    let c = MarketClient::new(&f.e, &market).config();
+    let c = MarketClient::new(&f.e, &f.client().market_engine(&market)).config(&market);
     assert_eq!(c.params, f.params);
     assert_eq!(c.lending_vault, vault);
     assert_eq!(
@@ -316,11 +321,11 @@ fn creation_requires_future_maturity_within_max_term() {
     }
     request.maturity = now + max_term;
     let (market, _) = f.client().create_market(&request);
-    let client = MarketClient::new(&f.e, &market);
-    assert_eq!(client.config().params.maturity, request.maturity);
-    assert!(!client.isMatured());
+    let client = MarketClient::new(&f.e, &f.client().market_engine(&market));
+    assert_eq!(client.config(&market).params.maturity, request.maturity);
+    assert!(!client.isMatured(&market));
     f.e.ledger().set_timestamp(request.maturity);
-    assert!(client.isMatured());
+    assert!(client.isMatured(&market));
 }
 
 // [유형: 재담보 경계]
@@ -414,7 +419,7 @@ impl RejectRegistration {
     pub fn market_info(_e: Env, _market: Address) -> Option<MarketRecord> {
         None
     }
-    pub fn register(e: Env, _factory: Address, _market: Address) {
+    pub fn register(e: Env, _factory: Address, _market: Address, _engine: Address) {
         soroban_sdk::panic_with_error!(&e, Error::InvalidConfig);
     }
 }
@@ -499,8 +504,8 @@ fn lower_router_and_base_asset_must_match() {
 fn base_market_fixes_liquidation_terms_at_creation() {
     let f = F::new();
     let (market, _) = f.client().create_market(&MarketRequest::from(&f.params));
-    let m = MarketClient::new(&f.e, &market);
-    let fixed = m.config().params;
+    let m = MarketClient::new(&f.e, &f.client().market_engine(&market));
+    let fixed = m.config(&market).params;
     assert_eq!(
         (
             fixed.grace_period,
@@ -509,9 +514,9 @@ fn base_market_fixes_liquidation_terms_at_creation() {
         ),
         (86_400, 86_400, 200)
     );
-    assert_eq!(m.liquidation_opens_at(), f.params.maturity + 86_400);
+    assert_eq!(m.liquidation_opens_at(&market), f.params.maturity + 86_400);
     assert_eq!(
-        m.public_liquidation_opens_at(),
+        m.public_liquidation_opens_at(&market),
         f.params.maturity + 2 * 86_400
     );
 
@@ -521,9 +526,9 @@ fn base_market_fixes_liquidation_terms_at_creation() {
     let mut profile = f.config().collateral_profile(&f.params.collateral).unwrap();
     profile.liquidation_discount_bps = 300;
     f.config().set_collateral(&f.params.collateral, &profile);
-    assert_eq!(m.config().params, fixed);
+    assert_eq!(m.config(&market).params, fixed);
     assert_eq!(
-        m.public_liquidation_opens_at(),
+        m.public_liquidation_opens_at(&market),
         f.params.maturity + 2 * 86_400
     );
 
@@ -531,7 +536,9 @@ fn base_market_fixes_liquidation_terms_at_creation() {
     p.apr += 1;
     p.grace_period = 2 * 86_400;
     let (newer, _) = f.client().create_market(&MarketRequest::from(&p));
-    let n = MarketClient::new(&f.e, &newer).config().params;
+    let n = MarketClient::new(&f.e, &f.client().market_engine(&newer))
+        .config(&newer)
+        .params;
     assert_eq!(
         (
             n.grace_period,
@@ -563,7 +570,8 @@ fn base_market_grace_period_must_be_within_configured_bounds() {
         p.apr = 1200 + i as u32;
         let (market, _) = f.client().create_market(&MarketRequest::from(&p));
         assert_eq!(
-            MarketClient::new(&f.e, &market).liquidation_opens_at(),
+            MarketClient::new(&f.e, &f.client().market_engine(&market))
+                .liquidation_opens_at(&market),
             p.maturity + grace
         );
     }
@@ -600,8 +608,8 @@ fn discount_plus_liquidation_ltv_must_not_exceed_full_value() {
     f.config().set_collateral(&f.params.collateral, &profile);
     let (market, _) = f.client().create_market(&MarketRequest::from(&f.params));
     assert_eq!(
-        MarketClient::new(&f.e, &market)
-            .config()
+        MarketClient::new(&f.e, &f.client().market_engine(&market))
+            .config(&market)
             .params
             .liquidation_discount_bps,
         500
@@ -647,8 +655,8 @@ fn repledge_markets_inherit_lower_liquidation_terms() {
         .share_market(&p3.collateral)
         .expect("level 2 market");
     for market in [m2, m3.clone()] {
-        let m = MarketClient::new(&f.e, &market);
-        let t = m.config().params;
+        let m = MarketClient::new(&f.e, &f.client().market_engine(&market));
+        let t = m.config(&market).params;
         assert_eq!(
             (
                 t.grace_period,
@@ -658,8 +666,11 @@ fn repledge_markets_inherit_lower_liquidation_terms() {
             (2 * 86_400, 86_400, 200)
         );
         assert_eq!(t.liquidation_ltv, 9_400);
-        assert_eq!(m.liquidation_opens_at(), base.maturity + 2 * 86_400);
-        assert_eq!(m.public_liquidation_opens_at(), base.maturity + 3 * 86_400);
+        assert_eq!(m.liquidation_opens_at(&market), base.maturity + 2 * 86_400);
+        assert_eq!(
+            m.public_liquidation_opens_at(&market),
+            base.maturity + 3 * 86_400
+        );
     }
     assert_eq!(f.client().depth_of(&m3), 3);
 }

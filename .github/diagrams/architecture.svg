@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 869" width="960" height="869" role="img" aria-labelledby="title" font-family="Figtree, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
-<title id="title">One fixed-term market. MarketFactory deploys RepoMarket and LendingVault together. The borrower calls RepoRouter to pledge collateral and draw cash. Any payer can repay at maturity to release the collateral.</title>
+<title id="title">One fixed-term market. MarketFactory creates the market in a shared RepoMarket and deploys a dedicated LendingVault. The borrower calls RepoRouter to pledge collateral and draw cash. Any payer can repay at maturity to release the collateral.</title>
 <defs>
 <marker id="architecture-call" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1456c2"/></marker>
 <marker id="architecture-deployment" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#7042bc"/></marker>
@@ -15,9 +15,9 @@
 <rect x="350" y="74" width="260" height="130" rx="10" fill="#ffffff" stroke="#7042bc" stroke-width="2"/>
 <text x="480" y="104" font-size="17" font-weight="750" fill="#7042bc" text-anchor="middle">MarketFactory</text>
 <text x="480" y="128" font-size="13.5" font-weight="500" fill="#101318" text-anchor="middle">Reads limits from ProtocolConfig</text>
-<text x="480" y="147" font-size="13.5" font-weight="500" fill="#101318" text-anchor="middle">Records both addresses</text>
+<text x="480" y="147" font-size="13.5" font-weight="500" fill="#101318" text-anchor="middle">Registers ID and vault</text>
 <rect x="360" y="162" width="240" height="31" rx="6" fill="#f0f4fa" stroke="none" stroke-width="0"/>
-<text x="480" y="182" font-size="12.5" font-weight="650" fill="#506079" text-anchor="middle">MarketRegistry  ·  market pairs</text>
+<text x="480" y="182" font-size="12.5" font-weight="650" fill="#506079" text-anchor="middle">MarketRegistry  ·  market IDs</text>
 <rect x="712" y="92" width="224" height="94" rx="10" fill="#ffffff" stroke="#7042bc" stroke-width="2"/>
 <text x="824" y="122" font-size="17" font-weight="750" fill="#7042bc" text-anchor="middle">CollateralVaultFactory</text>
 <text x="824" y="146" font-size="13.5" font-weight="500" fill="#101318" text-anchor="middle">Creates one vault per</text>
@@ -25,9 +25,9 @@
 <path d="M240 139 H347" fill="none" stroke="#1456c2" stroke-width="2.4" marker-end="url(#architecture-call)"/>
 <text x="295" y="127" font-size="13" font-weight="700" fill="#1456c2" text-anchor="middle" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">create_market</text>
 <rect x="12" y="251" width="612" height="191" rx="13" fill="#eef4ff" stroke="#cdd8ea" stroke-width="1"/>
-<text x="318" y="274" font-size="12" font-weight="750" fill="#506079" text-anchor="middle">ONE PAIR PER MARKET</text>
+<text x="318" y="274" font-size="12" font-weight="750" fill="#506079" text-anchor="middle">ONE VAULT PER MARKET</text>
 <path d="M480 205 V249" fill="none" stroke="#7042bc" stroke-width="2.4" marker-end="url(#architecture-deployment)" stroke-dasharray="6 5"/>
-<text x="530" y="232" font-size="13" font-weight="700" fill="#7042bc" text-anchor="middle" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">deploys pair</text>
+<text x="530" y="232" font-size="13" font-weight="700" fill="#7042bc" text-anchor="middle" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">deploys vault</text>
 <path d="M824 187 V284" fill="none" stroke="#7042bc" stroke-width="2.4" marker-end="url(#architecture-deployment)" stroke-dasharray="6 5"/>
 <text x="864" y="240" font-size="13" font-weight="700" fill="#7042bc" text-anchor="middle" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">deploys</text>
 <path d="M132 179 V284" fill="none" stroke="#007a53" stroke-width="3" marker-end="url(#architecture-transfer)"/>
@@ -39,7 +39,7 @@
 <rect x="36" y="384" width="192" height="31" rx="6" fill="#f0f4fa" stroke="none" stroke-width="0"/>
 <text x="132" y="404" font-size="12.5" font-weight="650" fill="#506079" text-anchor="middle">NavOracle  ·  deposit check</text>
 <rect x="350" y="287" width="260" height="139" rx="10" fill="#ffffff" stroke="#1456c2" stroke-width="2"/>
-<text x="480" y="317" font-size="17" font-weight="750" fill="#1456c2" text-anchor="middle">RepoMarket</text>
+<text x="480" y="317" font-size="17" font-weight="750" fill="#1456c2" text-anchor="middle">Shared RepoMarket</text>
 <text x="480" y="341" font-size="13.5" font-weight="500" fill="#101318" text-anchor="middle">Tracks principal, APR and maturity</text>
 <text x="480" y="360" font-size="13.5" font-weight="500" fill="#101318" text-anchor="middle">Checks NAV and borrow limits</text>
 <rect x="360" y="384" width="240" height="31" rx="6" fill="#f0f4fa" stroke="none" stroke-width="0"/>

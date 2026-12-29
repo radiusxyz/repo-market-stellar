@@ -67,9 +67,9 @@ fn exact_borrower_tree_and_router_bypass_rejection() {
             sub_invokes: &[],
         },
         MockAuthInvoke {
-            contract: &f.m,
+            contract: &f.engine,
             fn_name: "open_position",
-            args: (&f.a, 10000i128, 9000i128).into_val(&f.e),
+            args: (&f.m, &f.a, 10000i128, 9000i128).into_val(&f.e),
             sub_invokes: &[],
         },
     ];
@@ -130,7 +130,7 @@ fn lender_without_collateral_approval_can_create_fund_and_redeem() {
         .is_err());
     collateral.set_authorized(&f.a, &true);
     router.open(&f.a, &market, &10000, &10000, &8000, &params.maturity);
-    let m = radius_repo_market::RepoMarketClient::new(&f.e, &market);
+    let m = f.market_at(&market);
     f.e.ledger()
         .set_timestamp(f.e.ledger().timestamp().max(m.config().params.maturity));
     m.repay(&f.a, &f.a);
@@ -233,7 +233,7 @@ fn review_revoked_holder_can_repay_and_receive_own_lender_shares() {
     );
     token::StellarAssetClient::new(&f.e, &f.coll).set_authorized(&f.b, &false);
     ParticipantRegistryClient::new(&f.e, &f.registry).pause_openings(&true);
-    let m = radius_repo_market::RepoMarketClient::new(&f.e, &market);
+    let m = f.market_at(&market);
     f.e.ledger()
         .set_timestamp(f.e.ledger().timestamp().max(m.config().params.maturity));
     m.repay(&f.b, &f.b);
@@ -268,7 +268,7 @@ fn all_new_privileged_entries_reject_missing_authority() {
         .try_deploy(&f.b, &f.coll)
         .is_err());
     assert!(LendingClient::new(&f.e, &f.lv)
-        .try_pay_out(&f.a, &100, &101)
+        .try_pay_out(&f.m, &f.a, &100, &101)
         .is_err());
 }
 
@@ -372,14 +372,11 @@ fn designated_borrower_is_enforced_and_rejection_is_atomic() {
     LendingClient::new(&f.e, &vault).deposit(&20000, &f.b, &f.b, &f.b);
     router.open(&f.a, &allowed, &10000, &10000, &9000, &params.maturity);
     f.e.ledger().set_timestamp(
-        f.e.ledger().timestamp().max(
-            radius_repo_market::RepoMarketClient::new(&f.e, &allowed)
-                .config()
-                .params
-                .maturity,
-        ),
+        f.e.ledger()
+            .timestamp()
+            .max(f.market_at(&allowed).config().params.maturity),
     );
-    radius_repo_market::RepoMarketClient::new(&f.e, &allowed).repay(&f.a, &f.a);
+    f.market_at(&allowed).repay(&f.a, &f.a);
 }
 
 // [전체 WASM] 지정 차입자는 생성 시 승인되어야 하며, 생성 후 철회해도 개시 시 재검사한다.
@@ -462,9 +459,9 @@ fn repay_account_requires_own_authorization_and_uses_own_cash() {
     f.e.mock_auths(&[MockAuth {
         address: &f.b,
         invoke: &MockAuthInvoke {
-            contract: &f.m,
+            contract: &f.engine,
             fn_name: "repay",
-            args: (f.a.clone(), f.a.clone()).into_val(&f.e),
+            args: (&f.m, f.a.clone(), f.a.clone()).into_val(&f.e),
             sub_invokes: &[],
         },
     }]);
@@ -481,15 +478,15 @@ fn repay_account_requires_own_authorization_and_uses_own_cash() {
     let settlement = MockAuthInvoke {
         contract: &f.lv,
         fn_name: "settle",
-        args: (f.a.clone(), f.a.clone(), 9090i128, 0i128).into_val(&f.e),
+        args: (&f.m, f.a.clone(), f.a.clone(), 9090i128, 0i128).into_val(&f.e),
         sub_invokes: &[transfer],
     };
     f.e.mock_auths(&[MockAuth {
         address: &f.a,
         invoke: &MockAuthInvoke {
-            contract: &f.m,
+            contract: &f.engine,
             fn_name: "repay",
-            args: (f.a.clone(), f.a.clone()).into_val(&f.e),
+            args: (&f.m, f.a.clone(), f.a.clone()).into_val(&f.e),
             sub_invokes: &[settlement],
         },
     }]);
@@ -518,9 +515,9 @@ fn third_party_repayment_requires_only_payer_authorization() {
     f.e.mock_auths(&[MockAuth {
         address: &f.a,
         invoke: &MockAuthInvoke {
-            contract: &f.m,
+            contract: &f.engine,
             fn_name: "repay",
-            args: (f.a.clone(), f.b.clone()).into_val(&f.e),
+            args: (&f.m, f.a.clone(), f.b.clone()).into_val(&f.e),
             sub_invokes: &[],
         },
     }]);
@@ -542,15 +539,15 @@ fn third_party_repayment_requires_only_payer_authorization() {
     let settlement = MockAuthInvoke {
         contract: &f.lv,
         fn_name: "settle",
-        args: (f.a.clone(), f.b.clone(), 9090i128, 0i128).into_val(&f.e),
+        args: (&f.m, f.a.clone(), f.b.clone(), 9090i128, 0i128).into_val(&f.e),
         sub_invokes: &[transfer],
     };
     f.e.mock_auths(&[MockAuth {
         address: &f.b,
         invoke: &MockAuthInvoke {
-            contract: &f.m,
+            contract: &f.engine,
             fn_name: "repay",
-            args: (f.a.clone(), f.b.clone()).into_val(&f.e),
+            args: (&f.m, f.a.clone(), f.b.clone()).into_val(&f.e),
             sub_invokes: &[settlement],
         },
     }]);

@@ -142,7 +142,7 @@ fn protocol_config_fee_is_paid_from_interest() {
         &9000,
         &params.maturity,
     );
-    let client = radius_repo_market::RepoMarketClient::new(&f.e, &market);
+    let client = f.market_at(&market);
     assert_eq!(client.debtOf(&f.a), 9000);
     f.e.ledger().set_timestamp(
         f.e.ledger()
@@ -167,7 +167,7 @@ fn maturity_boundaries_allow_full_third_party_repayment_and_keep_liquidation_dis
         let router = RepoRouterClient::new(&f.e, &f.router);
         router.open(&f.a, &market, &10000, &10000, &9000, &terms.maturity);
         let open_cost = f.e.cost_estimate().resources();
-        let m = radius_repo_market::RepoMarketClient::new(&f.e, &market);
+        let m = f.market_at(&market);
         let due = m.position(&f.a).unwrap().due;
         let cash = token::Client::new(&f.e, &f.cash);
         let payer_before = cash.balance(&f.third);
@@ -257,7 +257,7 @@ fn configured_day_basis_applies_to_open_and_maturity_repayment() {
             &90000,
             &terms.maturity,
         );
-        let m = radius_repo_market::RepoMarketClient::new(&f.e, &market);
+        let m = f.market_at(&market);
         assert_eq!(m.config().params.year_basis_days, basis);
         assert_eq!(
             m.position(&f.a).unwrap().due,
@@ -401,20 +401,27 @@ fn full_repayment_emits_repaid_then_position_closed_once() {
     f.open();
     f.e.ledger()
         .set_timestamp(f.market().config().params.maturity);
-    let before = f.e.events().all().filter_by_contract(&f.m).events().len();
+    let before =
+        f.e.events()
+            .all()
+            .filter_by_contract(&f.engine)
+            .events()
+            .len();
     assert_eq!(f.market().repay(&f.a, &f.b), 9090);
-    let events = f.e.events().all().filter_by_contract(&f.m);
+    let events = f.e.events().all().filter_by_contract(&f.engine);
     let expected = [
         radius_repo_market::Repaid {
+            market: f.m.clone(),
             holder: f.a.clone(),
             payer: f.b.clone(),
             amount: 9090,
         }
-        .to_xdr(&f.e, &f.m),
+        .to_xdr(&f.e, &f.engine),
         radius_repo_market::PositionClosed {
+            market: f.m.clone(),
             account: f.a.clone(),
         }
-        .to_xdr(&f.e, &f.m),
+        .to_xdr(&f.e, &f.engine),
     ];
     assert_eq!(&events.events()[before..], &expected);
     assert!(f.market().position(&f.a).is_none());
@@ -441,7 +448,7 @@ fn debt_query_tracks_elapsed_interest_and_stops_at_maturity() {
         );
         let terms = f.market().config().params;
         let (market, lv) = f.create(&terms);
-        let m = radius_repo_market::RepoMarketClient::new(&f.e, &market);
+        let m = f.market_at(&market);
         assert_eq!(m.debtOf(&f.a), 0);
         LendingClient::new(&f.e, &lv).deposit(&20000, &f.b, &f.b, &f.b);
         RepoRouterClient::new(&f.e, &f.router).open(
@@ -485,7 +492,7 @@ fn maturity_fee_is_floored_paid_immediately_and_snapshotted() {
         pc.set_fee(&bps, &Some(f.third.clone()));
         let terms = f.market().config().params;
         let (market, lv) = f.create(&terms);
-        let m = radius_repo_market::RepoMarketClient::new(&f.e, &market);
+        let m = f.market_at(&market);
         LendingClient::new(&f.e, &lv).deposit(&20000, &f.b, &f.b, &f.b);
         RepoRouterClient::new(&f.e, &f.router).open(
             &f.a,
@@ -502,15 +509,16 @@ fn maturity_fee_is_floored_paid_immediately_and_snapshotted() {
         let recipient_before = cash.balance(&f.third);
         let fee = 90i128 * bps as i128 / 10000;
         assert_eq!(m.repay(&f.a, &f.a), 9090);
-        let events = f.e.events().all().filter_by_contract(&market);
+        let events = f.e.events().all().filter_by_contract(&f.engine);
         if fee > 0 {
             assert_eq!(
                 events.events().last().unwrap(),
                 &radius_repo_market::FeePaid {
+                    market: market.clone(),
                     recipient: f.third.clone(),
                     amount: fee
                 }
-                .to_xdr(&f.e, &market)
+                .to_xdr(&f.e, &f.engine)
             );
             assert_eq!(events.events().len(), 3);
         } else {
@@ -536,7 +544,7 @@ fn fee_transfer_failure_defers_fee_without_blocking_repay() {
         .set_fee(&1000, &Some(f.third.clone()));
     let terms = f.market().config().params;
     let (market, lv) = f.create(&terms);
-    let m = radius_repo_market::RepoMarketClient::new(&f.e, &market);
+    let m = f.market_at(&market);
     let v = radius_lending_vault::LendingVaultClient::new(&f.e, &lv);
     LendingClient::new(&f.e, &lv).deposit(&20000, &f.b, &f.b, &f.b);
     RepoRouterClient::new(&f.e, &f.router).open(
@@ -561,15 +569,16 @@ fn fee_transfer_failure_defers_fee_without_blocking_repay() {
     assert_eq!(
         f.e.events()
             .all()
-            .filter_by_contract(&market)
+            .filter_by_contract(&f.engine)
             .events()
             .last()
             .unwrap(),
         &radius_repo_market::FeeDeferred {
+            market: market.clone(),
             recipient: f.third.clone(),
             amount: 9
         }
-        .to_xdr(&f.e, &market)
+        .to_xdr(&f.e, &f.engine)
     );
     assert!(m.position(&f.a).is_none());
     assert_eq!(v.position_due(&f.a), 0);
@@ -605,7 +614,7 @@ fn later_batch_failure_restores_fee_and_repayment() {
         .set_fee(&1000, &Some(f.third.clone()));
     let terms = f.market().config().params;
     let (market, lv) = f.create(&terms);
-    let m = radius_repo_market::RepoMarketClient::new(&f.e, &market);
+    let m = f.market_at(&market);
     LendingClient::new(&f.e, &lv).deposit(&20000, &f.b, &f.b, &f.b);
     let r = RepoRouterClient::new(&f.e, &f.router);
     r.open(&f.a, &market, &10000, &10000, &9000, &terms.maturity);
@@ -641,8 +650,8 @@ fn later_batch_failure_restores_fee_and_repayment() {
     assert_eq!(v.deferred_fees(), 0);
     // Market 승인 없이는 수수료 지급·보류 수수료 수령을 호출할 수 없다.
     f.e.mock_auths(&[]);
-    assert!(v.try_pay_fee(&f.third, &9).is_err());
-    assert!(v.try_claim_deferred_fee(&f.third).is_err());
+    assert!(v.try_pay_fee(&market, &f.third, &9).is_err());
+    assert!(v.try_claim_deferred_fee(&market, &f.third).is_err());
     assert_eq!(
         (
             cash.balance(&f.a),
@@ -682,7 +691,7 @@ fn testnet_terms_replayed_locally_at_exact_maturity() {
         },
     );
     let (market, lv) = f.create(&terms);
-    let m = radius_repo_market::RepoMarketClient::new(&f.e, &market);
+    let m = f.market_at(&market);
     let lender = LendingVaultClient::new(&f.e, &lv);
     let vault = CollateralVaultClient::new(&f.e, &f.cv);
     let router = RepoRouterClient::new(&f.e, &f.router);

@@ -3,23 +3,41 @@ use crate::storage::{addr, Key};
 use radius_repo_types::*;
 use soroban_sdk::{Address, Env, Map};
 
-// 등록 시장의 출처와 담보, 신규 개시 중지 상태, 보유자 자격, 담보 볼트 존재 여부를 검사한다.
-pub(crate) fn config(e: &Env, market: &Address, holder: &Address) -> (MarketConfig, Address) {
+// 신규 차입과 상환·청산에서 동일한 ID, 엔진과 볼트 조합을 사용함
+fn verified_market(e: &Env, market: &Address) -> (MarketConfig, MarketRecord) {
     let f = addr(e, Key::Factory);
     let record = FactoryClient::new(e, &f)
         .market_info(market)
         .unwrap_or_else(|| soroban_sdk::panic_with_error!(e, Error::UnknownMarket));
-    let c = MarketClient::new(e, market).config();
+    let c = MarketClient::new(e, &record.engine).config(market);
     require(
         e,
-        c.market_factory == f && c.params.collateral == record.collateral,
+        c.market_factory == f
+            && c.params.collateral == record.collateral
+            && c.lending_vault == record.lending_vault
+            && c.router == e.current_contract_address()
+            && c.registry == addr(e, Key::Registry)
+            && c.vault_factory == addr(e, Key::VaultFactory)
+            && c.params.asset == record.cash
+            && c.params.maturity == record.maturity
+            && c.depth == record.depth,
         Error::UnknownMarket,
     );
+    (c, record)
+}
+
+// 등록 시장의 출처와 담보, 신규 개시 중지 상태, 보유자 자격, 담보 볼트 존재 여부를 검사한다.
+pub(crate) fn config(
+    e: &Env,
+    market: &Address,
+    holder: &Address,
+) -> (MarketConfig, Address, Address) {
+    let (c, record) = verified_market(e, market);
     can_borrow(e, holder, &record.collateral);
     let v = VaultFactoryClient::new(e, &addr(e, Key::VaultFactory))
         .vault_of(holder, &record.collateral)
         .unwrap_or_else(|| soroban_sdk::panic_with_error!(e, Error::NoCollateral));
-    (c, v)
+    (c, v, record.engine)
 }
 // 신규 진입 중지와 보유자 자격을 Registry에서 검사한다. 실패하면 Registry 오류로 중단한다.
 pub(crate) fn can_borrow(e: &Env, holder: &Address, collateral: &Address) {
@@ -33,25 +51,12 @@ pub(crate) fn check_draw(e: &Env, holder: &Address, vault: &Address, collateral:
 }
 
 // Exit and cure operations must remain usable while openings are paused.
-pub(crate) fn batch_config(e: &Env, market: &Address, holder: &Address) -> (MarketConfig, Address) {
-    let factory = addr(e, Key::Factory);
-    let record = FactoryClient::new(e, &factory)
-        .market_info(market)
-        .unwrap_or_else(|| soroban_sdk::panic_with_error!(e, Error::UnknownMarket));
-    let c = MarketClient::new(e, market).config();
-    require(
-        e,
-        c.market_factory == factory
-            && c.params.collateral == record.collateral
-            && c.router == e.current_contract_address()
-            && c.registry == addr(e, Key::Registry)
-            && c.vault_factory == addr(e, Key::VaultFactory)
-            && c.lending_vault == record.lending_vault
-            && c.params.asset == record.cash
-            && c.depth == record.depth
-            && c.params.maturity == record.maturity,
-        Error::UnknownMarket,
-    );
+pub(crate) fn batch_config(
+    e: &Env,
+    market: &Address,
+    holder: &Address,
+) -> (MarketConfig, Address, Address) {
+    let (c, record) = verified_market(e, market);
     let v = VaultFactoryClient::new(e, &addr(e, Key::VaultFactory))
         .vault_of(holder, &record.collateral)
         .unwrap_or_else(|| soroban_sdk::panic_with_error!(e, Error::NoCollateral));
@@ -61,7 +66,7 @@ pub(crate) fn batch_config(e: &Env, market: &Address, holder: &Address) -> (Mark
         vc.owner() == *holder && vc.asset() == record.collateral,
         Error::InvalidConfig,
     );
-    (c, v)
+    (c, v, record.engine)
 }
 // 변경 전후 배정을 합쳐, 동기화로 배정이 사라진 마켓도 검사 대상에 남긴다.
 pub(crate) fn collect_markets(e: &Env, vault: &Address, markets: &mut Map<Address, bool>) {
@@ -74,7 +79,7 @@ pub(crate) fn check_markets(e: &Env, holder: &Address, markets: &Map<Address, bo
     for (market, _) in markets.iter() {
         require(
             e,
-            MarketClient::new(e, &market).check_account_status(holder),
+            engine(e, &market).check_account_status(&market, holder),
             Error::Undercollateralized,
         );
     }
@@ -93,12 +98,24 @@ pub(crate) fn assess(
 ) -> Map<Address, Option<LiquidationStatus>> {
     let mut results = Map::new(e);
     // 정식 볼트의 전체 할당 목록을 사용함. 전액 회수된 마켓도 검사 대상임
+    let factory = FactoryClient::new(e, &addr(e, Key::Factory));
     for a in CollateralClient::new(e, vault).allocations().iter() {
-        let status = match MarketClient::new(e, &a.market).try_liquidation_status(holder) {
-            Ok(Ok(status)) => Some(status),
+        // 보고서에서는 엔진 조회 실패도 해당 마켓의 미확인 상태로 남김
+        let status = match factory.try_market_info(&a.market) {
+            Ok(Ok(Some(record))) => MarketClient::new(e, &record.engine)
+                .try_liquidation_status(&a.market, holder)
+                .ok()
+                .and_then(Result::ok),
             _ => None,
         };
         results.set(a.market, status);
     }
     results
+}
+
+pub(crate) fn engine<'a>(e: &'a Env, id: &Address) -> MarketClient<'a> {
+    let record = FactoryClient::new(e, &addr(e, Key::Factory))
+        .market_info(id)
+        .unwrap_or_else(|| soroban_sdk::panic_with_error!(e, Error::UnknownMarket));
+    MarketClient::new(e, &record.engine)
 }

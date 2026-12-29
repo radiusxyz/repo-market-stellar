@@ -40,6 +40,10 @@ impl Registry {
     pub fn set_market(env: Env, market: Address, asset: Address) {
         env.storage().persistent().set(&market, &asset);
     }
+    pub fn market_engine(env: Env, market: Address) -> Address {
+        assert!(env.storage().persistent().has(&market));
+        env.current_contract_address()
+    }
     pub fn market_asset(env: Env, market: Address) -> Option<Address> {
         env.storage().persistent().get(&market)
     }
@@ -218,7 +222,7 @@ fn wasm_ten_allocation_clawback_resource_measurement() {
     let c = vault::Client::new(&env, &v);
     c.deposit(&1000);
     for _ in 0..10 {
-        let m = env.register(Router, ());
+        let m = Address::generate(&env);
         RegistryClient::new(&env, &registry).set_market(&m, &asset);
         RouterClient::new(&env, &router).lock(&v, &m, &owner, &100);
     }

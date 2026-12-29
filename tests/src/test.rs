@@ -46,6 +46,7 @@ struct F {
     adapter: Address,
     vf: Address,
     m: Address,
+    engine: Address,
     lv: Address,
     cv: Address,
 }
@@ -303,8 +304,15 @@ impl F {
             lender_priority_period: DAY,
             liquidation_discount_bps: 200,
         };
+        // 테스트 호스트의 누적 예산만 분리함. SDK의 거래별 네트워크 한도 검사는 그대로 유지함
+        e.cost_estimate()
+            .budget()
+            .reset_limits(1_000_000_000, 256 * 1024 * 1024);
         let (m, lv) = MarketFactoryClient::new(&e, &factory)
             .create_market(&radius_repo_types::MarketRequest::from(&p));
+
+        check_creation_cost(&e);
+        let engine = MarketFactoryClient::new(&e, &factory).market_engine(&m);
         ua.set_authorized(&lv, &true);
         LendingClient::new(&e, &lv).deposit(&100_000, &b, &b, &b);
         // Vault Connector 03. 담보 입금 전에 보유자·자산 조합으로 계산한 볼트 주소를 별도 승인함
@@ -331,16 +339,18 @@ impl F {
             adapter,
             vf,
             m,
+            engine,
             lv,
             cv,
         }
     }
     // 기본 시장의 클라이언트를 생성한다.
-    fn market(&self) -> radius_repo_market::RepoMarketClient<'_> {
-        radius_repo_market::RepoMarketClient::new(&self.e, &self.m)
+    fn market(&self) -> BoundMarket<'_> {
+        BoundMarket::new(&self.e, &self.engine, &self.m)
     }
-    fn market_at(&self, market: &Address) -> radius_repo_market::RepoMarketClient<'_> {
-        radius_repo_market::RepoMarketClient::new(&self.e, market)
+    fn market_at(&self, market: &Address) -> BoundMarket<'_> {
+        let engine = MarketFactoryClient::new(&self.e, &self.factory).market_engine(market);
+        BoundMarket::new(&self.e, &engine, market)
     }
     // 기본 보유자가 담보 10,000, 원금 9,000의 포지션을 개시한다. 수량은 최소 단위다.
     fn open(&self) {
@@ -359,6 +369,7 @@ impl F {
     fn create(&self, p: &MarketTerms) -> (Address, Address) {
         let pair = MarketFactoryClient::new(&self.e, &self.factory)
             .create_market(&radius_repo_types::MarketRequest::from(p));
+        check_creation_cost(&self.e);
         token::StellarAssetClient::new(&self.e, &self.cash).set_authorized(&pair.1, &true);
         pair
     }
@@ -491,6 +502,8 @@ mod liquidation;
 mod market_pricing;
 #[path = "repo_router/mod.rs"]
 mod repo_router;
+#[path = "singleton.rs"]
+mod singleton;
 #[path = "snapshot.rs"]
 mod snapshot;
 #[path = "testnet/mod.rs"]
@@ -501,3 +514,14 @@ mod ttl;
 mod upgrades;
 #[path = "vault_connector/mod.rs"]
 mod vault_connector;
+
+#[path = "bound_market.rs"]
+mod bound_market;
+use bound_market::BoundMarket;
+
+// 첫 마켓의 엔진 배포와 이후 마켓의 키 추가 비용을 각각 최상위 호출 단위로 검사함
+fn check_creation_cost(e: &Env) {
+    let used = e.cost_estimate().resources();
+    assert!(used.instructions > 0 && used.instructions <= 100_000_000);
+    assert!(used.mem_bytes > 0 && used.mem_bytes <= 40 * 1024 * 1024);
+}

@@ -1,7 +1,7 @@
 use crate::errors::Error;
 use crate::storage::{addr, Key};
 use crate::validation::{
-    assess, batch_config, can_borrow, check_draw, check_markets, collect_markets, config,
+    assess, batch_config, can_borrow, check_draw, check_markets, collect_markets, config, engine,
     holder_vault,
 };
 use radius_repo_types::*;
@@ -40,8 +40,8 @@ pub struct RepoRouter;
 impl RepoRouter {
     pub fn liquidate(e: Env, market: Address, request: LiquidationRequest) -> LiquidationQuote {
         request.liquidator.require_auth();
-        batch_config(&e, &market, &request.holder);
-        MarketClient::new(&e, &market).settle_direct(&request)
+        let (_, _, book) = batch_config(&e, &market, &request.holder);
+        MarketClient::new(&e, &book).settle_direct(&market, &request)
     }
     // 호출할 MarketFactory·Registry·VaultFactory 주소를 고정한다.
     pub fn __constructor(e: Env, factory: Address, registry: Address, vault_factory: Address) {
@@ -58,8 +58,8 @@ impl RepoRouter {
         market: Address,
         request: LiquidationRequest,
     ) -> LiquidationQuote {
-        batch_config(&e, &market, &request.holder);
-        MarketClient::new(&e, &market).preview_liquidation(&request)
+        let (_, _, book) = batch_config(&e, &market, &request.holder);
+        MarketClient::new(&e, &book).preview_liquidation(&market, &request)
     }
     pub fn router_links(e: Env) -> RouterLinks {
         RouterLinks {
@@ -120,7 +120,7 @@ impl RepoRouter {
                 | BatchAction::Withdraw(m, _)
                 | BatchAction::Redeem(m, _) => m.clone(),
             };
-            let (c, v) = batch_config(&e, &market, &holder);
+            let (c, v, book) = batch_config(&e, &market, &holder);
             if !vaults.contains(&v) {
                 collect_markets(&e, &v, &mut touched);
                 vaults.push_back(v.clone());
@@ -129,7 +129,7 @@ impl RepoRouter {
                 touched.set(market.clone(), false);
             }
             let vc = CollateralClient::new(&e, &v);
-            let mc = MarketClient::new(&e, &market);
+            let mc = MarketClient::new(&e, &book);
             match action {
                 BatchAction::Deposit(_, amount) => vc.deposit(&amount),
                 BatchAction::Withdraw(_, amount) => {
@@ -141,7 +141,7 @@ impl RepoRouter {
                     vc.redeem(&amount);
                 }
                 BatchAction::Lock(_, amount) => {
-                    if let Some(p) = mc.position(&holder) {
+                    if let Some(p) = mc.position(&market, &holder) {
                         require(&e, p.due > 0, Error::NoPosition);
                     } else {
                         can_borrow(&e, &holder, &c.params.collateral);
@@ -155,14 +155,14 @@ impl RepoRouter {
                     strict = true;
                     can_borrow(&e, &holder, &c.params.collateral);
                     require(&e, maturity == c.params.maturity, Error::Maturity);
-                    mc.open_position(&holder, &vc.allocation(&market), &principal);
+                    mc.open_position(&market, &holder, &vc.allocation(&market), &principal);
                     if c.params.collateral_market.is_none() {
                         draws.set(v, c.params.collateral);
                     }
                     touched.set(market.clone(), true);
                 }
                 BatchAction::Repay(_) => {
-                    mc.repay(&holder, &holder);
+                    mc.repay(&market, &holder, &holder);
                 }
             }
         }
@@ -182,7 +182,7 @@ impl RepoRouter {
         for market in locked.iter() {
             require(
                 &e,
-                MarketClient::new(&e, &market).position(&holder).is_some(),
+                engine(&e, &market).position(&market, &holder).is_some(),
                 Error::NoPosition,
             );
         }
@@ -220,7 +220,7 @@ impl RepoRouter {
             deposit_amount >= 0 && collateral >= 0 && principal > 0,
             Error::InvalidAmount,
         );
-        let (c, v) = config(&e, &market, &holder);
+        let (c, v, book) = config(&e, &market, &holder);
         require(
             &e,
             maturity == c.params.maturity && e.ledger().timestamp() < maturity,
@@ -240,8 +240,8 @@ impl RepoRouter {
             // 추가 예치·잠금이 없어도 발행자 회수 등 실제 잔고 변화를 반영한다.
             vc.sync_balance();
         }
-        let m = MarketClient::new(&e, &market);
-        m.open_position(&holder, &vc.allocation(&market), &principal);
+        let m = MarketClient::new(&e, &book);
+        m.open_position(&market, &holder, &vc.allocation(&market), &principal);
         vc.sync_balance();
         collect_markets(&e, &v, &mut touched);
         check_markets(&e, &holder, &touched);
@@ -255,15 +255,18 @@ impl RepoRouter {
         holder.require_auth();
         require(&e, deposit_amount >= 0 && amount > 0, Error::InvalidAmount);
         let f = addr(&e, Key::Factory);
+        let record = FactoryClient::new(&e, &f)
+            .market_info(&market)
+            .unwrap_or_else(|| soroban_sdk::panic_with_error!(&e, Error::UnknownMarket));
+        let m = MarketClient::new(&e, &record.engine);
+        let c = m.config(&market);
         require(
             &e,
-            FactoryClient::new(&e, &f).market_info(&market).is_some(),
+            c.market_factory == f && c.lending_vault == record.lending_vault,
             Error::UnknownMarket,
         );
-        let m = MarketClient::new(&e, &market);
-        let c = m.config();
         let p = m
-            .position(&holder)
+            .position(&market, &holder)
             .unwrap_or_else(|| soroban_sdk::panic_with_error!(&e, Error::NoPosition));
         require(&e, p.due > 0, Error::NoPosition);
         // Cure and repayment remain available during an openings pause or revoked eligibility.

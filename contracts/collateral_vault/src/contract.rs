@@ -18,12 +18,13 @@ pub(crate) fn contract_address(env: &Env, who: &Address) {
 }
 // 등록 시장의 담보 자산이 이 볼트 자산과 같은지 확인한 후 해당 시장의 승인을 요구한다.
 pub(crate) fn market_auth(env: &Env, market: &Address) {
-    contract_address(env, market);
     let registry = MarketRegistryClient::new(env, &address(env, Key::MarketFactory));
     if registry.market_asset(market) != Some(address(env, Key::Asset)) {
         panic_with_error!(env, Error::UnknownMarket);
     }
-    market.require_auth();
+    let engine = registry.market_engine(market);
+    contract_address(env, &engine);
+    engine.require_auth();
 }
 
 #[contract]
@@ -283,12 +284,11 @@ impl CollateralVault {
         positive(&env, amount);
         Self::router(env.clone()).require_auth();
         Self::owner(env.clone()).require_auth();
-        contract_address(&env, &market);
-        if MarketRegistryClient::new(&env, &Self::market_factory(env.clone())).market_asset(&market)
-            != Some(Self::asset(env.clone()))
-        {
+        let registry = MarketRegistryClient::new(&env, &Self::market_factory(env.clone()));
+        if registry.market_asset(&market) != Some(Self::asset(env.clone())) {
             panic_with_error!(&env, Error::UnknownMarket);
         }
+        contract_address(&env, &registry.market_engine(&market));
         let (mut state, _, _) = sync(&env);
         let locked = shares(&env, &state, amount, true);
         if locked > state.free {

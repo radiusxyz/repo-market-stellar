@@ -6,6 +6,7 @@
 
 ## 공개 인터페이스
 
+- `market`은 Factory에서 반환한 논리 ID임. Router가 등록된 공통 엔진 주소를 조회하고 약정과 대여 볼트 연결을 검사함
 - `open(holder, market, deposit_amount, collateral, principal, maturity)`
 - `top_up(holder, market, deposit_amount, amount)`
 - `withdraw(holder, market, amount)`
@@ -72,7 +73,7 @@ make protocol-test
 2. Router가 Factory에서 정식 볼트를 조회하고 `recorded_free()`와 `sync_balance()`로 장부의 순부족액과 자유 담보 부담액을 계산함
 3. 할당 손실이 있을 때만 볼트 호출을 마친 뒤 등록된 마켓별 `liquidation_status(holder)`를 조회함. 볼트가 마켓을 역호출하지 않음
 4. 반환값 `VaultAssessment`의 `shortfall`은 전체 부족액, `free_loss`는 자유 담보 부담액, `allocation_loss`는 초과 손실임
-5. `markets`의 키는 마켓 주소임. 빈 맵은 이번 정산에서 할당 손실이 없어 평가를 생략했다는 의미임. 개별 값이 `None`이면 해당 마켓은 미평가 상태임
+5. `markets`의 키는 마켓 ID임. 빈 맵은 이번 정산에서 할당 손실이 없어 평가를 생략했다는 의미임. 개별 값이 `None`이면 해당 마켓은 미평가 상태임
 6. 이미 잔액을 동기화했거나 가격이 복구된 경우 `assess_vault(holder, collateral)`로 현재 할당 전체를 다시 평가함
 
 [두 대여자의 LLTV 비교](../../tests/src/vault_connector/clawback.rs#L57) · [10개 마켓 평가](../../tests/src/vault_connector/limits.rs#L7)

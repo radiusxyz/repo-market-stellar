@@ -6,10 +6,10 @@ use radius_lending_vault::LendingVaultClient;
 struct RegistrationAttempt;
 #[soroban_sdk::contractimpl]
 impl RegistrationAttempt {
-    pub fn run(e: Env, registry: Address, factory: Address, market: Address) {
+    pub fn run(e: Env, registry: Address, factory: Address, market: Address, engine: Address) {
         e.storage().instance().set(&0u32, &true);
         radius_market_registry::MarketRegistryClient::new(&e, &registry)
-            .register(&factory, &market);
+            .register(&factory, &market, &engine);
     }
     pub fn attempted(e: Env) -> bool {
         e.storage().instance().get(&0u32).unwrap_or(false)
@@ -42,7 +42,7 @@ fn wasm_registry_nav_mismatches_rollback_entire_registration_call() {
         } else if case == 1 {
             policy.floor += 1;
         }
-        f.e.register_at(&market, MARKET, (config.clone(),));
+        radius_repo_market::RepoMarketClient::new(&f.e, &f.engine).create(&market, &config);
         f.e.register_at(
             &vault,
             LV,
@@ -50,6 +50,7 @@ fn wasm_registry_nav_mismatches_rollback_entire_registration_call() {
                 config.params.lender.clone(),
                 config.params.asset.clone(),
                 market.clone(),
+                f.engine.clone(),
                 f.factory.clone(),
                 config.params.maturity,
                 policy,
@@ -66,7 +67,7 @@ fn wasm_registry_nav_mismatches_rollback_entire_registration_call() {
         let old_record = registry.record(&f.m);
         let count = registry.market_count();
         let list = registry.markets_slice(&0, &100);
-        let result = attempt.try_run(&registry_address, &f.factory, &market);
+        let result = attempt.try_run(&registry_address, &f.factory, &market, &f.engine);
         if case < 2 {
             assert_eq!(
                 result,

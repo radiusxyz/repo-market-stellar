@@ -70,11 +70,18 @@ fn lower_value(e: &Env, c: &MarketConfig, lower: &Address) -> (U256, U256, U256)
     if debt == 0 {
         return (u(e, add(e, cash, 1)), u(e, 1), shares);
     }
-    let market = MarketClient::new(e, lower);
-    let holder = market
-        .borrower()
-        .unwrap_or_else(|| soroban_sdk::panic_with_error!(e, Error::MissingState));
-    let health = market.position_health(&holder);
+    // 같은 엔진의 하위 마켓은 외부 재호출 없이 깊이가 감소하는 내부 조회로 평가함
+    let health = if record.engine == e.current_contract_address() {
+        let holder = crate::RepoMarket::borrower(e.clone(), lower.clone())
+            .unwrap_or_else(|| soroban_sdk::panic_with_error!(e, Error::MissingState));
+        crate::RepoMarket::position_health(e.clone(), lower.clone(), holder)
+    } else {
+        let engine = MarketClient::new(e, &record.engine);
+        let holder = engine
+            .borrower(lower)
+            .unwrap_or_else(|| soroban_sdk::panic_with_error!(e, Error::MissingState));
+        engine.position_health(lower, &holder)
+    };
     require(e, health.status.due == debt, Error::MissingState);
     let net = lv.total_assets() - cash;
     require(e, net >= 0, Error::InvalidAmount);

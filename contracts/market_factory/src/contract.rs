@@ -10,6 +10,26 @@ use soroban_sdk::{
     Vec,
 };
 
+// 코드 버전별로 인스턴스 하나를 공유함. 과거 버전의 미상환 약정은 기존 엔진에 고정됨
+fn engine_salt(e: &Env, code: &MarketCode) -> BytesN<32> {
+    e.crypto()
+        .sha256(
+            &(
+                soroban_sdk::symbol_short!("market"),
+                code.version,
+                code.market_hash.clone(),
+            )
+                .to_xdr(e),
+        )
+        .into()
+}
+
+fn engine_address(e: &Env, code: &MarketCode) -> Address {
+    e.deployer()
+        .with_current_contract(engine_salt(e, code))
+        .deployed_address()
+}
+
 #[contract]
 pub struct MarketFactory;
 #[contractimpl]
@@ -110,6 +130,12 @@ impl MarketFactory {
     // 중앙 마켓 등록소 주소. ParticipantRegistry와 별개다.
     pub fn market_registry(e: Env) -> Address {
         addr(&e, Key::MarketRegistry)
+    }
+    // 마켓 ID는 호출 주소가 아님. 이 Factory가 생성한 마켓의 엔진만 반환함
+    pub fn market_engine(e: Env, market: Address) -> Address {
+        let code = Self::market_code(e.clone(), market)
+            .unwrap_or_else(|| panic_with_error!(&e, Error::UnknownMarket));
+        engine_address(&e, &code)
     }
     // 등록된 시장이 받는 담보 자산 주소를 조회한다.
     pub fn market_asset(e: Env, market: Address) -> Option<Address> {
@@ -233,10 +259,9 @@ impl MarketFactory {
         );
         // 청산 LTV·기한·할인율. 기초 마켓은 요청한 청산 LTV·유예 기간과 Config의 우선 기간·담보 할인을 쓰고,
         // 재담보 마켓은 하위 마켓 값을 그대로 물려받아 한 담보 체인이 같은 청산 조건을 유지한다.
-        let inherited = request
-            .collateral_market
-            .as_ref()
-            .map(|lower| MarketClient::new(&e, lower).config());
+        let inherited = request.collateral_market.as_ref().map(|lower| {
+            MarketClient::new(&e, &Self::market_engine(e.clone(), lower.clone())).config(lower)
+        });
         let (liquidation_ltv, grace_period, lender_priority_period, liquidation_discount_bps) =
             match &inherited {
                 None => {
@@ -374,6 +399,7 @@ impl MarketFactory {
                     .to_xdr(&e),
             )
             .into();
+        // 조건별 결정적 ID를 기존 주소 형식으로 유지함. 이 위치에 컨트랙트를 배포하지 않음
         let market = e
             .deployer()
             .with_current_contract(salt.clone())
@@ -401,21 +427,29 @@ impl MarketFactory {
             registry,
             depth,
         };
-        let mh = code.market_hash.clone();
+        let engine = engine_address(&e, &code);
+        if engine.executable().is_none() {
+            e.deployer()
+                .with_current_contract(engine_salt(&e, &code))
+                .deploy_contract(
+                    ContractExecutable::Wasm(code.market_hash.clone()),
+                    (e.current_contract_address(),),
+                );
+        }
+        require(
+            &e,
+            engine.executable() == Some(Executable::Wasm(code.market_hash.clone())),
+            Error::InvalidConfig,
+        );
+        MarketClient::new(&e, &engine).create(&market, &config);
         let vh = code.vault_hash.clone();
-        // 시장은 주소 계산에 사용한 salt 그대로 배포한다.
-        let deployed = e
-            .deployer()
-            .with_current_contract(salt)
-            .deploy_contract(ContractExecutable::Wasm(mh), (config,));
-        // [8: InvalidConfig] 실제 배포 주소가 사전에 계산해 config에 연결한 시장 주소와 같아야 한다.
-        require(&e, deployed == market, Error::InvalidConfig);
         e.deployer().with_current_contract(vsalt).deploy_contract(
             ContractExecutable::Wasm(vh),
             (
                 params.lender.clone(),
                 params.asset.clone(),
                 market.clone(),
+                engine.clone(),
                 e.current_contract_address(),
                 params.maturity,
                 nav_policy,
@@ -427,8 +461,11 @@ impl MarketFactory {
             ),
         );
         // 배포된 Market/LV를 Registry가 읽어 등록한다. 실패하면 배포도 원자적으로 취소된다.
-        MarketRegistryClient::new(&e, &market_registry)
-            .register(&e.current_contract_address(), &market);
+        MarketRegistryClient::new(&e, &market_registry).register(
+            &e.current_contract_address(),
+            &market,
+            &engine,
+        );
         let deployed_code = Key::DeployedCode(market.clone());
         e.storage().persistent().set(&deployed_code, &code);
         e.storage()
@@ -454,6 +491,7 @@ impl MarketFactory {
             .persistent()
             .extend_ttl(&k, TTL_THRESHOLD, TTL_EXTEND);
         MarketCreated {
+            engine,
             market: market.clone(),
             lender: params.lender,
             collateral: params.collateral,

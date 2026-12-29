@@ -3,6 +3,7 @@ use soroban_sdk::{contractevent, Address};
 
 #[contractevent]
 pub struct MarketCreated {
+    pub engine: Address,
     pub market: Address,
     pub lender: Address,
     pub collateral: Address,

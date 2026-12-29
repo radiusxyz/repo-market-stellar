@@ -1,63 +1,105 @@
 use radius_repo_types::*;
-use soroban_sdk::{contracttype, Address, Env, U256};
+use soroban_sdk::{contracttype, panic_with_error, Address, Env, U256};
+
+#[derive(Clone)]
+#[contracttype]
+pub(crate) enum Key {
+    Factory,
+    Market(Address),
+    Seizing(Address),
+}
 
 #[contracttype]
 #[derive(Clone)]
-pub(crate) enum Key {
-    Config,
-    FirstBorrower,
-    // 기존 상환 경로의 압류 검사 키를 유지함
-    Seizing,
-    Position(Address),
-    PrincipalTimesStart(Address),
-    LastDraw(Address),
+pub(crate) struct Loan {
+    pub position: Position,
+    pub principal_times_start: U256,
+    pub last_draw: u64,
 }
-// 시장 설정을 읽으며 인스턴스 TTL을 연장한다.
-pub(crate) fn cfg(e: &Env) -> MarketConfig {
-    bump(e);
-    e.storage().instance().get(&Key::Config).unwrap()
+
+#[contracttype]
+pub(crate) enum LoanState {
+    Empty,
+    Active(Loan),
 }
-// 보유자별 포지션을 읽고 존재하는 항목의 TTL을 연장한다.
-pub(crate) fn read(e: &Env, who: &Address) -> Option<Position> {
-    let k = Key::Position(who.clone());
-    if e.storage().persistent().has(&k) {
-        e.storage()
-            .persistent()
-            .extend_ttl(&k, TTL_THRESHOLD, TTL_EXTEND);
+
+// 하나의 영속 키에 한 마켓의 불변 조건과 활성 장부만 보관함
+#[contracttype]
+pub(crate) struct Row {
+    pub config: MarketConfig,
+    pub first_borrower: Option<Address>,
+    pub loan: LoanState,
+}
+
+impl Row {
+    pub fn borrower(&self) -> Option<Address> {
+        self.config
+            .params
+            .designated_borrower
+            .clone()
+            .or_else(|| self.first_borrower.clone())
     }
-    bump(e);
-    e.storage().persistent().get(&k)
+
+    pub fn loan(&self, holder: &Address) -> Option<&Loan> {
+        match &self.loan {
+            LoanState::Active(loan) if self.borrower().as_ref() == Some(holder) => Some(loan),
+            _ => None,
+        }
+    }
+
+    pub fn position(&self, holder: &Address) -> Option<Position> {
+        self.loan(holder).map(|l| l.position.clone())
+    }
 }
-// 보유자별 포지션을 저장하고 TTL을 연장한다.
-pub(crate) fn save(e: &Env, who: &Address, p: &Position) {
-    let k = Key::Position(who.clone());
-    e.storage().persistent().set(&k, p);
+
+pub(crate) fn load(e: &Env, id: &Address) -> Row {
+    let k = Key::Market(id.clone());
+    let p = e.storage().persistent();
+    let row = p
+        .get(&k)
+        .unwrap_or_else(|| panic_with_error!(e, Error::UnknownMarket));
+    p.extend_ttl(&k, TTL_THRESHOLD, TTL_EXTEND);
+    bump(e);
+    row
+}
+
+pub(crate) fn save(e: &Env, id: &Address, row: &Row) {
+    let k = Key::Market(id.clone());
+    let p = e.storage().persistent();
+    p.set(&k, row);
+    p.extend_ttl(&k, TTL_THRESHOLD, TTL_EXTEND);
+    bump(e);
+}
+
+// 일반 조회의 기본 연장을 먼저 적용하면 장기 연장 임계값을 놓치므로 직접 읽음
+pub(crate) fn maintain(e: &Env, id: &Address, holder: &Address) {
+    const LEDGER_SECONDS: u64 = 5;
+    const SETTLEMENT_BUFFER: u64 = 7 * 86_400;
+    let key = Key::Market(id.clone());
+    let p = e.storage().persistent();
+    let row: Row = p
+        .get(&key)
+        .unwrap_or_else(|| panic_with_error!(e, Error::UnknownMarket));
+    if matches!(row.loan, LoanState::Active(_)) && row.loan(holder).is_none() {
+        return;
+    }
+    let remaining = row
+        .config
+        .params
+        .maturity
+        .saturating_sub(e.ledger().timestamp());
+    let target = if remaining == 0 || matches!(row.loan, LoanState::Empty) {
+        TTL_EXTEND
+    } else {
+        remaining
+            .saturating_add(SETTLEMENT_BUFFER)
+            .div_ceil(LEDGER_SECONDS)
+            .min(u64::from(u32::MAX)) as u32
+    }
+    .min(e.storage().max_ttl());
+    p.extend_ttl(&key, TTL_THRESHOLD.min(target), target);
+    // 다른 마켓의 영속 키에는 접근하지 않음. 공통 코드와 인스턴스도 만료가 가까우면 연장함
     e.storage()
-        .persistent()
-        .extend_ttl(&k, TTL_THRESHOLD, TTL_EXTEND);
-    bump(e);
-}
-// 각 차입 원금 × 실행 시각의 합. 추가 차입 전 기간의 이자를 새 원금에 부과하지 않는다.
-pub(crate) fn weighted_start(e: &Env, holder: &Address, p: &Position) -> U256 {
-    // 이자 가중합과 마지막 차입 시각은 함께 보존해야 과거 시각 상환을 막을 수 있다.
-    let k = touch_draw_keys(e, holder);
-    e.storage().persistent().get(&k).unwrap_or_else(|| {
-        U256::from_u128(e, p.principal as u128).mul(&U256::from_u128(e, p.opened as u128))
-    })
-}
-// 차입 시각과 원금 가중합은 포지션과 함께 유지하되 없는 항목을 새로 만들지 않음
-pub(crate) fn touch_draw_keys(e: &Env, holder: &Address) -> Key {
-    let last = Key::LastDraw(holder.clone());
-    if e.storage().persistent().has(&last) {
-        e.storage()
-            .persistent()
-            .extend_ttl(&last, TTL_THRESHOLD, TTL_EXTEND);
-    }
-    let k = Key::PrincipalTimesStart(holder.clone());
-    if e.storage().persistent().has(&k) {
-        e.storage()
-            .persistent()
-            .extend_ttl(&k, TTL_THRESHOLD, TTL_EXTEND);
-    }
-    k
+        .instance()
+        .extend_ttl(TTL_THRESHOLD.min(target), target);
 }

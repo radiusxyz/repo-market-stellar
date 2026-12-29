@@ -3,7 +3,6 @@ use super::*;
 use radius_lending_vault::LendingVaultClient;
 use radius_nav_oracle::NavOracleClient;
 use radius_price_adapter::{OracleAsset, PriceData};
-use radius_repo_market::RepoMarketClient;
 
 const UNIT: i128 = 10_000_000;
 const DUE: i128 = 80_011_109;
@@ -19,7 +18,7 @@ fn compare(f: &F, dynamic: bool, set_nav: impl Fn(i128)) {
     terms.maturity = f.e.ledger().timestamp() + 86_382;
     terms.apr = 500;
     let (market, vault) = f.create(&terms);
-    let m = RepoMarketClient::new(&f.e, &market);
+    let m = f.market_at(&market);
     let lv = LendingVaultClient::new(&f.e, &vault);
     let router = RepoRouterClient::new(&f.e, &f.router);
     let mut req = request(f, &f.third);

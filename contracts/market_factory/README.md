@@ -1,6 +1,6 @@
 # MarketFactory
 
-불변 조건의 Market과 LendingVault를 함께 배포합니다. 출처·재담보 깊이·하위 만기를 기록하고 검사합니다.
+마켓 ID마다 공통 RepoMarket에 약정을 생성하고 전용 LendingVault를 배포함. 출처·재담보 깊이·하위 만기를 기록하고 검사함
 
 [구현 구조 HTML](../../docs/visualizations/radius-stellar-browser.html#contracts) · [통합 테스트](../../tests/README.md)
 
@@ -14,6 +14,8 @@
 ## 공개 인터페이스
 
 - `create_market(request: MarketParams) → (market, lending_vault)`
+- `market_engine(market)`은 이 Factory에서 생성한 마켓의 코드 버전으로 호출 주소를 계산함
+- `market`은 약정에서 계산한 주소 형식의 논리 ID이며 서명과 담보 할당에 사용함. 이 ID에 별도 컨트랙트를 배포하지 않음
 - `depth_of(market)`
 - `asset_config(asset)`
 - `market_info(market)`
@@ -51,6 +53,6 @@ ProtocolConfig에서 가격 어댑터·차입 LTV·이자 기준 일수(360/365)
 
 생성 입력 11개는 `lender`, `collateral`, `asset`, `maturity`, `apr`, `collateral_market`, `designated_borrower`, `borrow_ltv`, `liquidation_ltv`, `min_first_draw_bps`, `grace_period`입니다. `apr`·비율은 bps, `maturity`는 Unix 초, `grace_period`는 초 단위 기간입니다. 기초 SAC 담보의 `collateral_market`은 None이며 LV 지분은 실제 발행 하위 마켓을 지정해야 합니다.
 
-ProtocolConfig.max_term이 명시적으로 설정되어야 생성할 수 있습니다. 미래 만기와 최대 기간을 확인하고 RepoMarket·LendingVault에 같은 만기를 전달합니다. Factory 승인 확인 → 조건 검사 → Market/LV 배포 → MarketRegistry.register 순서입니다. 등록 시 Factory 승인을 재확인하고 전체 거래 실패 시 배포도 취소합니다. Registry는 최초 bootstrap 이후 Factory 추가 승인에 제안·대기를 요구하고 승인 취소는 즉시 적용합니다.
+ProtocolConfig.max_term이 명시적으로 설정되어야 생성할 수 있습니다. 미래 만기와 최대 기간을 확인하고 RepoMarket·LendingVault에 같은 만기를 전달합니다. Factory 승인 확인 → 조건 검사 → 버전별 엔진 조회 또는 최초 배포 → 마켓 장부 생성 → LV 배포 → MarketRegistry.register 순서입니다. 등록 시 Factory 승인을 재확인하고 전체 거래 실패 시 배포도 취소합니다. Registry는 최초 bootstrap 이후 Factory 추가 승인에 제안·대기를 요구하고 승인 취소는 즉시 적용합니다.
 
 MaturityController 연결, MarketConfig.controller, Position.default_at은 제거했습니다. `grace_period`는 만기 청산이 열리는 시각에만 쓰며 상환은 만기에 열립니다. 청산 조건 필드가 추가되어 기존 ABI·저장 구조와 호환되지 않으므로 신규 배포가 필요합니다.
