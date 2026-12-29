@@ -50,6 +50,6 @@ CARGO_TARGET_DIR=target cargo test \
 make protocol-test
 ```
 
-SAC 목록·출처·음수·상한·양방향 환산은 단위 테스트로, 실제 LV 환산·발생 이자·수수료·기부 제외와 NAV 차입 게이트는 연결 테스트로 확인합니다. 최신 실행 결과는 [검증 JSON](../../out/protocol-verification/protocol-validation.json)을 확인하세요. 로컬 대역 피드 검증이 실제 운영 피드 연결을 뜻하지는 않습니다.
+SAC 목록·출처·음수·상한·양방향 환산은 단위 테스트로, 실제 LV 환산·발생 이자·수수료·기부 제외와 NAV 차입 게이트는 연결 테스트로 확인합니다. 저장소 루트에서 `make test-pricing`으로 재검증할 수 있음 로컬 대역 피드 검증이 실제 운영 피드 연결을 뜻하지는 않습니다.
 
 LV 생성자의 `LendingTerms` 추가와 회계 저장 구조·지분 정밀도 변경으로 신규 계약 배포와 바인딩·콘솔 단위 갱신이 필요합니다. 기존 콘솔 bootstrap 전체 ABI 전환은 Task #10의 잔여 작업입니다.

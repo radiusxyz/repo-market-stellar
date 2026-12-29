@@ -73,5 +73,4 @@ make protocol-build
 cargo test --offline --locked -p radius-integration-tests --lib test::liquidation
 cargo test --offline --locked -p radius-integration-tests --lib test::market_pricing::pricing
 cargo test --workspace --lib --offline --locked
-npm run console:test
 ```

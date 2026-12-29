@@ -34,7 +34,7 @@
 - 어댑터 조회 실패·미등록·철회·만료 시 차입을 거절함. Keeper에 승인 키 목록을 등록해야 함
 - 기존 배포에는 새 함수가 자동 반영되지 않음. 새 Registry와 이를 호출하는 Factory, Router, Market을 함께 배포해야 함
 
-[PermissionAdapter 운영 범위](../permission_adapter/README.md) · [구현 그림](../../docs/protocol-implementation.ko.html)
+[PermissionAdapter 운영 범위](../permission_adapter/README.md) · [구현 그림](../../docs/visualizations/radius-stellar-browser.html#contracts)
 
 ```sh
 make protocol-test

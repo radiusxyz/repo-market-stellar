@@ -1,0 +1,70 @@
+//! 배포 생성자와 마켓·볼트·권한 관련 공개 함수의 인자 순서를 확인함
+use super::super::{
+    ADAPTER, CV, FIXED_ADAPTER, LV, MARKET, MF, MR, NAV_ADAPTER, PC, REGISTRY, ROUTER, VF,
+};
+use super::std::{collections::BTreeMap, string::ToString, vec::Vec};
+use soroban_sdk::xdr::ScSpecEntry;
+
+#[test]
+fn deployment_and_contract_arguments_match_wasm() {
+    const PERMISSION: &[u8] = include_bytes!("../../../artifacts/radius_permission_adapter.wasm");
+    const NAV: &[u8] = include_bytes!("../../../artifacts/radius_nav_oracle.wasm");
+    for (name, wasm, constructor) in [
+        ("collateral_vault", CV, "owner asset router market_factory"),
+        ("collateral_vault_factory", VF, "wasm_hash router market_factory"),
+        ("lending_vault", LV, "lender asset market registry maturity nav_policy terms"),
+        ("market_factory", MF, "router registry vault_factory protocol_config market_registry market_hash vault_hash base_assets code_admin"),
+        ("market_registry", MR, "admin_address factory_delay"),
+        ("nav_oracle", NAV, "owner collateral initial_source source_delay"),
+        ("participant_registry", REGISTRY, "admin factory permission_adapter"),
+        ("permission_adapter", PERMISSION, "updater upgrade_admin"),
+        ("protocol_config", PC, "admin_address max_depth"),
+        ("repo_market", MARKET, "config"),
+        ("repo_router", ROUTER, "factory registry vault_factory"),
+        ("price_adapter", ADAPTER, "config"),
+        ("price_feed_adapter", NAV_ADAPTER, "config"),
+        ("fixed_price_adapter", FIXED_ADAPTER, "config"),
+    ] {
+        let mut methods = BTreeMap::new();
+        for entry in soroban_spec::read::from_wasm(wasm).unwrap() {
+            if let ScSpecEntry::FunctionV0(f) = entry {
+                let args = f.inputs.iter().map(|i| i.name.to_string()).collect::<Vec<_>>();
+                methods.insert(f.name.0.to_string(), args.join(" "));
+            }
+        }
+        let check = |method: &str, expected: &str| {
+            assert_eq!(methods.get(method).map(|s|s.as_str()), Some(expected), "{name}.{method}");
+        };
+        check("__constructor", constructor);
+        match name {
+            "collateral_vault_factory" => check("deploy", "owner asset"),
+            "market_factory" => check("create_market_at_version", "request version"),
+            "protocol_config" => {
+                check("set_nav_policy", "asset policy");
+                check("set_collateral", "asset profile");
+            }
+            "participant_registry" => {
+                check("is_lender_eligible", "lender cash");
+                check("can_lend", "lender cash");
+                check("can_borrow", "participant asset");
+            }
+            "repo_router" => {
+                check("open", "holder market deposit_amount collateral principal maturity");
+                check("withdraw", "holder market amount");
+            }
+            "lending_vault" => {
+                check("deposit", "amount receiver from operator");
+                check("withdraw", "amount receiver owner operator");
+                check("redeem", "amount receiver owner operator");
+            }
+            "repo_market" => {
+                check("repay", "account payer");
+                check("isMatured", "");
+                for retired in ["repay_accrued", "repay_accrued_at", "mark_default"] {
+                    assert!(!methods.contains_key(retired));
+                }
+            }
+            _ => (),
+        }
+    }
+}

@@ -10,15 +10,20 @@ rust-version.workspace = true
 crate-type = ["rlib"]
 doctest = false
 
-[dependencies]
-soroban-sdk = { workspace = true }
+[[bin]]
+name = "wallet-check"
+path = "src/wallet_check/main.rs"
 
-radius-repo-types = { workspace = true }
+[dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+stellar-strkey = "0.0.16"
 
 [dev-dependencies]
 integration-price = { path = "../mocks/integration_price" }
 radius-keepers = { path = "../crates/keepers" }
-serde_json = "1"
+radius-repo-types = { workspace = true }
 soroban-spec = "=30.1.0"
 radius-nav-oracle = { workspace = true }
 radius-price-feed-adapter = { workspace = true }
@@ -36,3 +41,6 @@ radius-collateral-vault-factory = { workspace = true }
 radius-lending-vault = { workspace = true }
 
 soroban-sdk = { workspace = true, features = ["testutils"] }
+stellar-xdr = "=28.0.0"
+wasmparser = "0.116.1"
+sha2 = "0.10"

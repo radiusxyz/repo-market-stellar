@@ -27,7 +27,7 @@ ParticipantRegistry → is_address_whitelisted(participant, 기초 SAC)
 ## 코드 변경
 
 - 새 배포의 생성자에서 `updater`와 `upgrade_admin`을 지정함
-- [코드 교체](../../docs/contract-upgrades.ko.md)는 `upgrade_admin`의 제안과 최소 24시간 후 실행 승인이 필요함
+- [코드 교체](../../test-suites/src/upgrades.rs)는 `upgrade_admin`의 제안과 최소 24시간 후 실행 승인이 필요함
 - 호환되는 코드로 교체할 때 기존 주소와 KYC 만료 시각이 유지됨
 
 ## 기록 변경

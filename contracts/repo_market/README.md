@@ -2,7 +2,7 @@
 
 P1·P2, 현재 발생 채무와 만기 이후 전액 상환을 관리합니다. 담보 청산은 등록된 RepoRouter를 거쳐 실행함
 
-[구현 구조 HTML](../../docs/protocol-implementation.ko.html) · [전체 검증](../../out/protocol-verification/protocol-validation.json)
+[구현 구조 HTML](../../docs/visualizations/radius-stellar-browser.html#contracts) · [통합 테스트](../../test-suites/README.md)
 
 ## 공개 인터페이스
 

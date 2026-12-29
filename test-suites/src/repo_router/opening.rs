@@ -399,3 +399,27 @@ fn additional_draw_failure_restores_existing_position() {
     m.repay(&f.a, &f.a);
     assert_eq!(lv.available_cash(), 100010);
 }
+
+// 첫 차입과 추가 차입 모두 해당 마켓에서 한 번만 이벤트를 발행함
+// p1은 이번에 지급한 원금, p2는 기존 채무를 합친 만기 상환액임
+#[test]
+fn opened_event_reports_draw_and_total_repayment() {
+    use soroban_sdk::events::Event;
+    let f = F::wasm();
+    let router = RepoRouterClient::new(&f.e, &f.router);
+    let maturity = f.market().config().params.maturity;
+    for (collateral, p1, p2) in [(10_000, 1_000, 1_010), (0, 500, 1_515)] {
+        let before = f.e.events().all().filter_by_contract(&f.m).events().len();
+        router.open(&f.a, &f.m, &collateral, &collateral, &p1, &maturity);
+        let events = f.e.events().all().filter_by_contract(&f.m);
+        let expected = radius_repo_market::PositionOpened {
+            holder: f.a.clone(),
+            p1,
+            p2,
+            maturity,
+        }
+        .to_xdr(&f.e, &f.m);
+        assert_eq!(&events.events()[before..], &[expected]);
+        assert_eq!(f.market().position(&f.a).unwrap().due, p2);
+    }
+}

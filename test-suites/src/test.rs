@@ -495,6 +495,8 @@ mod market_pricing;
 mod repo_router;
 #[path = "snapshot.rs"]
 mod snapshot;
+#[path = "testnet/mod.rs"]
+mod testnet;
 #[path = "ttl.rs"]
 mod ttl;
 #[path = "upgrades.rs"]

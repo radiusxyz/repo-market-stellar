@@ -7,7 +7,7 @@
 | 번호 | 완료 기준 | 대표 테스트 | 확인 범위와 남은 작업 |
 | --- | --- | --- | --- |
 | 01 | 거래 쌍별 마켓과 대여 볼트 | 단위 · [`deploys_real_wasm_pair_and_registers_provenance`](../../../contracts/market_factory/src/test.rs#L158)<br>[`first_successful_borrower_is_sticky_and_failed_open_rolls_back`](../repo_router/opening.rs#L256) | 마켓과 대여 볼트가 함께 배포됨. 차입자를 미지정하면 최초 차입 성공 시 고정됨 |
-| 02 | 차입 전 예상 P2와 개설 시 확정액 | [`same_maturity_one_second_apart`](usdc_p2.rs#L73), [RPC 이벤트 검증](../../../scripts/console/open.test.mjs#L135) | 개설 시각에 따른 확정액과 만기 실납부액을 대조함. 추가 차입의 예상 P2는 기존 채무를 포함한 총액임 |
+| 02 | 차입 전 예상 P2와 개설 시 확정액 | [`same_maturity_one_second_apart`](usdc_p2.rs#L73), [WASM 개설 이벤트](../repo_router/opening.rs) | 개설 시각에 따른 확정액과 만기 실납부액을 대조함. 추가 차입의 예상 P2는 기존 채무를 포함한 총액임 |
 | 03 | 금리·만기·차입 LTV 고정 | [`protocol_config_wasm_snapshots_policy_and_adapter_per_market`](market_creation.rs#L75)<br>[`creation_apr_limit_and_distinct_designated_borrower`](market_creation.rs#L353) | 전역 정책이 바뀌어도 기존 마켓의 설정이 유지됨 |
 | 04 | 청산 조건 고정 | [`maturity_boundaries_allow_full_third_party_repayment_and_keep_liquidation_disabled`](repayment.rs#L160) | [LLTV 범위와 생성 후 조회](market_creation.rs#L585)는 검증됨. 청산 할인·유예·우선 기간의 고정과 상속은 `market_factory` 단위 테스트에서 검증함. 통지 기간 설정은 미구현 |
 | 05 | ACT/360과 만기 상환액 | [`act360_across_terms_and_rates`](usdc_p2.rs#L86)<br>[`configured_day_basis_applies_to_open_and_maturity_repayment`](repayment.rs#L232) | 7자리 테스트 자산으로 금리·기간 16개 조합의 실납부액을 검증함. 360일·365일 기준 상환도 별도로 검증함 |
@@ -45,8 +45,8 @@
 | 차이 | 0.0000348 | 348 |
 
 - Stellar의 `RepoRouter.open`은 서명한 만기를 검사함. `RepoMarket.open_position`은 차입 실행 시 원장 시각으로 P2를 계산해 `position.due`에 기록함
-- [RPC 시뮬레이션](../../../scripts/console/engine.mjs#L305)은 서명과 제출 없이 `RepoRouter.open`을 실행함. [이벤트 검증](../../../scripts/console/open.mjs#L19)에서 마켓, 보유자, 원금, 만기가 일치하는 `position_opened` 이벤트가 하나일 때만 `p2`를 반환함
-- `node --test --test-name-pattern='예상 P2|추가 차입 시 잠금량|이벤트 누락' scripts/console/open.test.mjs`로 조회 및 오류 처리 테스트를 실행함
+- [개설 이벤트 검사](../repo_router/opening.rs)에서 첫 차입과 추가 차입마다 마켓·보유자·이번 원금·누적 P2·만기가 일치하는 이벤트 한 건을 대조함
+- `make test-opening`으로 실행함. 브라우저의 RPC 견적 추출과 실제 지갑 서명은 검증 범위에서 제외함
 - EVM의 [`MarketLens.previewBorrow`](https://github.com/radiusxyz/repo-market/blob/f16a4e2f397dcabe275375114a00c6a65fb8a6b1/src/market/MarketLens.sol#L173-L181)는 조회 시각으로 예상 채무를 계산함. [`borrow`](https://github.com/radiusxyz/repo-market/blob/f16a4e2f397dcabe275375114a00c6a65fb8a6b1/src/market/modules/MarketBorrowing.sol#L51-L65)는 실제 차입 시각을 반영함
 
 ## 07 — 이자, 수수료 및 볼트 환산
@@ -111,4 +111,4 @@ cargo test --locked -p radius-integration-tests --lib usdc_wtgxx
 ### 만기 경계와 정산 검증 · #63
 
 - [마켓 생성·최초 차입 최소액·만기 전후 1초 검사](maturity_matrix.rs)
-- [공개 Testnet 모의 자산 거래와 잔액 대조 결과](../../../docs/testnet-records/maturity-testnet.ko.md)
+- [공개 Testnet 만기 상환 검증 범위 #63](https://github.com/radiusxyz/repo-market-stellar/issues/63)

@@ -2,7 +2,7 @@
 
 보유자·자산별 Vault 배포와 주소 예측. 생성된 Vault의 출처도 기록합니다.
 
-[구현 구조 HTML](../../docs/protocol-implementation.ko.html) · [전체 검증](../../docs/protocol-validation.json)
+[구현 구조 HTML](../../docs/visualizations/radius-stellar-browser.html#contracts) · [통합 테스트](../../test-suites/README.md)
 
 ## 공개 인터페이스
 
