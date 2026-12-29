@@ -192,7 +192,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
               <code>STELLAR_DEPLOYMENT_STATE_PATH</code></li>
             <li><b>Radius Stellar가 배포 결과를 기록함</b>
               <span><a href="../../scripts/DEPLOY_TESTNET.sh">scripts/DEPLOY_TESTNET.sh</a>가 Testnet에 배포하고 Sandbox 폴더에 직접 기록함</span>
-              <code>.sandbox/stellar-testnet/stellar/deployment/<wbr>state.json</code></li>
+              <code>.sandbox/stellar-testnet/deployment/<wbr>state.json</code></li>
             <li><b>Sandbox가 state.json을 읽음</b>
               <span><a href="https://github.com/radiusxyz/repo-market-sandbox-stellar/blob/main/src/testnet/deploy.rs#L112-L153" target="_blank" rel="noopener">deploy.rs</a>의 <code>public_fields()</code>가 공유할 필드 7개를 추려 주소록을 저장함</span></li>
           </ol>
