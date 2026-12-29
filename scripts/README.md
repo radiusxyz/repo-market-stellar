@@ -12,7 +12,7 @@ Sandbox
 
 | 파일 | 역할 |
 | --- | --- |
-| [build_protocol.sh](build_protocol.sh) | `make build`로 프로토콜 13종과 기본 배포에 포함하지 않는 외부 가격 피드용 `price_adapter`를 빌드함 |
+| [build_protocol.sh](build_protocol.sh) | `make build`로 프로토콜 14종을 빌드함. 고정 환산 회귀 테스트용 `fixed_price_adapter`를 포함함 |
 | [stellar_cli.sh](stellar_cli.sh) | 빌드와 배포에 사용할 Stellar CLI 버전을 확인함 |
 | [DEPLOY_LOCAL.sh](DEPLOY_LOCAL.sh) | Sandbox의 Standalone 배포 진입점임 |
 | [DEPLOY_TESTNET.sh](DEPLOY_TESTNET.sh) | Sandbox의 Testnet 배포 진입점임 |
@@ -22,13 +22,26 @@ Sandbox
 
 - `make test-deployment`로 WASM을 빌드하고 함수 인자와 테스트용 발행자에 대한 SAC 주소 검사를 확인함
 - `bash scripts/DEPLOY_LOCAL.sh --check`와 `bash scripts/DEPLOY_TESTNET.sh --check`로 필수 도구와 배포에 필요한 WASM 파일을 확인함
-- 기본 배포는 프로토콜 13종과 별도 빌드하는 모의 가격 피드 `mocks/integration_price`를 사용함. `price_adapter`는 Rust 통합 테스트에서 사용함
+- 기본 배포는 프로토콜 13종과 별도 빌드하는 모의 가격 피드 `mocks/integration_price`를 사용함. `fixed_price_adapter`는 기본 배포에서 제외함
 
 ## NAV 가격
 
-- NAV는 `IntegrationPrice` 모의 피드 → PriceFeedAdapter → NavOracle 순서로 읽음. 담보 환산은 FixedPriceAdapter의 1:1 고정값을 사용함
-- 가격은 1 USD로 시작함. 마지막 `set_price` 후 72시간(`deploy_steps.sh`의 `nav_max_age`)이 지나면 만료되어 신규 예치와 차입이 거절됨. 기존 상환에는 NAV 검사가 없음
+신규 Local·Testnet 모두 같은 WTGXX/USD 관측값과 관측 시각을 사용함. WisdomTree 외부 자산 모드도 모의 가격을 사용함
+
+```text
+IntegrationPrice.set_price()
+  ├─ PriceFeedAdapter → NavOracle → 대여 예치·지분 발행·차입 하한 검사
+  └─ PriceAdapter → RepoMarket → 담보 평가·LLTV 비교·청산 견적과 정산
+```
+
+- 담보 평가액은 WTGXX 수량 × WTGXX/USD ÷ 현금 자산/USD로 계산함. 모의 USDC와 USDM1은 각각 1 USD임
+- NAV 0.95 USD 미만이면 신규 진입을 거절함. 청산은 별도 LLTV 조건을 충족한 뒤 Router로 실행해야 함
+- 초기값은 1 USD임. 초기 설정이나 마지막 갱신 후 259,200초까지 유효함. 이후 두 어댑터가 모두 오래된 가격을 거절함
+- 가격 만료 시 신규 진입과 가격이 필요한 청산은 갱신 전까지 중단됨. 만기 상환과 지분 환매는 가격 갱신 없이 가능함
 - 만료된 가격은 배포자 키로 `stellar contract invoke --id <integration_price 주소> -- set_price --price 10000000`을 호출해 갱신함. 주소는 `state.json`의 `contracts.integration_price`임. 자동 갱신은 없음
+- 기존 마켓은 생성 시 지정한 어댑터를 유지함. 고정가 마켓에 이 설정을 소급 적용하지 않음
+- Local은 기존 고정가 주소록과 새 배포의 주소 목록이 달라 새 Standalone 원장이 필요함. Testnet은 빌드 해시가 달라 새 주소로 배포됨
+- NavOracle의 활성 소스를 바꿀 때는 PriceAdapter가 참조하는 피드도 확인해야 함. PriceAdapter의 피드 주소는 생성 시 고정됨
 
 ## 외부 발행 자산
 

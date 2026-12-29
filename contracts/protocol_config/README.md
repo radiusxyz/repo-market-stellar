@@ -11,14 +11,14 @@
 ## 배포 연결
 
 1. ProtocolConfig를 관리자와 최대 깊이로 배포합니다.
-2. 실제 SAC, FixedPriceAdapter, ParticipantRegistry, CollateralVaultFactory 주소를 등록합니다.
-3. 현금 정책과 깊이별 LTV를 등록합니다. SEP-40 USD 피드에 연결한 PriceFeedAdapter를 배포하고 `set_nav_policy`로 담보별 NAV 정책도 등록합니다.
+2. 실제 SAC, PriceAdapter, ParticipantRegistry, CollateralVaultFactory 주소를 등록합니다.
+3. 현금 정책과 깊이별 LTV를 등록합니다. PriceAdapter와 같은 SEP-40 USD 피드에 PriceFeedAdapter를 연결하고 NavOracle을 배포한 뒤 `set_nav_policy`로 등록합니다.
 4. MarketFactory 생성자에 ProtocolConfig 주소를 전달합니다. 기존 `adapter`, `max_depth` 인자는 제거했습니다.
 5. `create_market(MarketParams)`가 Config를 조회해 Market과 LendingVault를 배포합니다.
 
 MarketParams의 11개 필드는 `lender`, `collateral`, `asset`, `maturity`, `apr`, `collateral_market`, `designated_borrower`, `borrow_ltv`, `liquidation_ltv`, `min_first_draw_bps`, `grace_period`를 전달합니다. MarketRequest는 Rust 타입 별칭입니다. 선택한 borrow_ltv는 Config 상한 이하이어야 합니다. min_first_draw_bps는 1~10,000으로, 지급 직전 현금 대비 첫 차입 원금 하한을 올림 계산합니다. 어댑터·일수 기준은 Config에서 조회하여 내부 MarketTerms에 결합합니다. API가 변경되었으므로 기존 배포 주소를 그대로 업그레이드하는 방식은 지원하지 않습니다.
 
-Factory의 기초 담보 등록 목록도 유지합니다. Profile의 Registry·VaultFactory는 현재 Factory에 연결된 주소와 같아야 합니다. FixedPriceAdapter의 지원 자산 목록은 별도로 설정하며, 가격 평가는 실제 대출 시 수행합니다. 생성 중 quote 호출은 Adapter가 Factory를 다시 조회하므로 사용하지 않습니다.
+Factory의 기초 담보 등록 목록도 유지합니다. Profile의 Registry·VaultFactory는 현재 Factory에 연결된 주소와 같아야 합니다. PriceAdapter의 자산별 피드 매핑은 생성자에서 설정하며, 가격 평가는 실제 대출 시 수행합니다. 생성 중 quote 호출은 Adapter가 Factory를 다시 조회하므로 사용하지 않습니다.
 
 설정 변경·삭제는 이후 시장 생성에 적용됩니다. 이미 생성된 시장의 어댑터·LTV·최소 채무 등은 변경되지 않습니다. 정책 revision도 배포 주소 계산에 포함하므로 설정 변경 뒤 같은 요청으로 별도 시장을 생성할 수 있습니다.
 

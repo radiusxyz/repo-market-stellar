@@ -43,7 +43,7 @@
 <text x="480" y="341" font-size="13.5" font-weight="500" fill="#101318" text-anchor="middle">Tracks principal, APR and maturity</text>
 <text x="480" y="360" font-size="13.5" font-weight="500" fill="#101318" text-anchor="middle">Checks NAV and borrow limits</text>
 <rect x="360" y="384" width="240" height="31" rx="6" fill="#f0f4fa" stroke="none" stroke-width="0"/>
-<text x="480" y="404" font-size="12.5" font-weight="650" fill="#506079" text-anchor="middle">FixedPriceAdapter  ·  valuation</text>
+<text x="480" y="404" font-size="12.5" font-weight="650" fill="#506079" text-anchor="middle">PriceAdapter  ·  valuation</text>
 <rect x="712" y="287" width="224" height="139" rx="10" fill="#ffffff" stroke="#00838f" stroke-width="2"/>
 <text x="824" y="317" font-size="17" font-weight="750" fill="#00838f" text-anchor="middle">CollateralVault</text>
 <text x="824" y="341" font-size="13.5" font-weight="500" fill="#101318" text-anchor="middle">Holds WTGXX or rlVault shares</text>

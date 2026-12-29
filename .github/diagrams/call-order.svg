@@ -43,7 +43,7 @@
 <rect x="721" y="228" width="214" height="32" rx="6" fill="#e1f5eb" stroke="none" stroke-width="3"/>
 <text x="828" y="249" font-size="13" font-weight="600" fill="#101318" text-anchor="middle">CollateralVault.allocation</text>
 <rect x="721" y="268" width="214" height="32" rx="6" fill="#f4f5f7" stroke="none" stroke-width="3"/>
-<text x="828" y="289" font-size="13" font-weight="600" fill="#101318" text-anchor="middle">FixedPriceAdapter.quote</text>
+<text x="828" y="289" font-size="13" font-weight="600" fill="#101318" text-anchor="middle">PriceAdapter.base_ratio</text>
 <text x="828" y="331" font-size="13" font-weight="700" fill="#0a5cff" text-anchor="middle">Market returns</text>
 <rect x="24" y="356" width="912" height="44" rx="6" fill="#e6efff" stroke="none" stroke-width="3"/>
 <text x="480" y="383" font-size="14" font-weight="600" fill="#101318" text-anchor="middle">Each step finishes before the next begins. The market reads the vault only after the previous vault call returns.</text>

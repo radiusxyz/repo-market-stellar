@@ -84,3 +84,80 @@ fn deployment_checks_testnet_sac_addresses() {
     assert!(std::string::String::from_utf8_lossy(&bad.stderr)
         .contains("WTGXX issuer and Testnet SAC do not match"));
 }
+
+// 실제 배포 함수에서 전송만 대체하고, 생성자와 ProtocolConfig가 같은 가격원을 연결하는지 검사함
+#[test]
+fn deployment_uses_one_feed_for_nav_and_liquidation() {
+    use serde_json::json;
+    use sha2::{Digest, Sha256};
+    let output = Command::new("bash")
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .env("STELLAR_NETWORK_PASSPHRASE", PASSPHRASE)
+        .args(["-c", r#"
+set -euo pipefail
+source ../scripts/deploy_steps.sh
+issuer=admin issuer_key=unused code_admin=admin collateral=wtgxx cash=usdc usdm1=usdm1
+# 주소 대신 배포 이름을 사용해 각 참조가 실제 배포 대상인지 검사함
+contract_id() {
+    [[ " ${order[*]} " == *" $1 "* && " ${modules[*]} " == *" $1 "* ]] || exit 1
+    echo "$1"
+}
+wasm_hash() { echo "$1"; }
+submit() { :; }
+deploy() {
+    case "$1" in
+        price_feed_adapter|price_adapter) jq -cn --argjson cfg "$3" --arg name "$1" '{($name):$cfg}' ;;
+        nav_oracle) [[ "$6" == --initial_source && "$7" == price_feed_adapter ]] ;;
+        integration_price) [[ "$4" == --collateral && "$5" == "$collateral" ]] ;;
+    esac
+}
+invoke() {
+    case "$1" in
+        policy-collateral|policy-nav) jq -cn --argjson cfg "${!#}" --arg name "$1" '{($name):$cfg}' ;;
+    esac
+}
+deploy_protocol
+"#])
+        .output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        std::string::String::from_utf8_lossy(&output.stderr)
+    );
+    let mut config = json!({});
+    for item in
+        serde_json::Deserializer::from_slice(&output.stdout).into_iter::<serde_json::Value>()
+    {
+        for (key, value) in item.unwrap().as_object().unwrap() {
+            config[key] = value.clone();
+        }
+    }
+    assert_eq!(
+        config["policy-collateral"]["price_adapter"],
+        "price_adapter"
+    );
+    assert_eq!(config["policy-nav"]["adapter"], "nav_oracle");
+    let nav = &config["price_feed_adapter"];
+    let prices = &config["price_adapter"]["mode"]["Oracle"];
+    assert_eq!(nav["feed"], "integration_price");
+    assert_eq!(nav["max_age"], 259200);
+    assert_eq!(nav["decimals"], 7);
+    assert_eq!(
+        nav["network_id"],
+        std::format!("{:x}", Sha256::digest(PASSPHRASE))
+    );
+    for field in ["feed", "network_id", "max_age", "decimals"] {
+        assert_eq!(prices[field], nav[field]);
+    }
+    assert_eq!(prices["backend"], "Sep40");
+    assert_eq!(prices["base"], json!({"Other":"USD"}));
+    assert_eq!(nav["feed_asset"], json!({"Stellar":"wtgxx"}));
+    assert_eq!(
+        prices["bindings"],
+        json!([
+            {"asset":"wtgxx","feed_asset":{"Stellar":"wtgxx"}},
+            {"asset":"usdc","feed_asset":{"Other":"USDC"}},
+            {"asset":"usdm1","feed_asset":{"Other":"USDM1"}}
+        ])
+    );
+}

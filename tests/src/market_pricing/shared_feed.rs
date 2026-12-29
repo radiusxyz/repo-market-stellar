@@ -1,18 +1,21 @@
-// 통합 Testnet과 같은 모의 SEP-40 피드를 두 WASM 어댑터에서 공유함
+//! 기본 배포와 같은 모의 SEP-40 피드를 NAV와 청산 평가에 함께 사용함
 use super::*;
 use integration_price::{IntegrationPrice, IntegrationPriceClient};
 use radius_lending_vault::LendingVaultClient;
 use radius_price_adapter::{providers::OracleBackend, FeedBinding, OracleAsset, OracleConfig};
 use radius_price_feed_adapter::{FeedAsset, FeedConfig};
 use radius_repo_market::RepoMarketClient;
+use radius_repo_types::{LiquidationRequest, Trigger};
 
-#[test]
-fn one_update_controls_nav_and_health_only_for_new_markets() {
-    let f = F::managed_nav();
+const MAX_AGE: u64 = 3 * DAY;
+
+fn shared_market(f: &F) -> (Address, Address, Address, Address) {
     let e = &f.e;
     let old = LendingVaultClient::new(e, &f.lv).nav_policy();
     let feed = e.register(IntegrationPrice, (f.admin.clone(), f.coll.clone()));
-    let price = IntegrationPriceClient::new(e, &feed);
+    let usdm1 = e
+        .register_stellar_asset_contract_v2(f.admin.clone())
+        .address();
     let usd = |code| OracleAsset::Other(soroban_sdk::Symbol::new(e, code));
     let pricing = AdapterConfig {
         factory: f.factory.clone(),
@@ -22,7 +25,7 @@ fn one_update_controls_nav_and_health_only_for_new_markets() {
             feed: feed.clone(),
             base: usd("USD"),
             decimals: 7,
-            max_age: DAY,
+            max_age: MAX_AGE,
             bindings: soroban_sdk::vec![
                 e,
                 FeedBinding {
@@ -32,6 +35,10 @@ fn one_update_controls_nav_and_health_only_for_new_markets() {
                 FeedBinding {
                     asset: f.cash.clone(),
                     feed_asset: usd("USDC")
+                },
+                FeedBinding {
+                    asset: usdm1.clone(),
+                    feed_asset: usd("USDM1")
                 }
             ],
         }),
@@ -41,11 +48,11 @@ fn one_update_controls_nav_and_health_only_for_new_markets() {
         NAV_ADAPTER,
         (FeedConfig {
             collateral: f.coll.clone(),
-            feed,
+            feed: feed.clone(),
             feed_asset: FeedAsset::Stellar(f.coll.clone()),
             network_id: e.ledger().network_id(),
             decimals: 7,
-            max_age: DAY,
+            max_age: MAX_AGE,
         },),
     );
     let oracle = e.register(
@@ -68,11 +75,24 @@ fn one_update_controls_nav_and_health_only_for_new_markets() {
     let (id, vault) = f.create(&terms);
     let lv = LendingVaultClient::new(e, &vault);
     let market = RepoMarketClient::new(e, &id);
-    let router = RepoRouterClient::new(e, &f.router);
     assert_eq!(lv.nav_policy().adapter, oracle);
     assert_eq!(market.config().params.adapter, adapter);
     lv.deposit(&100_000, &f.b, &f.b, &f.b);
-    router.open(&f.a, &id, &10_000, &10_000, &8_000, &terms.maturity);
+    RepoRouterClient::new(e, &f.router).open(&f.a, &id, &10_000, &10_000, &8_000, &terms.maturity);
+    (id, vault, feed, usdm1)
+}
+
+#[test]
+fn one_update_controls_nav_and_health_only_for_new_markets() {
+    let f = F::managed_nav();
+    let e = &f.e;
+    let old = LendingVaultClient::new(e, &f.lv).nav_policy();
+    let (id, vault, feed, usdm1) = shared_market(&f);
+    let price = IntegrationPriceClient::new(e, &feed);
+    let lv = LendingVaultClient::new(e, &vault);
+    let market = RepoMarketClient::new(e, &id);
+    let router = RepoRouterClient::new(e, &f.router);
+    let terms = market.config().params;
     let initial = market.position_health(&f.a);
     assert!(market.navAboveFloor() && initial.below_borrow_limit);
     assert!(!initial.status.liquidatable);
@@ -91,18 +111,100 @@ fn one_update_controls_nav_and_health_only_for_new_markets() {
     assert_eq!(low.status.collateral_value, 8_300);
     assert_eq!(low.status.due, initial.status.due);
     assert!(low.status.liquidatable);
+    let adapter = PriceAdapterClient::new(e, &terms.adapter);
+    for cash in [&f.cash, &usdm1] {
+        assert_eq!(adapter.base_ratio(&f.coll, cash), (8_300_000, 10_000_000));
+        assert_eq!(adapter.quote(&f.coll, cash, &10_000), 8_300);
+    }
     assert_eq!(LendingVaultClient::new(e, &f.lv).nav_policy(), old);
     assert!(f.market().navAboveFloor());
     price.set_price(&9_500_000);
     assert!(market.navAboveFloor());
     assert!(!market.position_health(&f.a).status.liquidatable);
-    e.ledger().set_timestamp(1000 + DAY);
+    e.ledger().set_timestamp(1000 + MAX_AGE);
     assert!(market.navAboveFloor());
     assert!(market.try_position_health(&f.a).is_ok());
-    e.ledger().set_timestamp(1000 + DAY + 1);
+    e.ledger().set_timestamp(1000 + MAX_AGE + 1);
     assert!(!market.navAboveFloor());
     assert!(market.try_position_health(&f.a).is_err());
     price.set_price(&10_000_000);
     assert!(market.navAboveFloor());
     assert_eq!(market.position_health(&f.a), initial);
+}
+
+// 같은 가격 갱신이 NAV와 압류 수량을 바꾸며 실행 시점에 가격을 다시 확인함
+#[test]
+fn shared_feed_reprices_liquidation_and_settles_once() {
+    let f = F::managed_nav();
+    let e = &f.e;
+    let (id, vault, feed, _) = shared_market(&f);
+    let market = f.market_at(&id);
+    let router = RepoRouterClient::new(e, &f.router);
+    let price = IntegrationPriceClient::new(e, &feed);
+    let due = market.position(&f.a).unwrap().due;
+    let req = LiquidationRequest {
+        holder: f.a.clone(),
+        liquidator: f.third.clone(),
+        recipient: f.third.clone(),
+        max_cash: due,
+        max_shares: 0,
+        min_seized: 1,
+    };
+    price.set_price(&9_400_000);
+    assert!(!market.navAboveFloor());
+    assert!(router.try_preview_liquidation(&id, &req).is_err());
+    price.set_price(&8_300_000);
+    let quote = router.preview_liquidation(&id, &req);
+    assert_eq!(quote.trigger, Trigger::Margin);
+    assert_eq!(quote.cash, due);
+    assert_eq!(quote.seized, due * 100 * 100 / (83 * 98));
+    let cash = token::Client::new(e, &f.cash);
+    let collateral = token::Client::new(e, &f.coll);
+    let before = (cash.balance(&f.third), collateral.balance(&f.third));
+    price.set_price(&10_000_000);
+    assert!(router.try_liquidate(&id, &req).is_err());
+    assert_eq!(
+        (cash.balance(&f.third), collateral.balance(&f.third)),
+        before
+    );
+    price.set_price(&8_300_000);
+    assert_eq!(router.liquidate(&id, &req), quote);
+    assert_eq!(cash.balance(&f.third), before.0 - due);
+    assert_eq!(collateral.balance(&f.third), before.1 + quote.seized);
+    assert_eq!(CollateralClient::new(e, &f.cv).allocation(&id), 0);
+    assert_eq!(LendingVaultClient::new(e, &vault).outstanding(), 0);
+    assert!(market.position(&f.a).is_none());
+    assert!(router.try_liquidate(&id, &req).is_err());
+}
+
+// 만료된 관측값으로 담보를 압류하지 않으며 만기 상환과 지분 환매는 그대로 허용함
+#[test]
+fn expired_shared_feed_preserves_maturity_exit() {
+    let f = F::managed_nav();
+    let e = &f.e;
+    let (id, vault, feed, _) = shared_market(&f);
+    let market = f.market_at(&id);
+    let lv = LendingVaultClient::new(e, &vault);
+    let due = market.position(&f.a).unwrap().due;
+    IntegrationPriceClient::new(e, &feed).set_price(&8_300_000);
+    assert!(market.liquidation_status(&f.a).liquidatable);
+    e.ledger().set_timestamp(market.config().params.maturity);
+    assert!(!market.navAboveFloor());
+    assert!(market.try_position_health(&f.a).is_err());
+    let req = LiquidationRequest {
+        holder: f.a.clone(),
+        liquidator: f.third.clone(),
+        recipient: f.third.clone(),
+        max_cash: due,
+        max_shares: 0,
+        min_seized: 1,
+    };
+    assert!(RepoRouterClient::new(e, &f.router)
+        .try_liquidate(&id, &req)
+        .is_err());
+    assert_eq!(market.repay(&f.a, &f.a), due);
+    assert_eq!(CollateralClient::new(e, &f.cv).allocation(&id), 0);
+    assert_eq!(lv.outstanding(), 0);
+    assert!(lv.redeem(&lv.balance(&f.b), &f.b, &f.b, &f.b) >= 100_000);
+    assert_eq!(lv.balance(&f.b), 0);
 }

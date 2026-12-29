@@ -41,7 +41,7 @@ Each map spans several transactions. A green arrow from `LendingVault` to the bo
 - **Collateral.** `CollateralVaultFactory` deploys one vault per owner and collateral asset. A vault can lock separate portions of its shares for different markets.
 - **Router.** `RepoRouter` can deposit collateral, lock shares, draw cash and check every affected position in one transaction. If any check fails, the entire transaction rolls back.
 - **Config.** `ProtocolConfig` sets lending policies, collateral profiles and loan-to-value (LTV) limits by depth. The factory copies the applicable terms into each new market. Changing the defaults leaves existing terms in place.
-- **Shared services.** `ParticipantRegistry` checks who may enter. `FixedPriceAdapter` values collateral. `NavOracle` supplies the net asset value (NAV) used to decide whether deposits and draws can proceed.
+- **Shared services.** `ParticipantRegistry` checks who may enter. `PriceAdapter` values WTGXX in the market’s cash asset using the same mock feed as the NAV check. `NavOracle` supplies the net asset value (NAV) used to decide whether deposits and draws can proceed.
 
 ### Lender view
 
@@ -104,11 +104,11 @@ A draw succeeds only if the **debt due at maturity** is strictly below the borro
 debt_due × 10,000 < quoted_collateral_value × borrow_ltv_bps
 ```
 
-For example, the local adapter values 1,000 mock WTGXX at 1,000 mock USDC. At 92% LTV, the limit is 920 USDC. A 900 USDC draw at 6% APR for 30 days on ACT/360 owes 904.50 USDC at maturity and passes this check. A debt of exactly 920 USDC fails.
+For example, at $1 per token, the local adapter values 1,000 mock WTGXX at 1,000 mock USDC. At 92% LTV, the limit is 920 USDC. A 900 USDC draw at 6% APR for 30 days on ACT/360 owes 904.50 USDC at maturity and passes this check. A debt of exactly 920 USDC fails.
 
-- **Valuation.** The default adapter converts listed base assets at 1:1 after adjusting for decimals. For pledged shares, the market adds available cash to the smaller of the lower market’s net accrued receivable and collateral value. It applies the vault’s virtual asset and share offsets before valuing the pledged fraction.
-- **NAV floor.** Cash deposits, share mints and every draw require a positive NAV at or above the configured floor. A missing or stale feed blocks entry. The Sandbox deployments read the mock `IntegrationPrice` feed through `PriceFeedAdapter`, and its price expires 72 hours after the last `set_price`. The standalone Testnet CLI expects a compatible on-chain USD feed.
-- **Source changes.** The owner can propose a source, wait for the configured delay, approve it and activate it. All markets using that `NavOracle` then read the new source while retaining their own floor.
+- **Valuation.** The default adapter converts WTGXX to cash using the ratio of WTGXX/USD to the cash asset’s USD price. The mock feed quotes USDC and USDM1 at $1 each. For pledged shares, the market adds available cash to the smaller of the lower market’s net accrued receivable and collateral value. It applies the vault’s virtual asset and share offsets before valuing the pledged fraction.
+- **NAV floor.** Cash deposits, share mints and every draw require a positive NAV at or above the configured floor. A missing or stale feed blocks entry. New Local and Testnet deployments use `IntegrationPrice` for both checks. Quotes remain valid for 72 hours after initialization or the last `set_price`. A stale quote also blocks price-dependent liquidation until the feed is refreshed. Maturity repayment does not require a fresh price.
+- **Source changes.** The owner can propose a source, wait for the configured delay, approve it and activate it. All markets using that `NavOracle` then read the new source while retaining their own floor. This does not switch the feed pinned in each market’s price adapter. Check that both sources stay aligned before activating a change.
 
 ## Vaults and shares
 
@@ -167,14 +167,14 @@ An exhausted allocation still requires full payment. The legacy market entry poi
 | [`lending_vault`](contracts/lending_vault/) | Cash, loan receivables, lending shares, withdrawals and deferred fees |
 | [`protocol_config`](contracts/protocol_config/) | Asset listings, day-count conventions, limits and fee policy |
 | [`participant_registry`](contracts/participant_registry/), [`permission_adapter`](contracts/permission_adapter/) | Entry checks, issuer authorization and expiring KYC records |
-| [`fixed_price_adapter`](contracts/fixed_price_adapter/) | Base asset and lending share valuation |
-| [`price_adapter`](contracts/price_adapter/) | Collateral valuation from an external SEP-40 price feed. Not part of the default deployment |
+| [`fixed_price_adapter`](contracts/fixed_price_adapter/) | Optional fixed-ratio valuation for legacy markets and regression tests |
+| [`price_adapter`](contracts/price_adapter/) | Default collateral and liquidation valuation from the shared SEP-40 price feed |
 | [`nav_oracle`](contracts/nav_oracle/), [`price_feed_adapter`](contracts/price_feed_adapter/) | NAV source selection and SEP-40 USD feed validation |
 | [`repo_types`](packages/repo_types/), [`tests`](tests/) | Shared types, contract clients, arithmetic and cross-contract tests |
 
 Every contract folder uses the same source layout. `lib.rs` only declares the modules. `contract.rs` holds the contract type and all entry points. `storage.rs` holds the keys, stored types and TTL constants. `errors.rs` names the contract's error type, which is either its own codes or the shared protocol errors from [`repo_types`](packages/repo_types/src/lib.rs). `events.rs` and `dependencies.rs` hold the events and the clients of other contracts where a contract has them. Larger contracts add feature modules such as `accounting.rs`, `liquidation.rs` and `valuation.rs`. Unit tests stay in `test.rs`.
 
-The standard build produces 13 protocol WASMs and the [`price_adapter`](contracts/price_adapter/) WASM. The default deployment values collateral through `fixed_price_adapter` and does not deploy `price_adapter`. The integration tests use it to value collateral from a price feed and to liquidate after a price drop. The deploy scripts build the [mock price feed](mocks/integration_price/) separately.
+The standard build produces 14 protocol WASMs. The default deployment uses 13 of them, including [`price_adapter`](contracts/price_adapter/). It omits the optional fixed-ratio adapter. The deploy scripts build the [mock price feed](mocks/integration_price/) separately.
 
 New deployments support [restricted upgrades](tests/src/upgrades.rs). Only `PermissionAdapter` and `NavOracle` can replace their code after at least 24 hours. Changes to shared adapters can affect existing markets. `MarketFactory` selects a versioned code pair for new markets. Existing markets and vaults keep their code.
 
@@ -274,7 +274,7 @@ The Sandbox profile selects the asset mode. Its public address book records each
 | `contracts.usdm1` | USDM1 lending | Sandbox address book field `issuers.usdm1`. Publisher affiliation is unverified. |
 | `contracts.collateral` | WTGXX collateral | [WisdomTree Connect Sandbox](https://docs.wisdomtreeconnect.com/smart-contracts/addresses?chain=stellar&env=sandbox) |
 
-In Sandbox, select `profiles/stellar-testnet-wisdomtree.yaml` to use the [external-asset deployment](https://github.com/radiusxyz/repo-market-sandbox-stellar/blob/main/deployments/stellar-testnet-wisdomtree.json). This profile sets `STELLAR_TESTNET_ASSETS=wisdomtree` and disables `--fund`. The deployment script reads the three issuers and SACs from that public address book and validates them before signing. Collateral conversion stays at 1:1 and NAV still uses a mock source.
+In Sandbox, select `profiles/stellar-testnet-wisdomtree.yaml` to use the [external-asset deployment](https://github.com/radiusxyz/repo-market-sandbox-stellar/blob/main/deployments/stellar-testnet-wisdomtree.json). This profile sets `STELLAR_TESTNET_ASSETS=wisdomtree` and disables `--fund`. The deployment script reads the three issuers and SACs from that public address book and validates them before signing. NAV and collateral valuation still use mock prices, even for external assets.
 
 **Market readiness.** The Sandbox address book's `ready` flag describes deployment status. Borrowing requires issuer authorization for the borrower and the collateral vault, as well as a separate borrower approval in Radius.
 
@@ -288,7 +288,7 @@ cargo run --locked --bin wallet-check -- "$PUBLIC_ADDRESS"
 
 Run `make test-deployment` to test WASM interfaces and SAC validation with generated test issuers. Run `cargo run --locked --bin wallet-check -- --check-assets` to check the Sandbox address book offline. Both commands use `../repo-market-sandbox-stellar/deployments/stellar-testnet-wisdomtree.json` by default. Set `RADIUS_ASSET_BOOK` to an absolute path for a different checkout. Building contracts and running the tests require no Sandbox checkout.
 
-New WTGXX markets in the integration deployment use one mock SEP-40 feed. `IntegrationPrice` supplies both the NAV floor check through `PriceFeedAdapter` and `NavOracle`, and collateral valuation through `PriceAdapter`. Both paths reject prices older than 24 hours. The shared app and the three existing markets retain their fixed ratios and `LocalNav`.
+A single [mock price update](scripts/README.md#nav-가격) changes both the NAV floor check and collateral valuation in new default deployments. For example, at $0.83 per WTGXX, 100 WTGXX backs 83 USDC or 83 USDM1. The $0.95 floor blocks new entry. Liquidation eligibility depends on the debt and the market’s LLTV. Settlement requires a separate transaction. Existing markets keep their configured adapters.
 
 ## Documentation
 

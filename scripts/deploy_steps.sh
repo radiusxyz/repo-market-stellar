@@ -6,12 +6,12 @@
 source "${BASH_SOURCE[0]%/*}/stellar_cli.sh"
 
 modules=(collateral_vault collateral_vault_factory lending_vault permission_adapter
-         participant_registry fixed_price_adapter repo_router repo_market market_factory
+         participant_registry price_adapter repo_router repo_market market_factory
          protocol_config market_registry nav_oracle price_feed_adapter integration_price)
 order=(market_registry protocol_config permission_adapter participant_registry repo_router
-       fixed_price_adapter collateral_vault_factory integration_price price_feed_adapter
+       collateral_vault_factory integration_price price_feed_adapter price_adapter
        nav_oracle market_factory)
-# 모의 NAV 가격의 유효 시간(초). PriceFeedAdapter가 허용하는 최댓값인 72시간.
+# NAV와 담보 환산에 공통으로 적용할 유효 시간(초). PriceFeedAdapter가 허용하는 최댓값인 72시간.
 # 이 시간이 지나면 integration_price의 set_price를 다시 호출해야 신규 진입이 열림.
 nav_max_age=259200
 
@@ -157,7 +157,7 @@ deploy_assets() {
 
 # 계약을 배포하고 두 네트워크에 같은 정책을 설정함. 팩토리 승인은 호출하는 쪽에서 마지막에 실행함.
 deploy_protocol() {
-    local name factory vault participants router assets asset suffix profile nav feed depth limit
+    local name factory vault participants router assets asset suffix profile nav feed pricing depth limit
     for name in "${modules[@]}"; do
         submit "upload-$name" "$issuer_key" contract upload --build-only --optimize=false --wasm "$(wasm_path "$name")"
     done
@@ -172,14 +172,24 @@ deploy_protocol() {
     deploy permission_adapter --updater "$issuer" --upgrade_admin "$code_admin"
     deploy participant_registry --admin "$issuer" --factory "$factory" --permission_adapter "$(contract_id permission_adapter)"
     deploy repo_router --factory "$factory" --registry "$participants" --vault_factory "$vault"
-    deploy fixed_price_adapter --config "$(jq -cn --arg factory "$factory" --argjson assets "$assets" '{$factory,$assets}')"
     deploy collateral_vault_factory --wasm_hash "$(wasm_hash collateral_vault)" --router "$router" --market_factory "$factory"
-    # NAV는 모의 SEP-40 피드를 PriceFeedAdapter로 검증해 NavOracle에 연결함. 담보 환산은 1:1 고정을 유지함.
+    # NAV와 담보 평가에 같은 SEP-40 피드, WTGXX 식별자, 네트워크와 만료 기준을 전달함.
     deploy integration_price --admin "$issuer" --collateral "$collateral"
     feed=$(jq -cn --arg collateral "$collateral" --arg feed "$(contract_id integration_price)" \
         --arg network_id "$(digest "$STELLAR_NETWORK_PASSPHRASE")" --argjson max_age "$nav_max_age" \
         '{$collateral,$feed,feed_asset:{Stellar:$collateral},$network_id,decimals:7,$max_age}')
     deploy price_feed_adapter --config "$feed"
+    # WTGXX는 SAC 주소로 조회하고 두 현금 자산은 IntegrationPrice의 모의 USD 가격을 사용함.
+    pricing=$(jq -cn --arg factory "$factory" --argjson nav "$feed" --arg cash "$cash" --arg usdm1 "$usdm1" '
+        {factory:$factory, mode:{Oracle:(
+            ($nav | {feed,network_id,decimals,max_age}) +
+            {backend:"Sep40", base:{Other:"USD"}, bindings:[
+                {asset:$nav.collateral, feed_asset:$nav.feed_asset},
+                {asset:$cash, feed_asset:{Other:"USDC"}},
+                {asset:$usdm1, feed_asset:{Other:"USDM1"}}
+            ]}
+        )}}')
+    deploy price_adapter --config "$pricing"
     deploy nav_oracle --owner "$code_admin" --collateral "$collateral" \
         --initial_source "$(contract_id price_feed_adapter)" --source_delay 60
     deploy market_factory --router "$router" --registry "$participants" --vault_factory "$vault" \
@@ -197,7 +207,7 @@ deploy_protocol() {
         invoke "policy-lending$suffix" protocol_config set_lending_asset --asset "$asset" \
             --policy '{"min_debt":"1000000","day_count_basis":360}'
     done
-    profile=$(jq -cn --arg collateral_vault_factory "$vault" --arg price_adapter "$(contract_id fixed_price_adapter)" \
+    profile=$(jq -cn --arg collateral_vault_factory "$vault" --arg price_adapter "$(contract_id price_adapter)" \
         --arg participants "$participants" '{$collateral_vault_factory,$price_adapter,$participants,liquidation_discount_bps:200}')
     invoke policy-collateral protocol_config set_collateral --asset "$collateral" --profile "$profile"
     nav=$(jq -cn --arg adapter "$(contract_id nav_oracle)" '{$adapter,floor:"9500000"}')

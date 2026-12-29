@@ -1,5 +1,7 @@
 # FixedPriceAdapter
 
+기존 고정 환산 마켓과 회귀 테스트용임. 신규 기본 배포는 [PriceAdapter](../price_adapter/README.md)로 NAV와 같은 피드를 사용함
+
 기초 담보의 고정 환산과 등록된 LendingVault 지분 평가를 담당합니다. 온체인 NAV의 최신성·하한 검사는 별도 PriceFeedAdapter가 담당합니다.
 
 - 기초 자산은 **담보 1토큰 = 대출 자산 1토큰**으로 환산합니다. 양쪽 SAC는 소수점 7자리이므로 최소 단위도 1:1입니다. 두 자산의 실제 달러 가격이나 실시간 NAV가 같다는 보장은 아닙니다.
