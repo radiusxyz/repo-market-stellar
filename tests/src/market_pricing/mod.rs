@@ -8,6 +8,7 @@ mod nav_governance;
 mod pricing;
 mod pricing_parity;
 mod provider_tests;
+mod query_parity;
 mod redeem_acceptance;
 mod registry_nav;
 mod repayment;

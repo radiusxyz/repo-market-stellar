@@ -122,6 +122,11 @@ cargo test --locked -p radius-integration-tests --lib usdc_wtgxx
 - 마감 후 담보 보충과 만기 정각 제3자 상환, [하위 마켓 마감 후 상위 마켓 차입](../repo_router/rehypothecation.rs)을 검증함
 - [공개 Testnet 마감·상환·최종 환매 기록](borrow_window.md)에서 실제 서명 거래와 거절 시뮬레이션을 구분함
 
+### 마켓 조회와 지연 상환 · #84
+
+- [조회와 실행 대조 테스트](query_parity.rs)에서 공개 목록, 재담보 단계, 추가 차입과 만기 후 미상환 상태를 검증함
+- [검증 결과와 배포 호환성](query_parity.md)에 정상·지연 상환의 단계별 잔액과 Frontend 및 기존 Testnet 대조 결과를 기록함
+
 ### 만기 경계와 정산 검증 · #63
 
 - [마켓 생성·최초 차입 최소액·만기 전후 1초 검사](maturity_matrix.rs)
