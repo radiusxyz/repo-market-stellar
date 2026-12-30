@@ -49,7 +49,7 @@ The lender interacts directly with [`LendingVault`](contracts/lending_vault/src/
 
 ![The lender creates a market through MarketFactory and deposits cash into LendingVault. RepoMarket directs the vault to pay the borrower and collect repayment.](.github/diagrams/architecture-lender.svg)
 
-- **Fund before maturity.** The designated lender uses `deposit` to specify cash or `mint` to specify the desired `rlVault` shares. The vault checks the share recipient and the NAV floor.
+- **Fund before maturity.** The designated lender uses `deposit` to specify cash or `mint` to specify the desired `rlVault` shares. The vault checks the share recipient and the NAV range.
 - **Recover cash.** Use `withdraw` for a cash amount or `redeem` for a share count. Idle cash can be withdrawn before maturity. Check `max_withdraw` or `max_redeem` first because outstanding loans can limit liquidity.
 
 ### Borrower view
@@ -108,9 +108,10 @@ debt_due × 10,000 < quoted_collateral_value × borrow_ltv_bps
 
 For example, at $1 per token, the local adapter values 1,000 mock WTGXX at 1,000 mock USDC. At 92% LTV, the limit is 920 USDC. A 900 USDC draw at 6% APR for 30 days on ACT/360 owes 904.50 USDC at maturity and passes this check. A debt of exactly 920 USDC fails.
 
-- **Valuation.** The default adapter converts WTGXX to cash using the ratio of WTGXX/USD to the cash asset’s USD price. The mock feed quotes USDC and USDM1 at $1 each. For pledged shares, the market adds available cash to the smaller of the lower market’s net accrued receivable and collateral value. It applies the vault’s virtual asset and share offsets before valuing the pledged fraction.
-- **NAV floor.** Cash deposits, share mints and every draw require a positive NAV at or above the configured floor. A missing or stale feed blocks entry. New Local and Testnet deployments use `IntegrationPrice` for both checks. Quotes remain valid for 72 hours after initialization or the last `set_price`. A stale quote also blocks price-dependent liquidation until the feed is refreshed. Maturity repayment does not require a fresh price.
-- **Source changes.** The owner can propose a source, wait for the configured delay, approve it and activate it. All markets using that `NavOracle` then read the new source while retaining their own floor. This does not switch the feed pinned in each market’s price adapter. Check that both sources stay aligned before activating a change.
+- **Valuation.** The default adapter converts WTGXX to cash using the ratio of WTGXX/USD to the cash asset’s USD price. The mock feed initializes USDC and USDM1 at $1 each and updates them independently. For pledged shares, the market adds available cash to the smaller of the lower market’s net accrued receivable and collateral value. It applies the vault’s virtual asset and share offsets before valuing the pledged fraction.
+- **NAV range.** New mock deployments require WTGXX NAV between $0.95 and $1.02 inclusive for deposits, share mints and every draw. Each asset observation expires after 72 hours.
+- **Valuation bounds.** The mock adapter accepts $0.80–$1.02 for WTGXX and $0.98–$1.02 for each cash asset. A missing, stale or out-of-range price blocks draws and liquidations that require it. Repayment and maturity settlement fully covered by lower-vault cash remain available. [Price policy and recovery](contracts/price_adapter/README.md)
+- **Source changes.** The owner can propose a source, wait for the configured delay, approve it and activate it. All markets using that `NavOracle` then read the new source while retaining their own NAV limits. This does not switch the feed pinned in each market’s price adapter. Check that both sources stay aligned before activating a change.
 
 ## Vaults and shares
 
@@ -290,7 +291,7 @@ cargo run --locked --bin wallet-check -- "$PUBLIC_ADDRESS"
 
 Run `make test-deployment` to test WASM interfaces and SAC validation with generated test issuers. Run `cargo run --locked --bin wallet-check -- --check-assets` to check the Sandbox address book offline. Both commands use `../repo-market-sandbox-stellar/deployments/stellar-testnet-wisdomtree.json` by default. Set `RADIUS_ASSET_BOOK` to an absolute path for a different checkout. Building contracts and running the tests require no Sandbox checkout.
 
-A single [mock price update](scripts/README.md#nav-가격) changes both the NAV floor check and collateral valuation in new default deployments. For example, at $0.83 per WTGXX, 100 WTGXX backs 83 USDC or 83 USDM1. The $0.95 floor blocks new entry. Liquidation eligibility depends on the debt and the market’s LLTV. Settlement requires a separate transaction. Existing markets keep their configured adapters.
+A single [mock price update](scripts/README.md#nav-가격) changes both the NAV range check and collateral valuation in new default deployments. For example, at $0.83 per WTGXX, 100 WTGXX backs 83 USDC or 83 USDM1. The $0.95 floor blocks new entry. Liquidation eligibility depends on the debt and the market’s LLTV. Settlement requires a separate transaction. Existing markets keep their configured adapters.
 
 ## Documentation
 

@@ -435,7 +435,7 @@ fn nav_policy_snapshot_and_missing_configuration() {
     let pc = radius_protocol_config::ProtocolConfigClient::new(&f.e, &f.protocol_config);
     let old = radius_lending_vault::LendingVaultClient::new(&f.e, &f.lv).nav_policy();
     let mut changed = old.clone();
-    changed.floor = 11_000_000;
+    changed.ceiling = 9_900_000;
     pc.set_nav_policy(&f.coll, &changed);
     let mut params = f.market().config().params;
     params.collateral = f.lv.clone();

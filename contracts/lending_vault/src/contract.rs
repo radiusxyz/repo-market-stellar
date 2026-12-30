@@ -46,7 +46,7 @@ impl LendingVault {
             panic_with_error!(&e, Error::InvalidTerms);
         }
         e.storage().instance().set(&Key::Terms, &terms);
-        if nav_policy.floor <= 0
+        if !nav_policy.valid()
             || !matches!(nav_policy.adapter.executable(), Some(Executable::Wasm(_)))
         {
             panic_with_error!(&e, Error::InvalidContract);

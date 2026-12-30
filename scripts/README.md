@@ -30,15 +30,22 @@ Sandbox
 
 ```text
 IntegrationPrice.set_price()
-  ├─ PriceFeedAdapter → NavOracle → 대여 예치·지분 발행·차입 하한 검사
+  ├─ PriceFeedAdapter → NavOracle → 대여 예치·지분 발행·차입 NAV 범위 검사
   └─ PriceAdapter → RepoMarket → 담보 평가·LLTV 비교·청산 견적과 정산
 ```
 
-- 담보 평가액은 WTGXX 수량 × WTGXX/USD ÷ 현금 자산/USD로 계산함. 모의 USDC와 USDM1은 각각 1 USD임
-- NAV 0.95 USD 미만이면 신규 진입을 거절함. 청산은 별도 LLTV 조건을 충족한 뒤 Router로 실행해야 함
-- 초기값은 1 USD임. 초기 설정이나 마지막 갱신 후 259,200초까지 유효함. 이후 두 어댑터가 모두 오래된 가격을 거절함
-- 가격 만료 시 신규 진입과 가격이 필요한 청산은 갱신 전까지 중단됨. 만기 상환과 지분 환매는 가격 갱신 없이 가능함
-- 만료된 가격은 배포자 키로 `stellar contract invoke --id <integration_price 주소> -- set_price --price 10000000`을 호출해 갱신함. 주소는 `state.json`의 `contracts.integration_price`임. 자동 갱신은 없음
+- 담보 평가액은 WTGXX 수량 × WTGXX/USD ÷ 현금 자산/USD로 계산함. 모의 USDC와 USDM1은 각각 1 USD에서 시작함
+- NAV가 0.95~1.02 USD를 벗어나면 신규 진입을 거절함. 평가에는 WTGXX 0.80~1.02 USD, USDC·USDM1 각각 0.98~1.02 USD를 적용함. 청산은 별도 LLTV 조건을 충족한 뒤 Router로 실행해야 함
+- 초기값은 1 USD임. 자산별로 초기 설정이나 마지막 갱신 후 259,200초까지 유효함. 이후 두 어댑터가 모두 오래된 가격을 거절함
+- NAV 만료 시 신규 진입이 차단됨. 현금 가격만 만료되면 해당 현금으로 평가하는 차입과 가격 의존 청산이 차단됨. 만기 상환과 지분 환매는 가격 갱신 없이 가능함
+- 신규 모의 배포에서 `state.json`의 `contracts.integration_price` 주소를 사용함. 피드 관리자 서명으로 자산별 관측값을 갱신함. 다른 자산의 시각은 유지됨
+
+```sh
+stellar contract invoke --network testnet --source "$ADMIN" --id "$FEED" -- set_price --price 10000000
+stellar contract invoke --network testnet --source "$ADMIN" --id "$FEED" -- set_cash_price --code USDC --price 10000000
+stellar contract invoke --network testnet --source "$ADMIN" --id "$FEED" -- set_cash_price --code USDM1 --price 10000000
+```
+
 - 기존 마켓은 생성 시 지정한 어댑터를 유지함. 고정가 마켓에 이 설정을 소급 적용하지 않음
 - Local은 기존 고정가 주소록과 새 배포의 주소 목록이 달라 새 Standalone 원장이 필요함. Testnet은 빌드 해시가 달라 새 주소로 배포됨
 - NavOracle의 활성 소스를 바꿀 때는 PriceAdapter가 참조하는 피드도 확인해야 함. PriceAdapter의 피드 주소는 생성 시 고정됨

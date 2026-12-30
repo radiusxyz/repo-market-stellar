@@ -2,7 +2,7 @@ use crate::errors::Error;
 use crate::events::{
     FeePaid, Liquidated, MarginCleared, MarginDeficit, PositionClosed, PositionOpened, Repaid,
 };
-use crate::position::{claim, draw_debt, is_matured, nav_above_floor, vault};
+use crate::position::{claim, draw_debt, is_matured, nav_in_range, vault};
 use crate::storage::{self, load, save, Key, Loan, LoanState, Row};
 use crate::{liquidation, valuation};
 use radius_repo_types::*;
@@ -70,10 +70,10 @@ impl RepoMarket {
     pub fn isMatured(e: Env, market: Address) -> bool {
         is_matured(&e, &load(&e, &market).config)
     }
-    // 신규 예치·차입의 NAV 조건이다. 건전성·상환·담보 보충에서는 호출하지 않는다.
+    // 기존 공개 이름을 유지하며 신규 예치·차입의 NAV 상·하한을 모두 검사한다. 건전성·상환·담보 보충에서는 호출하지 않는다.
     #[allow(non_snake_case)] // Ethereum 공개 인터페이스 이름을 유지한다.
     pub fn navAboveFloor(e: Env, market: Address) -> bool {
-        nav_above_floor(&e, &load(&e, &market).config)
+        nav_in_range(&e, &load(&e, &market).config)
     }
     // 지정 차입자 또는 처음 성공한 차입자를 조회한다. 상환 후에도 고정은 유지한다.
     pub fn borrower(e: Env, market: Address) -> Option<Address> {
@@ -123,7 +123,7 @@ impl RepoMarket {
         r.can_borrow(&holder, &c.params.collateral);
         require(&e, !is_matured(&e, c), Error::Maturity);
         // 예치 이후 NAV가 악화되어도 첫 차입과 추가 차입을 모두 막는다.
-        require(&e, nav_above_floor(&e, c), Error::NavUnavailable);
+        require(&e, nav_in_range(&e, c), Error::NavUnavailable);
         let previous = row.loan(&holder).filter(|l| l.position.due > 0);
         let v = vault(&e, c, &holder);
         // 기존 담보만으로 차입하면 전송 검사가 없으므로 지급마다 볼트의 SAC 승인을 확인함

@@ -17,7 +17,7 @@ AdapterConfig { factory, mode }
 mode = Fixed([FixedPrice { asset, price }, ...])
      | Oracle(OracleConfig {
          backend, network_id, feed, base, decimals, max_age,
-         bindings: [FeedBinding { asset, feed_asset }, ...]
+         bindings: [FeedBinding { asset, feed_asset, min_price, max_price }, ...]
        })
 ```
 
@@ -53,6 +53,26 @@ checked U256로 곱하고 마지막에 한 번 나눕니다. 중간 계산이 U2
 구한 뒤 해당 현금 자산 가격을 적용합니다. 청산 역변환은 `convert_to_shares()`로 내림합니다.
 담보 체인을 재귀적으로 조회하거나 원본 담보 가격을 지분 가격으로 대신 쓰지 않습니다.
 
+## #119 가격 범위와 만기 정산 결정
+
+| 신규 모의 배포 | USD 범위 (양 끝 포함) | 적용 시점 |
+| --- | --- | --- |
+| WTGXX NAV | 0.95~1.02 | 현금 예치·지분 발행·최초 및 추가 차입 |
+| WTGXX 평가 | 0.80~1.02 | 담보와 현금의 가격 비율 계산 전 |
+| USDC 평가 | 0.98~1.02 | USDC를 사용하는 평가 |
+| USDM1 평가 | 0.98~1.02 | USDM1을 사용하는 평가 |
+
+- 위 값은 모의 시나리오용임. WTGXX 0.83·0.94에서 신규 진입은 막고 기존 포지션의 가격 하락을 평가함. 실제 외부 가격원을 쓰기 전에 자산별 유효 범위와 중단 시 대응 절차를 별도 검토해야 함
+- 가격은 자산마다 `0 < min_price < max_price`로 설정함. `OracleConfig.decimals` 단위로 비교하므로 1.02는 7자리 피드에서 10,200,000이고 8자리에서 102,000,000임. NAV는 USD 7자리로 변환해 `floor ≤ NAV ≤ ceiling`을 적용함
+- ProtocolConfig가 신규 기초 마켓의 어댑터와 NAV 정책을 지정함. 마켓별로 어댑터 주소와 NAV 정책을 고정하며 기존 마켓의 범위를 수정하는 경로는 없음. 새로운 구조체를 읽는 계약과 배포 스크립트를 함께 배포해야 함
+- 환산에 쓰는 가격 하나라도 범위를 벗어나면 `PriceOutOfBounds(209)`로 거절함. 경계값 대체, 직전 가격 재사용, 고정가 전환은 하지 않음. 현금 가격 오류만으로는 NAV를 검사하는 대여 예치·지분 발행을 차단하지 않음
+- 재담보의 경우 RepoMarket은 미상환 채무가 있는 하위 마켓의 건전성을 조회함. 기초 가격 오류가 2·3단계까지 전파되면 차입과 가격이 필요한 청산이 함께 원복됨
+- 만기 미상환의 유예·우선 기간은 그대로 경과함. 압류량 산정에 가격이 필요할 때는 유효한 관측값이 돌아온 뒤 다시 견적을 내고 실행함. 하위 볼트의 현금으로 전액 충당할 수 있는 만기 정산과 약정액 상환은 가격 없이 가능함
+- 운영 담당자가 발행사 공시와 가격원의 단위·시각·실제 가격을 대조함. 유효한 가격으로 회복되면 재시도하고 실제 가격이 계속 범위를 벗어나면 가격 의존 정산이 계속 중단됨. 관리자 강제 가격이나 우회 청산은 지원하지 않음
+- 범위 내 잘못된 관측값은 탐지하지 못함. 변동성 자산과 EVM 정책은 이번 범위에서 제외함
+
+[경계값·거래 원복·만기·재담보 테스트](../../tests/src/market_pricing/bounds.rs)
+
 ## 장애와 권한
 
 - 미등록 매핑, None 가격, 0/음수 가격, timestamp=0, 미래 시각,
@@ -63,15 +83,14 @@ checked U256로 곱하고 마지막에 한 번 나눕니다. 중간 계산이 U2
 - 약정액 상환·지분 환매·자유 담보 인출에는 이 어댑터를 호출하지 않습니다.
 - 현재 RepoMarket의 isMatured()와 만기 이후 전액 상환에는 가격 조회가 필요 없습니다. 별도 부도 선언과 만기 전 담보 부족 부도 정책은 사용하지 않습니다.
 
-현재 MarketFactory는 배포 때 지정한 PriceAdapter 주소만 허용합니다. 다른 모드·피드를
-선택하려면 새 PriceAdapter와 이를 고정한 새 MarketFactory/Market을 배포해야 합니다.
+가격 범위를 변경하려면 새 PriceAdapter를 배포해 신규 기초 마켓에 적용함
 공유 피드 제공자는 자체 업그레이드 권한을 가질 수 있으므로, 어댑터의 불변 주소가
 외부 피드 코드·운영 정책의 불변성까지 보장하는 것은 아닙니다.
 
 ## 오류
 
 InvalidConfig(200), UnsupportedPrice(201), MissingPrice(202), InvalidPrice(203),
-StalePrice(204), FuturePrice(205), FeedMismatch(206), Arithmetic(207).
+StalePrice(204), FuturePrice(205), FeedMismatch(206), Arithmetic(207), WrongNetwork(208), PriceOutOfBounds(209).
 Factory의 자산 출처 오류와 외부 피드 오류도 전파됩니다.
 
 ## 검증

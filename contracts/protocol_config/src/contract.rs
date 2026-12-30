@@ -250,7 +250,7 @@ impl ProtocolConfig {
         contract_address(&e, &policy.adapter);
         valid(
             &e,
-            policy.floor > 0 && NavClient::new(&e, &policy.adapter).collateral() == asset,
+            policy.valid() && NavClient::new(&e, &policy.adapter).collateral() == asset,
         );
         let k = Key::Nav(asset);
         e.storage().persistent().set(&k, &policy);

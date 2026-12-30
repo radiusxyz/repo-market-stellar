@@ -222,6 +222,7 @@ impl F {
             &radius_repo_types::NavPolicy {
                 adapter: nav_adapter,
                 floor: 9_500_000,
+                ceiling: 10_200_000,
             },
         );
         for d in 1..=3 {
@@ -435,6 +436,8 @@ fn oracle_config(e: &Env, factory: &Address, coll: &Address, cash: &Address) -> 
         bindings.push_back(FeedBinding {
             asset: asset.clone(),
             feed_asset: id,
+            min_price: 50_000_000,
+            max_price: 200_000_000,
         });
     }
     AdapterConfig {

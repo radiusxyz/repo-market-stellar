@@ -217,7 +217,8 @@ fn wasm_nav_gates_first_and_additional_draws_but_preserves_health_and_exits() {
         (100_000_000, 1000, true),  // 피드 데이터 없음
         (0, 1000, false),
         (-1, 1000, false),
-        (94_999_990, 1000, false), // USD 0.95 하한 미달
+        (94_999_990, 1000, false),  // USD 0.95 하한 미달
+        (102_000_010, 1000, false), // USD 1.02 상한 초과
     ] {
         oracle.set(&price, &timestamp, &missing);
         assert!(!lower.navAboveFloor());

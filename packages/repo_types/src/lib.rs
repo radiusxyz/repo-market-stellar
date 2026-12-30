@@ -76,6 +76,21 @@ pub struct NavPolicy {
     pub adapter: Address,
     // USD/담보 1토큰, 7자리 정수. 0.95 USD = 9_500_000.
     pub floor: i128,
+    pub ceiling: i128,
+}
+impl NavPolicy {
+    pub fn valid(&self) -> bool {
+        self.floor > 0 && self.floor < self.ceiling
+    }
+
+    // 가격 조회 실패도 진입 거절로 처리함. 두 경계는 포함함
+    pub fn allows_entry(&self, e: &Env) -> bool {
+        self.valid()
+            && matches!(
+                NavClient::new(e, &self.adapter).try_get_price(),
+                Ok(Ok(price)) if price >= self.floor && price <= self.ceiling
+            )
+    }
 }
 #[contractclient(name = "NavClient")]
 pub trait NavSource {

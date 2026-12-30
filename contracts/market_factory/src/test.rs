@@ -132,6 +132,7 @@ impl F {
             &NavPolicy {
                 adapter: registry.clone(),
                 floor: 9_500_000,
+                ceiling: 10_200_000,
             },
         );
         for d in 1..=3 {

@@ -383,7 +383,7 @@ impl MarketFactory {
         };
         require(
             &e,
-            nav_policy.floor > 0
+            nav_policy.valid()
                 && NavClient::new(&e, &nav_policy.adapter).collateral() == collateral.base_asset,
             Error::InvalidConfig,
         );

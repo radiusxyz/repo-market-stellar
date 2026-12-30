@@ -121,10 +121,14 @@ fn provider_config(f: &F, backend: OracleBackend) -> AdapterConfig {
                 FeedBinding {
                     asset: f.coll.clone(),
                     feed_asset: ids.0,
+                    min_price: 10_i128.pow(decimals),
+                    max_price: 2 * 10_i128.pow(decimals),
                 },
                 FeedBinding {
                     asset: f.cash.clone(),
                     feed_asset: ids.1,
+                    min_price: 10_i128.pow(decimals),
+                    max_price: 2 * 10_i128.pow(decimals),
                 },
             ],
         }),
@@ -185,8 +189,40 @@ fn mixed_provider_identifier_is_rejected_at_deployment() {
             FeedBinding {
                 asset: f.coll.clone(),
                 feed_asset: OracleAsset::Other(Symbol::new(&f.e, "BTC")),
+                min_price: 1_000_000_000,
+                max_price: 2_000_000_000,
             },
         );
     }
     f.e.register(PriceAdapter, (cfg,));
+}
+
+// 18자리 제공자에서도 1단위 초과를 버림 처리하지 않음
+#[test]
+fn chainlink_bounds_use_provider_precision() {
+    let f = F::new();
+    let mut cfg = provider_config(&f, OracleBackend::Chainlink);
+    if let PriceMode::Oracle(ref mut o) = cfg.mode {
+        let mut collateral = o.bindings.get(0).unwrap();
+        collateral.max_price -= 1;
+        o.bindings.set(0, collateral);
+    }
+    let adapter = f.e.register(ADAPTER, (cfg,));
+    assert_eq!(
+        PriceAdapterClient::new(&f.e, &adapter).try_base_ratio(&f.coll, &f.cash),
+        Err(Ok(radius_price_adapter::Error::PriceOutOfBounds.into()))
+    );
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #200)")]
+fn invalid_cash_range_is_rejected_at_deployment() {
+    let f = F::new();
+    let mut cfg = provider_config(&f, OracleBackend::Band);
+    if let PriceMode::Oracle(ref mut o) = cfg.mode {
+        let mut cash = o.bindings.get(1).unwrap();
+        cash.min_price = cash.max_price;
+        o.bindings.set(1, cash);
+    }
+    f.e.register(ADAPTER, (cfg,));
 }

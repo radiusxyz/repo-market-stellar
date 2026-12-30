@@ -14,6 +14,9 @@ pub struct FixedPrice {
 pub struct FeedBinding {
     pub asset: Address,
     pub feed_asset: OracleAsset,
+    // OracleConfig.decimals 단위의 자산별 가격 경계. 토큰 잔액의 정밀도와 구분함
+    pub min_price: i128,
+    pub max_price: i128,
 }
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]

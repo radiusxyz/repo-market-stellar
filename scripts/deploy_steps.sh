@@ -12,7 +12,7 @@ order=(market_registry protocol_config permission_adapter participant_registry r
        collateral_vault_factory integration_price price_feed_adapter price_adapter
        nav_oracle market_factory)
 # NAV와 담보 환산에 공통으로 적용할 유효 시간(초). PriceFeedAdapter가 허용하는 최댓값인 72시간.
-# 이 시간이 지나면 integration_price의 set_price를 다시 호출해야 신규 진입이 열림.
+# 만료된 관측값은 WTGXX의 set_price 또는 현금 코드별 set_cash_price로 갱신함.
 nav_max_age=259200
 
 fail() {
@@ -184,9 +184,9 @@ deploy_protocol() {
         {factory:$factory, mode:{Oracle:(
             ($nav | {feed,network_id,decimals,max_age}) +
             {backend:"Sep40", base:{Other:"USD"}, bindings:[
-                {asset:$nav.collateral, feed_asset:$nav.feed_asset},
-                {asset:$cash, feed_asset:{Other:"USDC"}},
-                {asset:$usdm1, feed_asset:{Other:"USDM1"}}
+                {asset:$nav.collateral, feed_asset:$nav.feed_asset, min_price:"8000000", max_price:"10200000"},
+                {asset:$cash, feed_asset:{Other:"USDC"}, min_price:"9800000", max_price:"10200000"},
+                {asset:$usdm1, feed_asset:{Other:"USDM1"}, min_price:"9800000", max_price:"10200000"}
             ]}
         )}}')
     deploy price_adapter --config "$pricing"
@@ -210,7 +210,7 @@ deploy_protocol() {
     profile=$(jq -cn --arg collateral_vault_factory "$vault" --arg price_adapter "$(contract_id price_adapter)" \
         --arg participants "$participants" '{$collateral_vault_factory,$price_adapter,$participants,liquidation_discount_bps:200}')
     invoke policy-collateral protocol_config set_collateral --asset "$collateral" --profile "$profile"
-    nav=$(jq -cn --arg adapter "$(contract_id nav_oracle)" '{$adapter,floor:"9500000"}')
+    nav=$(jq -cn --arg adapter "$(contract_id nav_oracle)" '{$adapter,floor:"9500000",ceiling:"10200000"}')
     invoke policy-nav protocol_config set_nav_policy --asset "$collateral" --policy "$nav"
     depth=1
     for limit in 9200 8500 7800; do

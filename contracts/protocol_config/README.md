@@ -6,7 +6,7 @@
 - 대출 SAC별: `min_debt`(토큰 최소 단위), `day_count_basis`(360 또는 365: ACT/365 Fixed)
 - 기초 담보 SAC별: `CollateralProfile { collateral_vault_factory, price_adapter, participants, liquidation_discount_bps }`. 할인은 1~1,500bps
 - 기초 담보·깊이별: `borrow_ltv` 상한(bps). 운영값은 관리자가 명시적으로 등록합니다.
-- 기초 담보별: `NavPolicy { adapter, floor }`. 온체인 NAV 어댑터 주소와 USD 7자리 하한을 저장합니다(0.95달러 = 9,500,000).
+- 기초 담보별: `NavPolicy { adapter, floor, ceiling }`. 온체인 NAV 어댑터 주소와 USD 7자리 범위를 저장함. 등록 시 `0 < floor < ceiling`을 요구함
 
 ## 배포 연결
 
@@ -22,7 +22,7 @@ Factory의 기초 담보 등록 목록도 유지합니다. Profile의 Registry·
 
 설정 변경·삭제는 이후 시장 생성에 적용됩니다. 이미 생성된 시장의 어댑터·LTV·최소 채무 등은 변경되지 않습니다. 정책 revision도 배포 주소 계산에 포함하므로 설정 변경 뒤 같은 요청으로 별도 시장을 생성할 수 있습니다.
 
-기초 시장은 NAV 정책이 없으면 생성할 수 없습니다. 재담보 시장은 하위 LendingVault의 NAV 정책을 상속합니다. 예치·mint와 첫 차입·추가 차입 시 모든 단계에서 가격 유효성·최신성·하한을 검사하고, 실패하면 해당 진입을 거부합니다. 상환·인출·환매에는 이 NAV 검사를 적용하지 않습니다. 담보 평가용 FixedPriceAdapter는 별도로 유지합니다. 실제 운영 피드 주소와 지원 자산 매핑은 아직 확정하지 않았습니다.
+기초 시장은 NAV 정책이 없으면 생성할 수 없습니다. 재담보 시장은 하위 LendingVault의 NAV 정책을 상속합니다. 예치·mint와 첫 차입·추가 차입 시 모든 단계에서 가격 유효성·최신성·상하한을 검사하고, 실패하면 해당 진입을 거부합니다. 상환·인출·환매에는 이 NAV 검사를 적용하지 않습니다. 담보 평가용 FixedPriceAdapter는 별도로 유지합니다. 실제 운영 피드 주소와 지원 자산 매핑은 아직 확정하지 않았습니다.
 
 ## 현재 적용 범위
 

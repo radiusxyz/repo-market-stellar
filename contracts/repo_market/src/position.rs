@@ -7,9 +7,9 @@ pub(crate) fn is_matured(e: &Env, c: &MarketConfig) -> bool {
     e.ledger().timestamp() >= c.params.maturity
 }
 // 모든 단계는 Factory가 고정한 최하단 NAV 정책을 사용한다. 조회 실패도 진입 불가로 처리한다.
-pub(crate) fn nav_above_floor(e: &Env, c: &MarketConfig) -> bool {
+pub(crate) fn nav_in_range(e: &Env, c: &MarketConfig) -> bool {
     let policy = LendingClient::new(e, &c.lending_vault).nav_policy();
-    matches!(NavClient::new(e, &policy.adapter).try_get_price(), Ok(Ok(price)) if price > 0 && price >= policy.floor)
+    policy.allows_entry(e)
 }
 // 보유자와 시장 담보에 해당하는 정식 볼트를 찾는다. 미배포 상태는 거부한다.
 pub(crate) fn vault(e: &Env, c: &MarketConfig, holder: &Address) -> Address {

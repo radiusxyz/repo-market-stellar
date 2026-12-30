@@ -194,6 +194,7 @@ impl F {
                 NavPolicy {
                     adapter: g.clone(),
                     floor: 9_500_000,
+                    ceiling: 10_200_000,
                 },
                 terms,
             ),
@@ -599,6 +600,7 @@ fn compiled_wasm_supports_standard_vault_and_token_paths() {
             NavPolicy {
                 adapter: f.g.clone(),
                 floor: 9_500_000,
+                ceiling: 10_200_000,
             },
             f.c().terms(),
         ),

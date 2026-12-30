@@ -136,7 +136,10 @@ deploy_protocol
         config["policy-collateral"]["price_adapter"],
         "price_adapter"
     );
-    assert_eq!(config["policy-nav"]["adapter"], "nav_oracle");
+    assert_eq!(
+        config["policy-nav"],
+        json!({"adapter":"nav_oracle","floor":"9500000","ceiling":"10200000"})
+    );
     let nav = &config["price_feed_adapter"];
     let prices = &config["price_adapter"]["mode"]["Oracle"];
     assert_eq!(nav["feed"], "integration_price");
@@ -155,9 +158,9 @@ deploy_protocol
     assert_eq!(
         prices["bindings"],
         json!([
-            {"asset":"wtgxx","feed_asset":{"Stellar":"wtgxx"}},
-            {"asset":"usdc","feed_asset":{"Other":"USDC"}},
-            {"asset":"usdm1","feed_asset":{"Other":"USDM1"}}
+            {"asset":"wtgxx","feed_asset":{"Stellar":"wtgxx"},"min_price":"8000000","max_price":"10200000"},
+            {"asset":"usdc","feed_asset":{"Other":"USDC"},"min_price":"9800000","max_price":"10200000"},
+            {"asset":"usdm1","feed_asset":{"Other":"USDM1"},"min_price":"9800000","max_price":"10200000"}
         ])
     );
 }

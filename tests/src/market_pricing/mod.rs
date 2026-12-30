@@ -1,5 +1,6 @@
 use super::*;
 
+mod bounds;
 mod market_creation;
 mod maturity_matrix;
 mod nav_governance;

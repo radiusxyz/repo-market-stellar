@@ -327,10 +327,16 @@ fn nav_policy_authority_asset_binding_and_removal() {
     let policy = radius_repo_types::NavPolicy {
         adapter: adapter.clone(),
         floor: 9_500_000,
+        ceiling: 10_200_000,
     };
     assert!(c.try_set_nav_policy(&f.asset, &policy).is_err());
     c.set_collateral(&f.asset, &f.profile());
     let mut bad = policy.clone();
+    for ceiling in [0, policy.floor - 1, policy.floor] {
+        bad.ceiling = ceiling;
+        assert!(c.try_set_nav_policy(&f.asset, &bad).is_err());
+    }
+    bad = policy.clone();
     bad.floor = 0;
     assert!(c.try_set_nav_policy(&f.asset, &bad).is_err());
     bad = policy.clone();

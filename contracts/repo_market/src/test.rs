@@ -28,6 +28,7 @@ impl Dependencies {
         NavPolicy {
             adapter: e.current_contract_address(),
             floor: 9_500_000,
+            ceiling: 10_200_000,
         }
     }
     pub fn set_nav(e: Env, price: i128, available: bool) {

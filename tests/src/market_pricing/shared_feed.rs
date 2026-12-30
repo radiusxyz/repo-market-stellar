@@ -9,10 +9,15 @@ use radius_repo_types::{LiquidationRequest, Trigger};
 const MAX_AGE: u64 = 3 * DAY;
 
 fn shared_market(f: &F) -> (Address, Address, Address, Address) {
+    shared_market_for(f, "USDC")
+}
+
+// 테스트용 현금 SAC에 선택한 코드의 피드를 연결하고 두 번째 SAC에는 나머지 피드를 연결함
+pub(super) fn shared_market_for(f: &F, code: &str) -> (Address, Address, Address, Address) {
     let e = &f.e;
     let old = LendingVaultClient::new(e, &f.lv).nav_policy();
     let feed = e.register(IntegrationPrice, (f.admin.clone(), f.coll.clone()));
-    let usdm1 = e
+    let other_cash = e
         .register_stellar_asset_contract_v2(f.admin.clone())
         .address();
     let usd = |code| OracleAsset::Other(soroban_sdk::Symbol::new(e, code));
@@ -29,15 +34,21 @@ fn shared_market(f: &F) -> (Address, Address, Address, Address) {
                 e,
                 FeedBinding {
                     asset: f.coll.clone(),
-                    feed_asset: OracleAsset::Stellar(f.coll.clone())
+                    feed_asset: OracleAsset::Stellar(f.coll.clone()),
+                    min_price: 8_000_000,
+                    max_price: 10_200_000,
                 },
                 FeedBinding {
                     asset: f.cash.clone(),
-                    feed_asset: usd("USDC")
+                    feed_asset: usd(code),
+                    min_price: 9_800_000,
+                    max_price: 10_200_000,
                 },
                 FeedBinding {
-                    asset: usdm1.clone(),
-                    feed_asset: usd("USDM1")
+                    asset: other_cash.clone(),
+                    feed_asset: usd(if code == "USDC" { "USDM1" } else { "USDC" }),
+                    min_price: 9_800_000,
+                    max_price: 10_200_000,
                 }
             ],
         }),
@@ -67,6 +78,7 @@ fn shared_market(f: &F) -> (Address, Address, Address, Address) {
         &radius_repo_types::NavPolicy {
             adapter: oracle.clone(),
             floor: old.floor,
+            ceiling: old.ceiling,
         },
     );
     let mut terms = f.market().config().params;
@@ -78,7 +90,7 @@ fn shared_market(f: &F) -> (Address, Address, Address, Address) {
     assert_eq!(market.config().params.adapter, adapter);
     lv.deposit(&100_000, &f.b, &f.b, &f.b);
     RepoRouterClient::new(e, &f.router).open(&f.a, &id, &10_000, &10_000, &8_000, &terms.maturity);
-    (id, vault, feed, usdm1)
+    (id, vault, feed, other_cash)
 }
 
 #[test]
@@ -128,6 +140,9 @@ fn one_update_controls_nav_and_health_only_for_new_markets() {
     assert!(market.try_position_health(&f.a).is_err());
     price.set_price(&10_000_000);
     assert!(market.navAboveFloor());
+    // 담보 관측값만 갱신해도 오래된 USDC 가격은 그대로임
+    assert!(market.try_position_health(&f.a).is_err());
+    price.set_cash_price(&soroban_sdk::symbol_short!("USDC"), &10_000_000);
     assert_eq!(market.position_health(&f.a), initial);
 }
 

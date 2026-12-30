@@ -30,6 +30,12 @@ pub(crate) fn price(e: &Env, c: &AdapterConfig, asset: &Address) -> i128 {
             );
             let p = read_source(e, o, &binding.feed_asset);
             validate_price(e, &p, o.max_age);
+            // 반올림이나 경계값 대체 없이 피드 정밀도 그대로 검사함
+            check(
+                e,
+                p.price >= binding.min_price && p.price <= binding.max_price,
+                Error::PriceOutOfBounds,
+            );
             p.price
         }
     }
@@ -107,7 +113,9 @@ impl PriceAdapter {
                 for (i, p) in o.bindings.iter().enumerate() {
                     check(
                         &e,
-                        p.asset.executable() == Some(Executable::StellarAsset),
+                        p.min_price > 0
+                            && p.min_price < p.max_price
+                            && p.asset.executable() == Some(Executable::StellarAsset),
                         Error::InvalidConfig,
                     );
                     for prior in o.bindings.iter().take(i) {
