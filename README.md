@@ -60,7 +60,7 @@ The borrower holds collateral in a [`CollateralVault`](contracts/collateral_vaul
 
 - **Prepare and draw.** Reuse the vault for this owner and asset, or call `CollateralVaultFactory.deploy` once. `RepoRouter.open` can deposit assets, lock shares and draw cash in one transaction. Use `top_up` to add collateral without borrowing more.
 - **Release the pledge.** At or after maturity, any payer can call `RepoMarket.repay` for the full debt. The market unlocks only its own allocation. The assets stay in the vault.
-- **Recover collateral.** Use `RepoRouter.withdraw` for an asset amount or `RepoRouter.redeem` for a share count. Only free shares can be used. The router checks all affected markets before the exit commits.
+- **Recover collateral.** Use `RepoRouter.withdraw` for an asset amount or `RepoRouter.redeem` for a share count. Only free shares can be used. The router checks all affected markets before the exit commits. Both take a market with that collateral. `withdraw_free` and `redeem_free` take the collateral asset instead, so they also work before any such market is registered.
 
 ### One draw, in call order
 

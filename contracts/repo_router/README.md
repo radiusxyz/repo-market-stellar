@@ -60,6 +60,7 @@ make protocol-test
 - 신규 개시는 pause·자격·만기를 검사합니다. 상환·부분 보충·자유 잔고 인출은
   openings pause와 독립적입니다. 부도 포지션에 대한 추가 Lock은 금지합니다.
 - 출금은 Router.withdraw 또는 batch의 Withdraw를 사용합니다. CV 직접 출금은 고정 Router 승인 없이는 거부합니다.
+- `withdraw_free(holder, collateral, amount)`와 `redeem_free(holder, collateral, shares)`는 마켓 대신 담보 자산으로 볼트를 찾음. 그 담보를 쓰는 마켓이 등록되지 않았어도 자유 담보를 인출할 수 있음. 볼트에 배정이 있으면 `withdraw`와 같은 최종 검사를 적용하고, 없으면 자격과 가격을 조회하지 않음. `batch`에는 이 작업을 추가하지 않음
 - 변경 전후 CV 배정 목록과 요청 마켓의 합집합을 검사합니다. 출금·신규/추가 차입이 있으면 기존 미상환 포지션도 check_account_status 실패 시 전체 취소합니다.
 - 최종 자격 검사는 이번 배치에서 `Open`을 실행한 기초 담보 볼트별로 한 번 수행함. 승인 철회나 조회 실패 시 앞서 지급된 현금, 할당, 채무와 최초 차입자 지정이 함께 취소됨. 상환과 잠금 해제에는 개설 자격 검사를 적용하지 않음
 - 모든 CV 호출이 종료된 뒤 Router → Market → CV 조회 순으로 검사하여 재진입을 피합니다.
