@@ -310,7 +310,7 @@ fn local_partial_lower_cash_is_not_discounted_or_collected_twice() {
 }
 
 #[test]
-fn local_deferred_fee_and_release_after_liquidation() {
+fn fee_transfer_failure_reverts_liquidation_and_seizure() {
     let f = F::wasm();
     radius_protocol_config::ProtocolConfigClient::new(&f.e, &f.protocol_config)
         .set_fee(&1000, &Some(f.third.clone()));
@@ -325,18 +325,42 @@ fn local_deferred_fee_and_release_after_liquidation() {
     let issuer = token::StellarAssetClient::new(&f.e, &f.cash);
     issuer.set_authorized(&f.third, &false);
     let req = request(&f, &f.b);
+    let cv = CollateralClient::new(&f.e, &f.cv);
+    let cash = token::Client::new(&f.e, &f.cash);
+    let collateral = token::Client::new(&f.e, &f.coll);
+    let state = || {
+        (
+            m.position(&f.a),
+            v.position_due(&f.a),
+            v.available_cash(),
+            v.balance(&f.b),
+            cv.allocation(&market),
+            cv.recorded_free(),
+            cash.balance(&lv),
+            cash.balance(&f.b),
+            cash.balance(&f.third),
+            collateral.balance(&f.cv),
+            collateral.balance(&f.b),
+        )
+    };
+    let before = state();
+    let (_, _, _, _, _, _, _, _, recipient_cash, _, liquidator_collateral) = before;
+    // 청산인이 낸 현금과 이미 이전된 담보도 모두 취소되어야 함
+    assert!(r.try_liquidate(&market, &req).is_err());
+    assert!(f.e.events().all().events().is_empty());
+    assert_eq!(state(), before);
+
+    issuer.set_authorized(&f.third, &true);
     let q = r.liquidate(&market, &req);
     assert_eq!((q.fee, q.seized), (9, 9275));
-    assert_eq!(v.deferred_fees(), 9);
     assert_eq!(v.available_cash(), 20081);
-    let cv = CollateralClient::new(&f.e, &f.cv);
+    assert_eq!(v.position_due(&f.a), 0);
+    assert!(m.position(&f.a).is_none());
     assert_eq!(cv.allocation(&market), 0);
     assert_eq!(cv.recorded_free(), 725);
-    issuer.set_authorized(&f.third, &true);
-    assert_eq!(m.collect_fees(), 9);
-    assert_eq!(m.collect_fees(), 0);
-    assert_eq!(v.deferred_fees(), 0);
-    assert_eq!(v.available_cash(), 20081);
+    assert_eq!(collateral.balance(&f.b), liquidator_collateral + q.seized);
+    assert!(r.try_liquidate(&market, &req).is_err());
+    assert_eq!(cash.balance(&f.third), recipient_cash + q.fee);
 }
 
 // 가격 오류가 담보 부족으로 해석되지 않으며, 가격이 없어도 정상 만기 상환은 가능함
@@ -598,3 +622,62 @@ fn zero_lower_cash_transfers_only_pledged_shares() {
 }
 
 mod nav_shock;
+
+// 현금 납부가 없는 청산도 이자 수수료는 현금으로 지급함.
+// 수령 자격이 없으면 소각한 지분과 압류한 담보도 되돌아와야 함.
+#[test]
+fn share_only_fee_failure_restores_burned_shares_and_collateral() {
+    let f = F::wasm();
+    radius_protocol_config::ProtocolConfigClient::new(&f.e, &f.protocol_config)
+        .set_fee(&1000, &Some(f.third.clone()));
+    let t = f.market().config().params;
+    let (id, lv) = f.create(&t);
+    let v = radius_lending_vault::LendingVaultClient::new(&f.e, &lv);
+    let m = f.market_at(&id);
+    let r = RepoRouterClient::new(&f.e, &f.router);
+    let cv = CollateralClient::new(&f.e, &f.cv);
+    let cash = token::Client::new(&f.e, &f.cash);
+    let collateral = token::Client::new(&f.e, &f.coll);
+    v.deposit(&20000, &f.b, &f.b, &f.b);
+    r.open(&f.a, &id, &10000, &10000, &9000, &t.maturity);
+    f.e.ledger().set_timestamp(m.liquidation_opens_at());
+    let mut req = request(&f, &f.b);
+    req.max_cash = 0;
+    req.max_shares = v.balance(&f.b);
+    let issuer = token::StellarAssetClient::new(&f.e, &f.cash);
+    issuer.set_authorized(&f.third, &false);
+    let q = r.preview_liquidation(&id, &req);
+    assert_eq!((q.cash, q.share_payment, q.fee), (0, 9090, 9));
+    assert!(q.shares_burned > 0);
+    let before = (
+        cash.balance(&f.b),
+        cash.balance(&f.third),
+        collateral.balance(&f.b),
+    );
+    assert!(r.try_liquidate(&id, &req).is_err());
+    assert!(f.e.events().all().events().is_empty());
+    assert_eq!(
+        (v.balance(&f.b), v.total_supply()),
+        (req.max_shares, req.max_shares)
+    );
+    assert_eq!((v.available_cash(), cash.balance(&lv)), (11000, 11000));
+    assert_eq!((v.position_due(&f.a), cv.allocation(&id)), (9090, 10000));
+    assert_eq!(
+        (
+            cash.balance(&f.b),
+            cash.balance(&f.third),
+            collateral.balance(&f.b)
+        ),
+        before
+    );
+
+    issuer.set_authorized(&f.third, &true);
+    assert_eq!(r.liquidate(&id, &req), q);
+    assert_eq!(v.balance(&f.b), req.max_shares - q.shares_burned);
+    assert_eq!(v.total_supply(), v.balance(&f.b));
+    assert_eq!((v.available_cash(), cash.balance(&lv)), (10991, 10991));
+    assert_eq!(cash.balance(&f.b), before.0);
+    assert_eq!(cash.balance(&f.third), before.1 + 9);
+    assert_eq!(collateral.balance(&f.b), before.2 + q.seized);
+    assert_eq!((v.outstanding(), cv.allocation(&id)), (0, 0));
+}

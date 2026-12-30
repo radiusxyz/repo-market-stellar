@@ -54,7 +54,6 @@ fn even_an_authorized_engine_cannot_use_a_sibling_id_in_a_vault() {
         assert_eq!(lv.try_pay_out(&id, &f.a, &100, &101), Err(Ok(invalid())));
         assert_eq!(lv.try_settle(&id, &f.a, &f.a, &101, &0), Err(Ok(invalid())));
         assert_eq!(lv.try_pay_fee(&id, &f.b, &1), Err(Ok(invalid())));
-        assert_eq!(lv.try_claim_deferred_fee(&id, &f.b), Err(Ok(invalid())));
     });
     assert_eq!(cash.balance(&f.lv), before);
     assert_eq!(lv.outstanding(), 0);

@@ -18,8 +18,6 @@ pub(crate) enum Key {
     Cash,
     Accrual,
     HolderAccrual(Address),
-    // 수령자 전송 실패로 보류한 프로토콜 수수료. 대여자 현금(Cash)과 분리해 보관한다.
-    DeferredFee,
 }
 // 원금과 각 차입 원금 × 실행 시각의 합. 전체 장부와 보유자별 장부를 함께 보존한다.
 #[contracttype]
@@ -63,15 +61,6 @@ pub(crate) fn set_cash(e: &Env, amount: i128) {
     nonnegative(e, amount);
     e.storage().persistent().set(&Key::Cash, &amount);
     bump(e, &Key::Cash);
-}
-// 보류 중인 수수료 합계. 항목이 없으면 0이다.
-pub(crate) fn deferred_fee(e: &Env) -> i128 {
-    let k = Key::DeferredFee;
-    if !e.storage().persistent().has(&k) {
-        return 0;
-    }
-    bump(e, &k);
-    e.storage().persistent().get(&k).unwrap()
 }
 pub(crate) fn accrual(e: &Env, key: &Key) -> Accrual {
     let value = e

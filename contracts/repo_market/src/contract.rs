@@ -1,7 +1,6 @@
 use crate::errors::Error;
 use crate::events::{
-    FeeDeferred, FeePaid, Liquidated, MarginCleared, MarginDeficit, PositionClosed, PositionOpened,
-    Repaid,
+    FeePaid, Liquidated, MarginCleared, MarginDeficit, PositionClosed, PositionOpened, Repaid,
 };
 use crate::position::{claim, draw_debt, is_matured, nav_above_floor, vault};
 use crate::storage::{self, load, save, Key, Loan, LoanState, Row};
@@ -243,7 +242,7 @@ impl RepoMarket {
     // TODO: 대여자 합의에 의한 조기 상환(repay_accrued / repay_accrued_at)은 이후 별도 설계한다.
     // Ethereum은 _msgSender()로 납부자를 얻지만 Stellar는 payer 인자와 승인으로 확인한다.
     // 누구나 account의 채무 전액을 대신 납부할 수 있다. account의 승인은 요구하지 않는다.
-    // 이자 수수료는 내림 계산해 즉시 전송한다. 수령자 전송이 실패하면 LV에 보류하고 상환은 완료한다.
+    // 이자 수수료는 내림 계산해 즉시 전송한다. 수수료 전송이 실패하면 상환도 취소된다.
     pub fn repay(e: Env, market: Address, account: Address, payer: Address) -> i128 {
         payer.require_auth();
         require(
@@ -339,13 +338,20 @@ impl RepoMarket {
     ) {
         let c = &row.config;
         let lv = LendingClient::new(&e, &c.lending_vault);
-        let fee_sent = fee > 0 && {
+        let fee_event = if fee > 0 {
             let recipient = c
                 .protocol_policy
                 .fee_recipient
                 .clone()
                 .unwrap_or_else(|| soroban_sdk::panic_with_error!(&e, Error::InvalidConfig));
-            lv.pay_fee(&market, &recipient, &fee)
+            lv.pay_fee(&market, &recipient, &fee);
+            Some(FeePaid {
+                market: market.clone(),
+                recipient,
+                amount: fee,
+            })
+        } else {
+            None
         };
         require(
             &e,
@@ -372,43 +378,9 @@ impl RepoMarket {
             account,
         }
         .publish(&e);
-        if fee > 0 {
-            let recipient = c.protocol_policy.fee_recipient.clone().unwrap();
-            if fee_sent {
-                FeePaid {
-                    market: market.clone(),
-                    recipient,
-                    amount: fee,
-                }
-                .publish(&e);
-            } else {
-                FeeDeferred {
-                    market: market.clone(),
-                    recipient,
-                    amount: fee,
-                }
-                .publish(&e);
-            }
+        if let Some(event) = fee_event {
+            event.publish(&e);
         }
-    }
-    // 보류된 프로토콜 수수료를 고정 수령자에게 전송한다. 수령처가 고정이므로 누구나 호출할 수 있다.
-    pub fn collect_fees(e: Env, market: Address) -> i128 {
-        let c = load(&e, &market).config;
-        let recipient = c
-            .protocol_policy
-            .fee_recipient
-            .unwrap_or_else(|| soroban_sdk::panic_with_error!(&e, Error::InvalidConfig));
-        let amount =
-            LendingClient::new(&e, &c.lending_vault).claim_deferred_fee(&market, &recipient);
-        if amount > 0 {
-            FeePaid {
-                market: market.clone(),
-                recipient,
-                amount,
-            }
-            .publish(&e);
-        }
-        amount
     }
     // 지분 직접 보유 또는 본인의 지분 볼트 보유를 통해 현재 청구권자인지 확인한다.
     pub fn is_claimant(e: Env, market: Address, who: Address) -> bool {

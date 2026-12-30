@@ -58,8 +58,7 @@ impl Router {
     ) {
         owner.require_auth();
         let c = CollateralVaultClient::new(&env, &vault);
-        c.deposit(&amount);
-        c.lock(&market, &amount);
+        c.deposit_and_lock(&market, &amount);
         env.storage().instance().set(&owner, &amount);
         assert!(!fail, "final position check failed");
     }
@@ -118,7 +117,6 @@ impl Fixture {
         let mut env = Env::default();
         env.set_config(soroban_sdk::testutils::EnvTestConfig {
             capture_snapshot_at_drop: false,
-            ..Default::default()
         });
         env.mock_all_auths();
         let owner = Address::generate(&env);
@@ -603,7 +601,7 @@ fn permissionless_keeper_extends_accounting_and_instance_ttl() {
 // [유형: 속성·상태 전이]
 // 검증 대상: 무작위 동작 시퀀스에서 동기화 후 실제 잔고·장부 합계·배정 불변식이 유지되는지 검사한다.
 // 사전 조건: 서로 다른 고정 시드 1,000개에 대해 볼트와 두 할당을 새로 만든다.
-// 실행: 각 시드에서 기부·회수·예치·인출·추가 잠금 중 12개 동작을 수행하고 매번 동기화한다.
+// 실행: 각 시드에서 기부·회수·예치·인출·추가 잠금·전액 예치 잠금 중 12개 동작을 수행하고 매번 동기화한다.
 // 기대 결과: 지분 보존·자산 환산 상한이 유지되고 재동기화는 추가 변화를 만들지 않음
 #[test]
 fn randomized_sequences_preserve_i1_and_i2_after_each_sync() {
@@ -617,7 +615,7 @@ fn randomized_sequences_preserve_i1_and_i2_after_each_sync() {
         for _ in 0..12 {
             rng = rng.wrapping_mul(6364136223846793005).wrapping_add(1);
             let n = ((rng >> 32) % 13 + 1) as i128;
-            match rng % 5 {
+            match (rng >> 16) % 6 {
                 0 => {
                     token::Client::new(&f.env, &f.asset).transfer(&f.owner, &f.vault, &n);
                 }
@@ -635,10 +633,22 @@ fn randomized_sequences_preserve_i1_and_i2_after_each_sync() {
                         f.client().withdraw(&n);
                     }
                 }
-                _ => {
+                4 => {
                     if f.client().unencumbered() >= n {
                         f.lock(&f.m1, n);
                     }
+                }
+                _ => {
+                    // 잠금 가능 자산 조회로 입력을 제한하지 않고 실제 신규 발행량을 독립 계산함
+                    let cv = f.client();
+                    let minted = n * (cv.total_supply() + 1_000_000) / (cv.total_assets() + 1);
+                    let free = cv.free_shares();
+                    let a = cv.allocated_shares(&f.m1);
+                    let b = cv.allocated_shares(&f.m5);
+                    cv.deposit_and_lock(&f.m1, &n);
+                    assert_eq!(cv.free_shares(), free);
+                    assert_eq!(cv.allocated_shares(&f.m1), a + minted);
+                    assert_eq!(cv.allocated_shares(&f.m5), b);
                 }
             }
             f.client().sync_balance();

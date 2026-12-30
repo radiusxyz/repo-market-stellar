@@ -111,7 +111,14 @@ impl RepoRouter {
         let mut vaults: Vec<Address> = Vec::new(&e);
         let mut locked: Vec<Address> = Vec::new(&e);
         let mut strict = false;
-        for action in actions.iter() {
+        let mut actions = actions.iter().peekable();
+        while let Some(action) = actions.next() {
+            // 같은 마켓·같은 금액의 연속 예치와 잠금만 결합함. 중간 상태 변화가 있으면 별도 처리함
+            let combined = matches!((&action, actions.peek()),
+                (BatchAction::Deposit(m, x), Some(BatchAction::Lock(n, y))) if m == n && x == y);
+            if combined {
+                actions.next();
+            }
             let market = match &action {
                 BatchAction::Deposit(m, _)
                 | BatchAction::Lock(m, _)
@@ -131,7 +138,7 @@ impl RepoRouter {
             let vc = CollateralClient::new(&e, &v);
             let mc = MarketClient::new(&e, &book);
             match action {
-                BatchAction::Deposit(_, amount) => vc.deposit(&amount),
+                BatchAction::Deposit(_, amount) if !combined => vc.deposit(&amount),
                 BatchAction::Withdraw(_, amount) => {
                     strict = true;
                     vc.withdraw(&amount);
@@ -140,13 +147,17 @@ impl RepoRouter {
                     strict = true;
                     vc.redeem(&amount);
                 }
-                BatchAction::Lock(_, amount) => {
+                BatchAction::Deposit(_, amount) | BatchAction::Lock(_, amount) => {
                     if let Some(p) = mc.position(&market, &holder) {
                         require(&e, p.due > 0, Error::NoPosition);
                     } else {
                         can_borrow(&e, &holder, &c.params.collateral);
                     }
-                    vc.lock(&market, &amount);
+                    if combined {
+                        vc.deposit_and_lock(&market, &amount);
+                    } else {
+                        vc.lock(&market, &amount);
+                    }
                     if !locked.contains(&market) {
                         locked.push_back(market.clone());
                     }
@@ -232,13 +243,8 @@ impl RepoRouter {
         let mut touched = Map::new(&e);
         touched.set(market.clone(), true);
         collect_markets(&e, &v, &mut touched);
-        if deposit_amount > 0 {
-            vc.deposit(&deposit_amount)
-        }
-        // 추가 차입은 기존 배정 담보를 재사용할 수 있다. collateral은 추가 잠금량이다.
-        if collateral > 0 {
-            vc.lock(&market, &collateral);
-        } else {
+        fund_collateral(&vc, &market, deposit_amount, collateral);
+        if collateral == 0 {
             // 추가 예치·잠금이 없어도 발행자 회수 등 실제 잔고 변화를 반영한다.
             vc.sync_balance();
         }
@@ -274,11 +280,22 @@ impl RepoRouter {
         // Cure and repayment remain available during an openings pause or revoked eligibility.
         let v = holder_vault(&e, &holder, &c.params.collateral);
         let vc = CollateralClient::new(&e, &v);
-        if deposit_amount > 0 {
-            vc.deposit(&deposit_amount)
-        }
-        vc.lock(&market, &amount);
+        fund_collateral(&vc, &market, deposit_amount, amount);
         // 보충만으로 부족분을 모두 해소하지 못해도 허용한다. 가격 점검은 별도 호출한다.
+    }
+}
+
+// 예치 전액을 잠그는 경우에만 실제 발행 지분을 사용함. 그 외에는 기초 자산 지정 잠금을 유지함
+fn fund_collateral(vc: &CollateralClient<'_>, market: &Address, deposit: i128, lock: i128) {
+    if deposit > 0 && deposit == lock {
+        vc.deposit_and_lock(market, &deposit);
+        return;
+    }
+    if deposit > 0 {
+        vc.deposit(&deposit);
+    }
+    if lock > 0 {
+        vc.lock(market, &lock);
     }
 }
 
