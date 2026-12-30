@@ -2,7 +2,7 @@
 //! Mock 볼트는 요청 금액을 기록할 뿐 토큰을 전송하지 않는다. 실제 회계는 전체 WASM 테스트가 담당한다.
 //! 실행: cargo test --manifest-path repo_market/Cargo.toml --locked --offline
 use crate::contract::{RepoMarket, RepoMarketClient};
-use crate::storage::{load, save, Key};
+use crate::storage::{load, save};
 use radius_repo_types::*;
 use soroban_sdk::{
     contract, contractimpl,
@@ -413,24 +413,105 @@ fn market_loan_is_bound_to_the_borrower_until_close() {
     });
 }
 
-// [압류 중 상환 거부] 압류 상태가 활성화되면 수납·포지션 변경 없이 거부한다.
-// Router의 단일 청산 호출은 압류 상태를 남기지 않으므로 테스트에서만 내부 상태를 설정한다.
+// [마켓별 이벤트 조회] 공용 엔진이 모든 마켓의 이벤트를 발행하므로, 이벤트 이름 다음 topic이 마켓 ID여야
+// RPC에서 마켓별로 걸러 받을 수 있다. 일곱 이벤트 모두 topic이 [이름, 마켓 ID] 두 개인지 검증한다.
 #[test]
-fn seizure_in_progress_rejects_repayment() {
-    let f = F::new();
-    f.open();
-    f.e.ledger().set_timestamp(f.maturity);
-    f.e.as_contract(&f.market, || {
-        f.e.storage()
-            .temporary()
-            .set(&Key::Seizing(f.id.clone()), &true)
-    });
-    assert_eq!(
-        f.client().try_repay(&f.id, &f.holder, &f.holder),
-        Err(Ok(Error::SeizureInProgress.into()))
-    );
-    assert_eq!(f.client().debtOf(&f.id, &f.holder), 9090);
-    assert_eq!(f.mock().accounting(), (9000, 0, 9090));
+fn every_event_names_its_market_in_the_second_topic() {
+    use crate::events::*;
+    use soroban_sdk::{events::Event, Symbol, TryFromVal, Val, Vec};
+    let e = Env::default();
+    let market = Address::generate(&e);
+    let who = Address::generate(&e);
+    let (market_id, holder) = (market.clone(), who.clone());
+    let topics: [(&str, Vec<Val>); 7] = [
+        (
+            "position_opened",
+            PositionOpened {
+                market: market_id.clone(),
+                holder: holder.clone(),
+                p1: 1,
+                p2: 2,
+                maturity: 3,
+            }
+            .topics(&e),
+        ),
+        (
+            "repaid",
+            Repaid {
+                market: market_id.clone(),
+                holder: holder.clone(),
+                payer: who.clone(),
+                amount: 1,
+            }
+            .topics(&e),
+        ),
+        (
+            "position_closed",
+            PositionClosed {
+                market: market_id.clone(),
+                account: holder.clone(),
+            }
+            .topics(&e),
+        ),
+        (
+            "fee_paid",
+            FeePaid {
+                market: market_id.clone(),
+                recipient: who.clone(),
+                amount: 1,
+            }
+            .topics(&e),
+        ),
+        (
+            "margin_deficit",
+            MarginDeficit {
+                market: market_id.clone(),
+                holder: holder.clone(),
+            }
+            .topics(&e),
+        ),
+        (
+            "margin_cleared",
+            MarginCleared {
+                market: market_id.clone(),
+                holder: holder.clone(),
+            }
+            .topics(&e),
+        ),
+        (
+            "liquidated",
+            Liquidated {
+                market: market_id,
+                holder,
+                liquidator: who.clone(),
+                recipient: who,
+                paid: 1,
+                trigger: Trigger::Maturity,
+                lower_cash: 0,
+                burned: 0,
+                share_payment: 0,
+                cash: 1,
+                fee: 0,
+                seized: 0,
+                discount: 0,
+                loss: 0,
+            }
+            .topics(&e),
+        ),
+    ];
+    for (name, found) in topics {
+        assert_eq!(found.len(), 2, "{name}");
+        assert_eq!(
+            Symbol::try_from_val(&e, &found.get(0).unwrap()).unwrap(),
+            Symbol::new(&e, name),
+            "{name}"
+        );
+        assert_eq!(
+            Address::try_from_val(&e, &found.get(1).unwrap()).unwrap(),
+            market,
+            "{name}"
+        );
+    }
 }
 
 // [건전성 경계] 정확한 동률은 거부하고, 소수 인정액과 i128 최대 금액도 내림·오버플로 없이 비교한다.

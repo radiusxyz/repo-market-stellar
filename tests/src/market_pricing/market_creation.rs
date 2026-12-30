@@ -133,7 +133,7 @@ fn protocol_config_wasm_snapshots_policy_and_adapter_per_market() {
 }
 
 // [유형: ProtocolConfig 정책 거부]
-// 수수료 설정은 배포를 막지 않으며 공통 Registry에 연결되지 않은 프로필은 거부한다.
+// 현금을 받을 수 있는 수령자의 수수료 설정은 배포를 막지 않으며 공통 Registry에 연결되지 않은 프로필은 거부한다.
 #[test]
 fn protocol_config_allows_fee_settings_but_rejects_incompatible_profiles() {
     let f = F::wasm();
@@ -152,6 +152,44 @@ fn protocol_config_allows_fee_settings_but_rejects_incompatible_profiles() {
     profile.participants = f.registry.clone();
     profile.price_adapter = f.adapter.clone();
     pc.set_collateral(&f.coll, &profile);
+    factory.create_market(&request);
+}
+
+// [유형: 수수료 수령자 사전 확인]
+// 수수료 전송이 실패하면 상환·청산 전체가 취소되므로, 수수료가 있으면 수령자가 현금 SAC를 받을 수 있어야 마켓을 만들 수 있다.
+// 현금 신뢰선이 없는 계정과 발행자 승인이 없는 주소는 거부한다. 승인을 받으면 생성되고, 수수료가 0이면 수령자를 검사하지 않는다.
+#[test]
+fn positive_fee_requires_a_recipient_that_can_receive_the_cash_asset() {
+    let f = F::wasm();
+    let pc = radius_protocol_config::ProtocolConfigClient::new(&f.e, &f.protocol_config);
+    let factory = MarketFactoryClient::new(&f.e, &f.factory);
+    let cash = token::Client::new(&f.e, &f.cash);
+    let mut request = radius_repo_types::MarketRequest::from(&f.market().config().params);
+    request.maturity += 1;
+    // 다른 자산의 발행 계정은 원장에 존재하지만 이 현금 자산의 신뢰선은 없음
+    let no_trustline =
+        f.e.register_stellar_asset_contract_v2(f.admin.clone())
+            .issuer()
+            .address();
+    // 이 현금 자산은 발행자 승인이 필요하며, 새 주소는 아직 승인받지 않았음
+    let unauthorized = Address::generate(&f.e);
+    for recipient in [&no_trustline, &unauthorized] {
+        assert!(cash.try_transfer(&f.b, recipient, &1).is_err());
+        pc.set_fee(&100, &Some(recipient.clone()));
+        assert_eq!(
+            factory.try_create_market(&request),
+            Err(Ok(radius_repo_types::Error::InvalidRecipient.into()))
+        );
+    }
+    token::StellarAssetClient::new(&f.e, &f.cash).set_authorized(&unauthorized, &true);
+    let (market, _) = factory.create_market(&request);
+    assert_eq!(
+        f.market_at(&market).config().protocol_policy.fee_recipient,
+        Some(unauthorized)
+    );
+    // 수수료가 0이면 전송이 없으므로 받을 수 없는 수령자가 남아 있어도 생성됨
+    pc.set_fee(&0, &Some(no_trustline));
+    request.maturity += 1;
     factory.create_market(&request);
 }
 

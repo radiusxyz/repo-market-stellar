@@ -172,7 +172,6 @@ impl RepoMarket {
         row.loan = LoanState::Active(Loan {
             position: p,
             principal_times_start: ps,
-            last_draw: now,
         });
         save(&e, &market, &row);
         LendingClient::new(&e, &c.lending_vault).pay_out(
@@ -249,14 +248,6 @@ impl RepoMarket {
     // 이자 수수료는 내림 계산해 즉시 전송한다. 수수료 전송이 실패하면 상환도 취소된다.
     pub fn repay(e: Env, market: Address, account: Address, payer: Address) -> i128 {
         payer.require_auth();
-        require(
-            &e,
-            !e.storage()
-                .temporary()
-                .get::<_, bool>(&Key::Seizing(market.clone()))
-                .unwrap_or(false),
-            Error::SeizureInProgress,
-        );
         let row = load(&e, &market);
         let c = &row.config;
         require(&e, is_matured(&e, c), Error::NotMatured);
