@@ -1,6 +1,7 @@
 use crate::accounting::{
-    accrue_draw, actual_cash, add, asset_room, assets, capacity, debt_at, empty_accrual,
-    nonnegative, pay_cash, put_debt, ratio, receive_cash, shares, value,
+    accrue_draw, actual_cash, add, asset_room, assets, capacity, check_burn, debt_at,
+    empty_accrual, nonnegative, pay_cash, put_debt, ratio, receive_cash, settled_cash, shares,
+    value,
 };
 use crate::eligibility::{accepts, enter, receipt};
 use crate::errors::Error;
@@ -208,11 +209,18 @@ impl LendingVault {
             false,
         );
         let net = add(&e, cash(&e), due - fee);
-        let shares = add(&e, TotalSupply::total_supply(&e), VIRTUAL_SHARES);
+        let supply = TotalSupply::total_supply(&e);
+        let offered = max_shares.min(Base::balance(&e, &payer));
+        // 순자산 전액을 상계할 때만 마지막 지분까지 사용한다.
+        // 일부 상계라면 잔여 현금을 환매할 지분을 최소 한 단위 남긴다.
+        if net > 0 && supply > 0 && offered == supply && amount >= net {
+            return (supply, net);
+        }
+        let shares = add(&e, supply, VIRTUAL_SHARES);
         let pay = amount.min(net);
         let burn = ratio(&e, pay, shares, add(&e, net, 1), true)
-            .min(max_shares)
-            .min(Base::balance(&e, &payer));
+            .min(offered)
+            .min((supply - 1).max(0));
         let value = ratio(&e, burn, add(&e, net, 1), shares, false).min(pay);
         if value == 0 {
             (0, 0)
@@ -246,7 +254,7 @@ impl LendingVault {
         let before = actual_cash(&e);
         token::Client::new(&e, &Vault::query_asset(&e)).transfer(
             &payer,
-            &e.current_contract_address(),
+            e.current_contract_address(),
             &paid,
         );
         if actual_cash(&e) != add(&e, before, paid) {
@@ -295,7 +303,7 @@ impl LendingVault {
         if quote.cash > 0 {
             token::Client::new(&e, &Vault::query_asset(&e)).transfer(
                 payer,
-                &e.current_contract_address(),
+                e.current_contract_address(),
                 &quote.cash,
             );
         }
@@ -319,8 +327,8 @@ impl LendingVault {
         total.principal_times_start = total
             .principal_times_start
             .sub(&position.principal_times_start);
-        let next_cash = add(e, cash(&e), paid);
-        let _ = add(e, add(e, next_cash, debt(&e) - old), 1);
+        let next_cash = add(e, cash(e), paid);
+        let _ = add(e, add(e, next_cash, debt(e) - old), 1);
         set_cash(e, next_cash);
         set_accrual(e, &Key::Accrual, &total);
         e.storage().persistent().remove(&key);
@@ -367,10 +375,12 @@ impl stellar_tokens::vault::VaultOverrides for RepoVault {}
 impl LendingVault {
     // 보유자의 지분을 OpenZeppelin 소각 경로로 처리한다. 현금을 인출하는 redeem과 다르다.
     pub fn burn(e: Env, from: Address, amount: i128) {
+        check_burn(&e, amount);
         TotalSupply::burn(&e, &from, amount);
     }
     // 위임된 지분 소각을 OpenZeppelin 승인·allowance 경로로 처리한다.
     pub fn burn_from(e: Env, spender: Address, from: Address, amount: i128) {
+        check_burn(&e, amount);
         TotalSupply::burn_from(&e, &spender, &from, amount);
     }
 }
@@ -422,12 +432,20 @@ impl FungibleVault for LendingVault {
     fn preview_mint(e: &Env, x: i128) -> i128 {
         value(e, x, true)
     }
-    // 지정 현금을 인출할 때 소각해야 할 지분 수량을 올림 계산한다.
+    // 정산된 현금 전액을 인출할 때만 실제 발행량을 소각한다.
     fn preview_withdraw(e: &Env, x: i128) -> i128 {
+        if x > 0 && settled_cash(e) == Some(x) {
+            return TotalSupply::total_supply(e);
+        }
         shares(e, x, true)
     }
-    // 소각할 지분으로 받을 현금을 내림 계산한다.
+    // 개인 잔고가 아니라 볼트 전체 발행량을 기준으로 최종 환매를 판단한다.
     fn preview_redeem(e: &Env, x: i128) -> i128 {
+        if x > 0 && x == TotalSupply::total_supply(e) {
+            if let Some(net) = settled_cash(e) {
+                return net;
+            }
+        }
         value(e, x, false)
     }
     // 수령 자격과 자산·지분의 정수 범위를 고려한 입금 상한을 계산한다.
@@ -461,11 +479,25 @@ impl FungibleVault for LendingVault {
     }
     // 소유자 지분의 가치와 실제 현금 중 작은 값을 출금 한도로 삼는다.
     fn max_withdraw(e: &Env, owner: Address) -> i128 {
-        cash(e).min(value(e, Base::balance(e, &owner), false))
+        let balance = Base::balance(e, &owner);
+        if balance > 0 && balance == TotalSupply::total_supply(e) {
+            if let Some(net) = settled_cash(e) {
+                return net;
+            }
+            // 채무가 남아 있으면 부분 인출로 마지막 청구권을 소각할 수 없다.
+            return cash(e).min(value(e, balance - 1, false));
+        }
+        cash(e).min(value(e, balance, false))
     }
     // 보유 지분과 현재 현금으로 감당할 수 있는 지분 수량 중 작은 값을 반환한다.
     fn max_redeem(e: &Env, owner: Address) -> i128 {
-        Base::balance(e, &owner).min(shares(e, cash(e), false))
+        let balance = Base::balance(e, &owner);
+        if settled_cash(e).is_some() {
+            return balance;
+        }
+        balance
+            .min(shares(e, cash(e), false))
+            .min((TotalSupply::total_supply(e) - 1).max(0))
     }
     // 대여자 현금을 받고 내림 계산한 지분을 발행한다. 실제 현금 증가와 이벤트를 확인한다.
     fn deposit(e: &Env, amount: i128, receiver: Address, from: Address, operator: Address) -> i128 {
@@ -503,7 +535,10 @@ impl FungibleVault for LendingVault {
         if amount > Self::max_withdraw(e, owner.clone()) {
             panic_with_error!(e, Error::InsufficientCash)
         }
-        let s = shares(e, amount, true);
+        let s = Self::preview_withdraw(e, amount);
+        if s > 0 && s == TotalSupply::total_supply(e) && settled_cash(e) != Some(amount) {
+            panic_with_error!(e, Error::InvalidAmount);
+        }
         pay_cash(e, &receiver, &owner, amount, s, &operator);
         s
     }
@@ -514,7 +549,7 @@ impl FungibleVault for LendingVault {
         if amount > Self::max_redeem(e, owner.clone()) {
             panic_with_error!(e, Error::InsufficientCash)
         }
-        let assets = value(e, amount, false);
+        let assets = Self::preview_redeem(e, amount);
         pay_cash(e, &receiver, &owner, assets, amount, &operator);
         assets
     }

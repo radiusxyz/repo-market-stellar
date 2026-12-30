@@ -97,10 +97,25 @@ fn compare(f: &F, dynamic: bool, set_nav: impl Fn(i128)) {
         assert_eq!((quote.cash, quote.seized), (DUE, 98_366_251));
         assert_eq!(router.liquidate(&market, &req), quote);
         assert!(m.position(&f.a).is_none());
+        // 만기 전 청산에서도 NAV 복원 없이 전액 환매할 수 있음
+        let other = LendingVaultClient::new(&f.e, &f.lv);
+        let prior = (other.available_cash(), other.total_supply());
+        let net = 2 * UNIT + DUE;
+        let supply = lv.total_supply();
+        assert_eq!(lv.preview_redeem(&supply), net);
+        assert_eq!(lv.redeem(&supply, &f.b, &f.b, &f.b), net);
+        assert_eq!((lv.available_cash(), lv.total_supply()), (0, 0));
+        assert_eq!(cash.balance(&vault), 0);
+        assert_eq!((other.available_cash(), other.total_supply()), prior);
     }
     set(UNIT);
     assert!(m.navAboveFloor());
-    lv.deposit(&10, &f.b, &f.b, &f.b);
+    let minted = lv.deposit(&10, &f.b, &f.b, &f.b);
+    if dynamic {
+        // 가격 복원 뒤 재예치하면 이전 이자 없이 초기 교환비로 시작함
+        assert_eq!(minted, 10 * SHARE_SCALE);
+        assert_eq!(lv.preview_redeem(&minted), 10);
+    }
 }
 
 fn run_shock(dynamic: bool) {

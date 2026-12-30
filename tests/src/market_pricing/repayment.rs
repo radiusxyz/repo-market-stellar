@@ -59,10 +59,10 @@ fn repaid_position_rejects_repayment_and_stays_debt_free_after_maturity() {
 }
 
 // [유형: 전체 WASM 통합 · 회계·반올림]
-// 검증 대상: 전체 WASM 환경에서 만기 상환·담보 반환·전체 지분 환매와 가상 자산 반올림을 확인한다.
+// 검증 대상: 전체 WASM 환경에서 만기 상환·담보 반환·전체 지분 환매와 장부 잔액을 확인한다.
 // 사전 조건: 전체 WASM 포지션을 만기까지 진행한다.
 // 실행: P2를 상환하고 담보를 인출한 뒤 대여자의 전 지분을 환매한다.
-// 기대 결과: 채무·할당이 해제되고 실제 지분 환산의 가상 자산 반올림 잔액까지 일치한다.
+// 기대 결과: 채무·할당이 해제되고 현금·지분 잔액이 모두 0이 된다.
 #[test]
 fn matured_repayment_returns_collateral_and_redeems_all_lender_shares() {
     let f = F::wasm();
@@ -83,14 +83,16 @@ fn matured_repayment_returns_collateral_and_redeems_all_lender_shares() {
     let before = cash.balance(&f.b);
     assert_eq!(assets, 100090);
     let exit = radius_lending_vault::LendingVaultClient::new(&f.e, &f.lv);
-    // 가상 자산 +1 환산으로 실제 현금과 전체 지분의 환매액 사이에 최소 단위 차이가 남는다.
-    assert_eq!(exit.max_withdraw(&f.b), assets - 1);
-    assert!(exit.try_withdraw(&assets, &f.b, &f.b, &f.b).is_err());
+    assert_eq!(exit.max_withdraw(&f.b), assets);
+    assert_eq!(exit.preview_withdraw(&assets), shares);
+    assert_eq!(exit.preview_redeem(&shares), assets);
+    assert!(exit.try_withdraw(&(assets + 1), &f.b, &f.b, &f.b).is_err());
     assert_eq!(cash.balance(&f.b), before);
     assert_eq!(vault.balance(&f.b), shares);
-    assert_eq!(exit.redeem(&shares, &f.b, &f.b, &f.b), assets - 1);
-    assert_eq!(cash.balance(&f.b), before + assets - 1);
-    assert_eq!(cash.balance(&f.lv), 1);
+    assert_eq!(exit.redeem(&shares, &f.b, &f.b, &f.b), assets);
+    assert_eq!(cash.balance(&f.b), before + assets);
+    assert_eq!(cash.balance(&f.lv), 0);
+    assert_eq!((exit.total_supply(), exit.available_cash()), (0, 0));
     assert_eq!(vault.balance(&f.b), 0);
     assert_eq!(f.market().debtOf(&f.a), 0);
     assert_eq!(token::Client::new(&f.e, &f.coll).balance(&f.cv), 0);
@@ -742,13 +744,13 @@ fn testnet_terms_replayed_locally_at_exact_maturity() {
     assert_eq!(collateral.balance(&f.a), initial_collateral);
     assert_eq!(collateral.balance(&f.cv), 0);
 
-    // 가상 자산을 포함한 지분 환산으로 전액 환매 후 최소 단위 1이 남음
+    // 마지막 환매로 이자를 포함한 장부 현금을 모두 정산함
     let before = cash.balance(&f.b);
     let redeemed = lender.redeem(&shares, &f.b, &f.b, &f.b);
-    assert_eq!(redeemed, DEPOSIT + DUE - PRINCIPAL - 1);
+    assert_eq!(redeemed, DEPOSIT + DUE - PRINCIPAL);
     assert_eq!(cash.balance(&f.b), before + redeemed);
     assert_eq!(lender.total_supply(), 0);
-    assert_eq!(cash.balance(&lv), 1);
+    assert_eq!((cash.balance(&lv), lender.available_cash()), (0, 0));
     assert_eq!(m.try_repay(&f.a, &f.a), Err(Ok(Error::NoDebt.into())));
 }
 

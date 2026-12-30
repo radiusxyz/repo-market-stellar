@@ -281,6 +281,7 @@ fn archived_maturity_and_atomic_fee_match_live_redemption() {
         router.withdraw(&f.a, &market, &10000);
         let paid = v.redeem(&shares, &f.b, &f.b, &f.b);
         assert_eq!(paid, after[3]);
+        assert_eq!((paid, v.available_cash(), cash.balance(&lv)), (20081, 0, 7));
         assert_eq!((v.total_supply(), v.accruedFees()), (0, 0));
         [
             paid,

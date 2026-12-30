@@ -80,11 +80,11 @@ fn usdc_wtgxx_pilot_from_funding_to_redemption() {
     assert_eq!((coll.balance(&f.a), coll.balance(&f.cv)), (20 * UNIT, 0));
     assert_eq!(cash.balance(&f.a), 20 * UNIT + DRAW - DUE);
 
-    // 가상 지분에 따른 환매 내림 후 최소 단위 하나가 남음
+    // 마지막 대여 지분을 환매하면 순이자까지 전액 지급함
     assert_eq!(
         lender.redeem(&shares, &f.b, &f.b, &f.b),
-        DEPOSIT + DUE - DRAW - 1
+        DEPOSIT + DUE - DRAW
     );
-    assert_eq!((lender.total_supply(), cash.balance(&lv)), (0, 1));
-    assert_eq!(cash.balance(&f.b), 40 * UNIT + DUE - DRAW - 1);
+    assert_eq!((lender.total_supply(), cash.balance(&lv)), (0, 0));
+    assert_eq!(cash.balance(&f.b), 40 * UNIT + DUE - DRAW);
 }

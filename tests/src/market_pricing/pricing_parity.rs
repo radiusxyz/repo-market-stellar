@@ -136,7 +136,7 @@ fn wasm_lending_value_accrues_net_interest_and_excludes_donations_through_redemp
     assert_eq!(lv.total_assets(), 20081);
     assert_eq!(cash.balance(&vault), 50000 + 20081);
 
-    let expected_redeem = shares * (20081 + 1) / (shares + SHARE_SCALE);
+    let expected_redeem = 20081;
     let preview = lv.preview_redeem(&shares);
     assert_eq!(preview, expected_redeem);
     assert_eq!(lv.max_redeem(&f.b), shares);
@@ -144,9 +144,9 @@ fn wasm_lending_value_accrues_net_interest_and_excludes_donations_through_redemp
     assert_eq!(cash.balance(&f.b), lender_before + 9 + preview);
     assert_eq!(lv.balance(&f.b), 0);
     assert_eq!(lv.total_supply(), 0);
-    assert_eq!(lv.available_cash(), 20081 - preview);
-    // 회계상 반올림 잔액과 기부금을 구분한다. 기부금은 환매자가 가져가지 않는다.
-    assert_eq!(cash.balance(&vault), 50000 + lv.available_cash());
+    assert_eq!(lv.available_cash(), 0);
+    // 직접 송금된 기부금만 SAC 잔액에 남는다.
+    assert_eq!(cash.balance(&vault), 50000);
 }
 
 // [모든 단계의 차입 NAV] 현금 공급 후 가격이 나빠져도 첫 차입·추가 차입을 막는다.

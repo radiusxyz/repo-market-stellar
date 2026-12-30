@@ -128,6 +128,26 @@ pub(crate) fn value(e: &Env, x: i128, up: bool) -> i128 {
         up,
     )
 }
+
+// 정산 거래에서 수수료를 차감한 장부 현금만 사용한다. 직접 송금된 SAC 잔액은 제외한다.
+pub(crate) fn settled_cash(e: &Env) -> Option<i128> {
+    if debt(e) != 0 {
+        return None;
+    }
+    let total = accrual(e, &Key::Accrual);
+    if total.principal != 0 || total.principal_times_start != U256::from_u128(e, 0) {
+        panic_with_error!(e, Error::AccountingMismatch);
+    }
+    Some(cash(e))
+}
+
+// 직접 소각으로 현금이나 미상환 채권을 받을 마지막 지분이 사라지는 것을 막는다.
+pub(crate) fn check_burn(e: &Env, amount: i128) {
+    if amount > 0 && amount == TotalSupply::total_supply(e) && settled_cash(e) != Some(0) {
+        panic_with_error!(e, Error::InvalidAmount);
+    }
+}
+
 // 개별 포지션 채권과 총채권을 함께 갱신한다. 잔액이 0이면 개별 항목을 제거하고 변경 이벤트를 남긴다.
 pub(crate) fn put_debt(e: &Env, holder: &Address, old: i128, new: i128, paid: i128) {
     let total = add(e, debt(e) - old, new);

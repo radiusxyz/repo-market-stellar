@@ -73,6 +73,19 @@ fn interest_rounds_up_then_fee_rounds_down_at_one_unit_boundary() {
         assert_eq!(lv.available_cash(), net);
         assert_eq!(lv.total_assets(), net);
         assert_eq!(lv.accruedFees(), 0);
+        // 수수료는 수령자에게 한 번만 지급되고 대여자는 정산 후 남은 순현금만 인출함
+        let supply = lv.total_supply();
+        let before = cash.balance(&f.b);
+        assert_eq!(lv.preview_redeem(&supply), net);
+        assert_eq!(lv.max_withdraw(&f.b), net);
+        assert_eq!(lv.preview_withdraw(&net), supply);
+        assert_eq!(lv.withdraw(&net, &f.b, &f.b, &f.b), supply);
+        assert_eq!(cash.balance(&f.b), before + net);
+        assert_eq!(cash.balance(&f.third), recipient + fee);
+        assert_eq!(
+            (lv.total_supply(), lv.available_cash(), cash.balance(&vault)),
+            (0, 0, 0)
+        );
     }
 }
 

@@ -11,8 +11,8 @@
 | 03 | 금리·만기·차입 LTV 고정 | [`protocol_config_wasm_snapshots_policy_and_adapter_per_market`](market_creation.rs#L75)<br>[`creation_apr_limit_and_distinct_designated_borrower`](market_creation.rs#L353) | 전역 정책이 바뀌어도 기존 마켓의 설정이 유지됨 |
 | 04 | 청산 조건 고정 | [`maturity_boundaries_allow_full_third_party_repayment_and_keep_liquidation_disabled`](repayment.rs#L160) | [LLTV 범위와 생성 후 조회](market_creation.rs#L585)는 검증됨. 청산 할인·유예·우선 기간의 고정과 상속은 `market_factory` 단위 테스트에서 검증함. 통지 기간 설정은 미구현 |
 | 05 | ACT/360과 만기 상환액 | [`act360_across_terms_and_rates`](usdc_p2.rs#L86)<br>[`configured_day_basis_applies_to_open_and_maturity_repayment`](repayment.rs#L232) | 7자리 테스트 자산으로 금리·기간 16개 조합의 실납부액을 검증함. 360일·365일 기준 상환도 별도로 검증함 |
-| 06 | 대여자 지분과 현금 환매 | [`open_and_repay_reconcile_cash_receivables_shares_and_collateral`](wasm_scenarios.rs#L19)<br>[`matured_repayment_returns_collateral_and_redeems_all_lender_shares`](repayment.rs#L67) | 차입·상환 전후 현금과 채권을 대조하고 전체 지분 환매 후 대여자의 잔여 지분이 0인지 확인함 |
-| 07 | 이자·수수료·지분 반올림 | [수수료 경계값과 볼트 환산](rounding.rs), [수수료율 고정](repayment.rs#L480), [전액 환매 후 잔액](../../../contracts/lending_vault/src/test.rs#L924) | 차입 이자는 올림, 이자에 부과하는 프로토콜 수수료는 내림함. 예치와 환매는 내림, 발행과 인출은 올림함 |
+| 06 | 대여자 지분과 현금 환매 | [`open_and_repay_reconcile_cash_receivables_shares_and_collateral`](wasm_scenarios.rs#L19)<br>[`matured_repayment_returns_collateral_and_redeems_all_lender_shares`](repayment.rs#L67) | 차입·상환 전후 현금과 채권을 대조하고 최종 환매 후 장부 현금과 지분 발행량이 모두 0인지 확인함 |
+| 07 | 이자·수수료·지분 반올림 | [수수료 경계값과 볼트 환산](rounding.rs), [수수료율 고정](repayment.rs#L480), [전액 환매 후 잔액](../../../contracts/lending_vault/src/test.rs#L967) | 차입 이자는 올림, 이자에 부과하는 프로토콜 수수료는 내림함. 예치와 부분 환매는 내림, 발행과 부분 인출은 올림함. 최종 환매 시 순현금 전액을 지급함 |
 
 ### 03 차입 LTV 경계값 검증
 
@@ -58,8 +58,9 @@
 | 개설 및 추가 차입 | 개별 포지션의 이자 | 전체 이자를 한 번 올려 원금과 합산해 P2에 기록함 |
 | 상환 전 LendingVault 평가 | 현재까지 발생한 전체 이자 및 수수료 | 전체 이자를 내림하고 해당 이자에 대한 수수료도 내림함 |
 | 만기 상환 | `(실제 상환액 − 원금) × fee_bps ÷ 10,000` | 최소 단위로 내림함. 0이면 이체를 생략하고 양수이면 전송 실패 시 상환 전체를 원복함 |
-| 예치 / 환매 | 받는 지분 / 받는 현금 | 내림함 |
-| 발행 / 인출 | 납입할 현금 / 소각할 지분 | 올림함 |
+| 예치 / 부분 환매 | 받는 지분 / 받는 현금 | 내림함 |
+| 발행 / 부분 인출 | 납입할 현금 / 소각할 지분 | 올림함 |
+| 채무 정산 후 전량 환매 / 전액 인출 | 수수료 차감 후 장부 현금 / 실제 발행 지분 | 일반 환산의 가상 수량을 제외해 현금과 지분을 모두 0으로 정산함 |
 
 **수수료 지급 실패 시 검증 범위**
 
@@ -94,7 +95,7 @@ cargo test --locked --offline -p radius-integration-tests --lib testnet_terms_re
 | 개설 | 담보 100, 원금 80, 연 12%, ACT/360, 잔여 86,330초 기준 P2가 80.0266451임 |
 | 만기 1초 전 | `NotMatured`로 상환을 거절하고 현금, 포지션, 담보 할당을 유지함 |
 | 만기 정각 | `repay` 호출로 전액 상환 후 채무와 할당이 0이 됨. 차입자가 담보 100을 인출함 |
-| 환매 후 | 대여자가 100.0266450을 수령하고 잔여 지분은 0임. 지분 환산으로 현금 최소 단위 1이 볼트에 남음. 중복 상환은 `NoDebt`로 거절됨 |
+| 환매 후 | 대여자가 100.0266451을 수령하고 장부 현금과 잔여 지분은 모두 0임. 중복 상환은 `NoDebt`로 거절됨 |
 
 ## 추가 검증 파일
 

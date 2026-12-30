@@ -168,7 +168,6 @@ impl F {
         let mut e = Env::default();
         e.set_config(soroban_sdk::testutils::EnvTestConfig {
             capture_snapshot_at_drop: false,
-            ..Default::default()
         });
         e.mock_all_auths();
         e.ledger().set_timestamp(START);
@@ -962,9 +961,9 @@ fn thirteen_decimal_shares_preserve_minimum_deposit_and_redemption_boundaries() 
 }
 
 // [이자 후 환산] 일반 사사오입이 아니라 예치·환매는 내림, 발행·출금은 올림이다.
-// 만기 상환 후 전 지분을 환매하면 지분은 0이지만 가상 지분 몫의 현금 dust는 남을 수 있다.
+// 부분 환매는 내림을 유지하고 최종 환매에만 장부상 순현금을 전액 지급한다.
 #[test]
-fn interest_rounding_directions_and_full_redemption_reconcile_dust() {
+fn interest_rounding_and_full_redemption_clear_cash() {
     let f = F::new();
     f.fund();
     f.open();
@@ -984,14 +983,100 @@ fn interest_rounding_directions_and_full_redemption_reconcile_dust() {
     let token = token::Client::new(&f.e, &f.a);
     let before = token.balance(&f.l);
     let all = c.balance(&f.l);
-    // floor(1000 * SHARE * 1051 / (1001 * SHARE)) = 1049。
-    assert_eq!(c.preview_redeem(&all), 1049);
-    assert_eq!(c.redeem(&all, &f.l, &f.l, &f.l), 1049);
+    // 일반 지분 환산은 가상 수량을 유지하고 마지막 환매만 정산 금액을 사용한다.
+    assert_eq!(c.convert_to_assets(&all), 1049);
+    assert_eq!(c.preview_redeem(&(all - 1)), 1049);
+    assert_eq!(c.preview_redeem(&all), 1050);
+    assert_eq!(c.redeem(&all, &f.l, &f.l, &f.l), 1050);
     assert_eq!(c.balance(&f.l), 0);
     assert_eq!(c.total_supply(), 0);
-    assert_eq!(token.balance(&f.l), before + 1049);
-    assert_eq!(c.available_cash(), 1);
-    assert_eq!(c.total_assets(), 1);
-    assert_eq!(token.balance(&f.v), 1);
+    assert_eq!(token.balance(&f.l), before + 1050);
+    assert_eq!(c.available_cash(), 0);
+    assert_eq!(c.total_assets(), 0);
+    assert_eq!(token.balance(&f.v), 0);
+    assert_eq!(c.preview_redeem(&0), 0);
+    assert!(c.try_redeem(&all, &f.l, &f.l, &f.l).is_err());
     assert_eq!(c.max_redeem(&f.l), 0);
+}
+
+// 개인 전량 환매와 볼트 최종 환매를 구분하고 부분 환매의 내림 잔액까지 정산한다.
+#[test]
+fn only_the_last_holder_can_withdraw_remaining_net_cash() {
+    let f = F::new();
+    f.fund();
+    f.open();
+    let c = f.c();
+    let all = c.total_supply();
+    assert!(c.try_redeem(&all, &f.l, &f.l, &f.l).is_err());
+    assert_ne!(c.preview_withdraw(&500), all);
+    f.mature();
+    MarketClient::new(&f.e, &f.m).repay(&f.v, &f.b, &f.b);
+    RegistryMockClient::new(&f.e, &f.g).allow(&f.b, &true);
+    let part = 100 * SHARE;
+    c.transfer(&f.l, MuxedAddress::from(f.b.clone()), &part);
+    assert_eq!(c.max_withdraw(&f.b), 104);
+    assert!(c.try_withdraw(&1050, &f.l, &f.l, &f.l).is_err());
+    assert_eq!(c.preview_redeem(&part), 104);
+    assert_eq!(c.redeem(&part, &f.b, &f.b, &f.b), 104);
+    let rest = all - part;
+    assert_eq!(c.max_withdraw(&f.l), 946);
+    assert_eq!(c.preview_withdraw(&946), rest);
+    assert_eq!(c.preview_redeem(&rest), 946);
+    assert_eq!(c.withdraw(&946, &f.l, &f.l, &f.l), rest);
+    assert_eq!((c.available_cash(), c.total_supply()), (0, 0));
+    assert_eq!(token::Client::new(&f.e, &f.a).balance(&f.v), 0);
+    assert_eq!(c.max_withdraw(&f.l), 0);
+    assert!(c.try_withdraw(&1, &f.l, &f.l, &f.l).is_err());
+}
+
+// 직접·위임 소각은 마지막 청구권을 없앨 수 없고, 소량의 지분만 남아도 전체 정산은 가능하다.
+#[test]
+fn direct_burn_cannot_orphan_cash_or_active_debt() {
+    let f = F::new();
+    f.fund();
+    let c = f.c();
+    let all = c.total_supply();
+    assert!(c.try_burn(&f.l, &all).is_err());
+    c.approve(&f.l, &f.b, &all, &1000);
+    assert!(c.try_burn_from(&f.b, &f.l, &all).is_err());
+    assert_eq!(c.allowance(&f.l, &f.b), all);
+    f.open();
+    c.withdraw(&500, &f.l, &f.l, &f.l);
+    assert_eq!(c.available_cash(), 0);
+    assert!(c.try_burn(&f.l, &c.total_supply()).is_err());
+    c.burn(&f.l, &(c.total_supply() - 1));
+    f.mature();
+    MarketClient::new(&f.e, &f.m).repay(&f.v, &f.b, &f.b);
+    assert_eq!(c.max_redeem(&f.l), 1);
+    assert_eq!(c.preview_redeem(&1), 550);
+    assert_eq!(c.redeem(&1, &f.l, &f.l, &f.l), 550);
+    assert_eq!((c.available_cash(), c.total_supply()), (0, 0));
+}
+
+// #129의 현금 100.0000060과 지분 100개를 재현한다. 동결 실패 후 같은 지분으로 한 번만 재시도한다.
+#[test]
+fn final_redemption_pays_the_last_cash_unit_once_after_unfreeze() {
+    let f = F::new();
+    let c = f.c();
+    let issuer = token::StellarAssetClient::new(&f.e, &f.a);
+    issuer.mint(&f.l, &1_000_000_000);
+    let all = c.deposit(&1_000_000_000, &f.l, &f.l, &f.l);
+    assert_eq!(all, 100 * 10_i128.pow(13));
+    f.e.ledger().set_timestamp(f.maturity - 93);
+    RouterClient::new(&f.e, &f.r).open(&f.m, &f.v, &f.b, &200_000_000, &200_000_060);
+    f.mature();
+    MarketClient::new(&f.e, &f.m).repay(&f.v, &f.b, &f.b);
+    let net = 1_000_000_060;
+    assert_eq!(c.convert_to_assets(&all), net - 1);
+    assert_eq!(c.preview_redeem(&all), net);
+    issuer.set_authorized(&f.l, &false);
+    assert!(c.try_redeem(&all, &f.l, &f.l, &f.l).is_err());
+    assert_eq!((c.total_supply(), c.available_cash()), (all, net));
+    issuer.set_authorized(&f.l, &true);
+    assert_eq!(c.redeem(&all, &f.l, &f.l, &f.l), net);
+    assert_eq!(
+        (c.total_supply(), c.available_cash(), issuer.balance(&f.v)),
+        (0, 0, 0)
+    );
+    assert!(c.try_redeem(&all, &f.l, &f.l, &f.l).is_err());
 }

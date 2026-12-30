@@ -135,12 +135,9 @@ mod scenarios {
             assert_eq!(cash_token.balance(lender), before_cash + received);
             assert_eq!(lv.balance(lender), 0);
             assert_eq!(lv.total_supply(), 0);
-            assert_eq!(lv.total_assets(), before_assets - received);
-            assert_eq!(cash_token.balance(vault), before_assets - received);
-            assert!(
-                before_assets - received <= 1,
-                "가상 지분에 따른 반올림 잔액만 허용"
-            );
+            assert_eq!(received, before_assets);
+            assert_eq!(lv.total_assets(), 0);
+            assert_eq!(cash_token.balance(vault), 0);
         }
     }
 }

@@ -542,10 +542,10 @@ fn lender_redemption_and_borrower_release_across_shortfalls() {
         assert_eq!((cv.recorded_free(), cv.allocation(&f.m)), (released, 0));
         let owned = lv.balance(&f.b);
         let paid = lv.redeem(&owned, &f.b, &f.b, &f.b);
-        assert_eq!(paid, 100089);
+        assert_eq!(paid, 100090);
         assert_eq!(lv.total_supply(), 0);
         assert_eq!(lv.outstanding(), 0);
-        assert_eq!(cash.balance(&f.lv), 1);
+        assert_eq!((cash.balance(&f.lv), lv.available_cash()), (0, 0));
         assert!(r.try_liquidate(&f.m, &req).is_err());
         assert!(f.e.events().all().events().is_empty());
     }
@@ -680,4 +680,125 @@ fn share_only_fee_failure_restores_burned_shares_and_collateral() {
     assert_eq!(cash.balance(&f.third), before.1 + 9);
     assert_eq!(collateral.balance(&f.b), before.2 + q.seized);
     assert_eq!((v.outstanding(), cv.allocation(&id)), (0, 0));
+}
+
+// 유휴 현금이 없으면 순채권 전액을 지분으로 상계해 현금과 지분을 동시에 닫는다.
+#[test]
+fn full_share_offset_leaves_no_orphan_cash() {
+    let f = F::wasm();
+    f.open();
+    let lv = radius_lending_vault::LendingVaultClient::new(&f.e, &f.lv);
+    lv.withdraw(&91000, &f.b, &f.b, &f.b);
+    let r = RepoRouterClient::new(&f.e, &f.router);
+    let mut req = request(&f, &f.b);
+    req.max_shares = lv.balance(&f.b);
+    req.max_cash = 0;
+    f.e.ledger()
+        .set_timestamp(f.market().liquidation_opens_at());
+    let q = r.preview_liquidation(&f.m, &req);
+    assert_eq!(
+        (q.shares_burned, q.share_payment, q.cash),
+        (req.max_shares, 9090, 0)
+    );
+    assert_eq!(r.liquidate(&f.m, &req), q);
+    assert_eq!(
+        (lv.outstanding(), lv.total_supply(), lv.available_cash()),
+        (0, 0, 0)
+    );
+    assert_eq!(token::Client::new(&f.e, &f.cash).balance(&f.lv), 0);
+}
+
+// #89·#91: 담보와 유휴 현금이 모두 0이면 대여자는 순채권을 지분으로 상계하고 수수료만 현금으로 낸다.
+#[test]
+fn exhausted_collateral_and_no_idle_cash_settle_net_shares_and_cash_fee() {
+    let f = F::wasm();
+    radius_protocol_config::ProtocolConfigClient::new(&f.e, &f.protocol_config)
+        .set_fee(&1000, &Some(f.third.clone()));
+    let t = f.market().config().params;
+    let (id, vault) = f.create(&t);
+    let lv = radius_lending_vault::LendingVaultClient::new(&f.e, &vault);
+    let m = f.market_at(&id);
+    let r = RepoRouterClient::new(&f.e, &f.router);
+    let cv = CollateralClient::new(&f.e, &f.cv);
+    let cash = token::Client::new(&f.e, &f.cash);
+    let issuer = token::StellarAssetClient::new(&f.e, &f.cash);
+    let shares = lv.deposit(&9000, &f.b, &f.b, &f.b);
+    r.open(&f.a, &id, &10000, &10000, &9000, &t.maturity);
+    assert_eq!(cv.allocation(&id), 10000);
+    token::StellarAssetClient::new(&f.e, &f.coll).clawback(&f.cv, &10000);
+    cv.sync_balance();
+    f.e.ledger().set_timestamp(m.liquidation_opens_at());
+    let before = (cash.balance(&f.b), cash.balance(&f.third));
+    let mut req = request(&f, &f.b);
+    req.max_shares = shares;
+    req.max_cash = 9;
+    let q = r.preview_liquidation(&id, &req);
+    assert_eq!(
+        (
+            q.due,
+            q.shares_burned,
+            q.share_payment,
+            q.cash,
+            q.fee,
+            q.seized
+        ),
+        (9090, shares, 9081, 9, 9, 0)
+    );
+    let unsettled = || {
+        assert_eq!(
+            (
+                lv.available_cash(),
+                cash.balance(&vault),
+                cv.allocation(&id)
+            ),
+            (0, 0, 0)
+        );
+        assert_eq!((lv.total_supply(), lv.balance(&f.b)), (shares, shares));
+        assert_eq!(
+            (
+                m.position(&f.a).unwrap().due,
+                lv.outstanding(),
+                lv.accruedFees()
+            ),
+            (9090, 9090, 9)
+        );
+        assert_eq!((cash.balance(&f.b), cash.balance(&f.third)), before);
+    };
+    unsettled();
+    let mut limited = req.clone();
+    limited.max_shares = 0;
+    limited.max_cash = 9090;
+    let cash_only = r.preview_liquidation(&id, &limited);
+    assert_eq!((cash_only.shares_burned, cash_only.cash), (0, 9090));
+    limited = req.clone();
+    limited.max_shares -= 1;
+    assert!(r.try_liquidate(&id, &limited).is_err());
+    limited = req.clone();
+    limited.max_cash -= 1;
+    assert!(r.try_liquidate(&id, &limited).is_err());
+    f.e.mock_auths(&[]);
+    assert!(r.try_liquidate(&id, &req).is_err());
+    f.e.mock_all_auths();
+    issuer.set_authorized(&f.third, &false);
+    assert!(r.try_liquidate(&id, &req).is_err());
+    issuer.set_authorized(&f.third, &true);
+    unsettled();
+    assert_eq!(r.liquidate(&id, &req), q);
+    let auths = f.e.auths();
+    assert_eq!(auths.len(), 1);
+    assert_eq!(auths[0].0, f.b);
+    assert!(m.position(&f.a).is_none());
+    assert_eq!(
+        (lv.outstanding(), lv.accruedFees(), cv.allocation(&id)),
+        (0, 0, 0)
+    );
+    assert_eq!(
+        (lv.total_supply(), lv.available_cash(), cash.balance(&vault)),
+        (0, 0, 0)
+    );
+    assert!(r.try_liquidate(&id, &req).is_err());
+    assert_eq!(
+        (cash.balance(&f.b), cash.balance(&f.third)),
+        (before.0 - 9, before.1 + 9)
+    );
 }

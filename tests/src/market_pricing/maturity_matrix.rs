@@ -177,11 +177,11 @@ fn repayment_unlocks_only_at_maturity_and_redeems_at_the_same_quote_afterwards()
         assert_eq!(m.try_repay(&f.a, &f.a), Err(Ok(Error::NoDebt.into())));
         r.withdraw(&f.a, &f.m, &DEPOSIT);
         assert_eq!(collateral.balance(&f.a), initial);
-        let quote = DEPOSIT + P2 - DRAW - 1;
+        let quote = DEPOSIT + P2 - DRAW;
         assert_eq!(v.preview_redeem(&shares), quote);
         assert_eq!(v.redeem(&shares, &f.b, &f.b, &f.b), quote);
         assert_eq!(cash.balance(&f.b), lender + quote);
-        assert_eq!(cash.balance(&f.lv), 1);
+        assert_eq!(cash.balance(&f.lv), 0);
         assert_eq!(v.total_supply(), 0);
     }
 }
