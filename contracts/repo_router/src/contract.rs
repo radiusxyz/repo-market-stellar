@@ -2,7 +2,7 @@ use crate::errors::Error;
 use crate::storage::{addr, Key};
 use crate::validation::{
     assess, batch_config, can_borrow, check_draw, check_markets, collect_markets, config, engine,
-    holder_vault,
+    holder_vault, owned_vault, sync_markets,
 };
 use radius_repo_types::*;
 use soroban_sdk::{contract, contractimpl, contracttype, Address, Env, Map, Vec};
@@ -169,14 +169,7 @@ impl RepoRouter {
         // Synchronization may affect every allocation in a shared vault,
         // including markets omitted from the user-provided action list.
         for v in vaults.iter() {
-            let vc = CollateralClient::new(&e, &v);
-            vc.sync_balance();
-            for allocation in vc.allocations().iter() {
-                batch_config(&e, &allocation.market, &holder);
-                if !touched.contains_key(allocation.market.clone()) {
-                    touched.set(allocation.market, false);
-                }
-            }
+            sync_markets(&e, &holder, &v, &mut touched);
         }
         // A standalone lock must not strand funds without a position.
         for market in locked.iter() {
@@ -203,6 +196,15 @@ impl RepoRouter {
     pub fn redeem(e: Env, holder: Address, market: Address, amount: i128) {
         let actions = soroban_sdk::vec![&e, BatchAction::Redeem(market, amount)];
         Self::batch(e, holder, actions);
+    }
+    // 마켓 대신 담보 자산으로 볼트를 찾아 자유 담보를 인출한다. 그 담보를 쓰는 마켓이 없어도 된다.
+    // 볼트에 배정이 있으면 withdraw와 같은 최종 검사를 적용하고, 없으면 가격을 읽지 않는다.
+    pub fn withdraw_free(e: Env, holder: Address, collateral: Address, amount: i128) {
+        exit(&e, &holder, &collateral, |vc| vc.withdraw(&amount));
+    }
+    // 자유 CV 지분을 담보 자산으로 찾은 볼트에서 환매한다. 검사는 withdraw_free와 같다.
+    pub fn redeem_free(e: Env, holder: Address, collateral: Address, shares: i128) {
+        exit(&e, &holder, &collateral, |vc| vc.redeem(&shares));
     }
     // 보유자 승인을 받아 필요한 예치와 담보 잠금을 수행하고 대출을 연 뒤 최종 LTV를 검사한다.
     pub fn open(
@@ -278,4 +280,16 @@ impl RepoRouter {
         vc.lock(&market, &amount);
         // 보충만으로 부족분을 모두 해소하지 못해도 허용한다. 가격 점검은 별도 호출한다.
     }
+}
+
+// 담보 자산으로 찾은 볼트의 자유 담보만 내보낸다. 차입 자격, 개설 중지, 자산 지원 여부는 검사하지 않아
+// 대출이 없는 소유자의 출구를 막지 않는다. 볼트 호출 전후의 배정 마켓은 batch의 출금과 같이 모두 검사한다.
+fn exit(e: &Env, holder: &Address, collateral: &Address, call: impl FnOnce(&CollateralClient)) {
+    holder.require_auth();
+    let vault = owned_vault(e, holder, collateral);
+    let mut touched = Map::new(e);
+    collect_markets(e, &vault, &mut touched);
+    call(&CollateralClient::new(e, &vault));
+    sync_markets(e, holder, &vault, &mut touched);
+    check_markets(e, holder, &touched);
 }

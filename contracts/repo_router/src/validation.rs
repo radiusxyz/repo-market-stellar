@@ -57,16 +57,36 @@ pub(crate) fn batch_config(
     holder: &Address,
 ) -> (MarketConfig, Address, Address) {
     let (c, record) = verified_market(e, market);
-    let v = VaultFactoryClient::new(e, &addr(e, Key::VaultFactory))
-        .vault_of(holder, &record.collateral)
-        .unwrap_or_else(|| soroban_sdk::panic_with_error!(e, Error::NoCollateral));
+    let v = owned_vault(e, holder, &record.collateral);
+    (c, v, record.engine)
+}
+// 보유자·담보 조합의 정식 볼트를 팩토리에서 찾고, 볼트가 기록한 소유자와 자산이 같은지 확인한다.
+pub(crate) fn owned_vault(e: &Env, holder: &Address, collateral: &Address) -> Address {
+    let v = holder_vault(e, holder, collateral);
     let vc = CollateralClient::new(e, &v);
     require(
         e,
-        vc.owner() == *holder && vc.asset() == record.collateral,
+        vc.owner() == *holder && vc.asset() == *collateral,
         Error::InvalidConfig,
     );
-    (c, v, record.engine)
+    v
+}
+// 볼트 호출이 모두 끝난 뒤 잔고를 동기화하고, 동기화 후 배정 마켓도 검사 대상에 더한다.
+// 사용자가 지정하지 않은 마켓의 배정도 동기화의 영향을 받는다.
+pub(crate) fn sync_markets(
+    e: &Env,
+    holder: &Address,
+    vault: &Address,
+    markets: &mut Map<Address, bool>,
+) {
+    let vc = CollateralClient::new(e, vault);
+    vc.sync_balance();
+    for allocation in vc.allocations().iter() {
+        batch_config(e, &allocation.market, holder);
+        if !markets.contains_key(allocation.market.clone()) {
+            markets.set(allocation.market, false);
+        }
+    }
 }
 // 변경 전후 배정을 합쳐, 동기화로 배정이 사라진 마켓도 검사 대상에 남긴다.
 pub(crate) fn collect_markets(e: &Env, vault: &Address, markets: &mut Map<Address, bool>) {
