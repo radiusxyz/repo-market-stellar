@@ -365,22 +365,26 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
       </details>
       <div class="sg-links"><a href="#stellar">Testnet 전체 연결 구조 →</a><a href="https://github.com/radiusxyz/repo-market-sandbox-stellar/blob/main/src/frontend.rs#L180-L196" target="_blank" rel="noopener">환경 변수 전달 코드 ↗</a></div>
     </section>
-    <section data-repository="pricing" data-topic-name="WTGXX 공통 가격원" data-lead="신규 Local·Testnet 배포는 한 가격으로 진입 하한과 담보 가치를 각각 검사함">
+    <section data-repository="pricing" data-topic-name="WTGXX 공통 가격원" data-lead="신규 Local·Testnet 배포는 진입 NAV와 담보·현금 가격 범위를 각각 검사함">
       <h4><small>03</small> WTGXX 가격을 한 번 바꾸면 무엇이 달라질까?</h4>
       <div class="feed-example">
         <div class="sg-box">
           <small>신규 기본 배포 · 공통 가격원</small>
           <b>IntegrationPrice · WTGXX/USD</b>
           <div class="sg-links" role="group" aria-label="모의 WTGXX 가격 예시">
+            <button type="button" data-example-price="103" aria-pressed="false">$1.03</button>
+            <button type="button" data-example-price="102" aria-pressed="false">$1.02</button>
             <button type="button" data-example-price="100" aria-pressed="false">$1.00</button>
             <button type="button" data-example-price="95" aria-pressed="false">$0.95</button>
             <button type="button" data-example-price="94" aria-pressed="false">$0.94</button>
             <button type="button" data-example-price="83" aria-pressed="true">$0.83</button>
+            <button type="button" data-example-price="80" aria-pressed="false">$0.80</button>
+            <button type="button" data-example-price="79" aria-pressed="false">$0.79</button>
           </div>
-          <p>두 어댑터가 같은 가격과 관측 시각을 읽음 · 화면에서만 계산하며 거래를 전송하지 않음</p>
+          <p>WTGXX는 0.80~1.02달러, USDC·USDM1은 각각 0.98~1.02달러에서 평가함. 거래 전송 없이 계산함</p>
         </div>
         <div class="sg-pair" aria-live="polite">
-          <div><small>01　예치·차입 시 NAV 하한 검사</small><b>PriceFeedAdapter → NavOracle</b>
+          <div><small>01　예치·차입 시 NAV 범위 검사</small><b>PriceFeedAdapter → NavOracle</b>
             <span data-feed-floor></span><b data-feed-entry></b>
             LendingVault의 예치·지분 발행과 RepoMarket의 최초·추가 차입에 적용함</div>
           <div><small>02　기존 포지션의 담보 평가</small><b>PriceAdapter → RepoMarket</b>
@@ -1415,7 +1419,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
    [4,1,3,'allocation','잠근 담보 수량 조회','이 마켓의 잠금 지분을 WTGXX 단위로 환산','check'],
    [5,1,4,'open_position','포지션 개설 요청','배정 담보 100 WTGXX와 원금 80 USDC 전달'],
    [5,4,2,'can_borrow','차입 자격 재확인','마켓이 차입자 자격과 만기를 다시 확인함','check'],
-   [5,4,2,'is_vault_authorized','담보 볼트 자격 확인','NAV 하한 확인 후 볼트 C 주소의 SAC 승인 확인','check'],
+   [5,4,2,'is_vault_authorized','담보 볼트 자격 확인','NAV 범위 확인 후 볼트 C 주소의 SAC 승인 확인','check'],
    [5,4,5,'pay_out','만기 채무 기록과 지급 요청','배정과 최소 차입 조건 확인 후 P2 80.8 USDC 기록'],
    [5,5,6,'transfer','USDC 80개 이동','대여 볼트 → 차입자. 최종 검사까지 미확정'],
    [6,1,3,'sync_balance','담보 장부 대조','WTGXX SAC 잔액과 대조해 볼트 기록을 갱신함'],
@@ -2159,7 +2163,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
         <ol>
           <li>마켓에 잠긴 담보 수량을 현금 단위로 평가함</li>
           <li>P2가 담보 평가액의 95%와 같으면 청산할 수 없음. 초과하면 대여자와 적격 제3자 모두 청산할 수 있음</li>
-          <li>NAV 하한 미달은 신규 진입을 막음. 청산 여부는 담보 평가액으로 따로 결정함</li>
+          <li>NAV 범위 이탈은 신규 진입을 막음. 유효한 평가 가격으로 청산 여부를 따로 판단함</li>
         </ol>
       </div>
       <div><b>만기 미상환 · 마켓별로 정한 기간 적용</b>
@@ -2319,7 +2323,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
       <div class="rc-top"><h3>외부 가격을 Stellar 원장에 어떻게 게시할까?</h3><span class="rn-tag">v0.0.3 · 실제 NAV 연동 예정 (#47)</span></div>
       <p class="rc-intro">외부 연동 설계안에서는 수집 서버가 자산별 가격을 Git에 기록함. 게시 서버가 승인된 버전을 검증하고 Stellar에 게시하면 컨트랙트는 원장 안에서만 가격을 조회함</p>
       <div class="rn-assets">
-        <div><small>담보 · Ethereum Chainlink</small><strong>WTGXX NAV</strong><code>wtgxx-nav-24h</code>마켓의 NAV 하한 검사</div>
+        <div><small>담보 · Ethereum Chainlink</small><strong>WTGXX NAV</strong><code>wtgxx-nav-24h</code>마켓의 NAV 범위 검사</div>
         <div><small>후속 검토 · Pyth</small><strong>USDM1 / USD</strong><code>Crypto.NAV.USDM1/USD</code>토큰 수령 후 검토 · 파일럿 제외</div>
         <div><small>현금 · Ethereum Chainlink</small><strong>USDC / USD</strong><code>usdc-usd</code>현금 자산의 시장가격 모니터링</div>
       </div>
@@ -4586,7 +4590,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
         row(237,'permission','PermissionAdapter',['차입자 KYC/KYB'])
         lane(77,153,18,'call');lane(61,237,5,'call')
         rule(284)
-        section(306,'현금 예치·차입 · NAV 하한과 최신성')
+        section(306,'현금 예치·차입 · NAV 범위와 최신성')
         row(362,'oracle','NavOracle',['승인된 가격원 선택'])
         down(362,'활성 가격원 조회')
         row(479,'filter','PriceFeedAdapter',['기준 통화·시점 검증'])
@@ -4703,7 +4707,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
         '기존 포지션 조회　/　RepoMarket이 담보 평가액과 채무로 LTV를 다시 계산함',
         ['entry','mockQuote','담보를 현금 단위로 환산','base_ratio','call','환산 요청'],
         ['mockQuote','mockFeed','동일한 피드에서 두 가격 조회','lastprice','call','WTGXX · USDC'],
-        ['mockFeed','mockQuote','모의 현금은 1 USD','0.83 / 1.00','hold','가격 반환'],
+        ['mockFeed','mockQuote','모의 현금 초기값 1 USD','0.83 / 1.00','hold','가격 반환'],
         ['mockQuote','entry','100 WTGXX 평가 예시','83 USDC','hold','LLTV 비교']
       ]
     },
@@ -5502,14 +5506,14 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
         proof:'로컬 WASM에서 동일 채무의 승인 구분, 청산 후 다른 마켓의 대여 지분과 현금 유지, 키별 복원 및 버전별 엔진 분리를 확인함. 공개 Testnet에서는 A 청산 후 B 장부 유지와 B·C 만기 상환을 확인함. 실제 Archive 복원은 #16에서 추적함',
         evidence:[['공유 엔진 #127',t1Repo+'issues/127'],['구조와 TTL',t1Repo+'blob/'+t1Commit+'/contracts/repo_market/README.md']]
       },'../../tests/src/singleton.rs','../../tests/src/ttl.rs','../../tests/src/upgrades.rs'],
-      ['todo','loan rules','#119 담보·현금 가격 허용 범위 검증',{
-        setup:'시각은 유효하지만 허용 범위를 벗어나는 담보 또는 현금 가격을 준비함',
-        act:'신규 예치·차입, 담보 부족 청산과 만기 상환을 단계별로 비교함',
-        pass:'가격 범위 위반 시 해당 차입과 담보 부족 청산을 차단하고 상환은 허용함. 고정가 경로는 유지함',
-        proof:'현재 가격 어댑터는 양수·시각·신선도를 확인함. NAV 하한과 자산별 가격 상·하한은 별도 조건임',
-        next:'자산별 범위와 NAV 상한 정책을 정하고 재담보 2·3단계까지 검증함',
-        evidence:[['가격 범위 #119',t1Repo+'issues/119']]
-      },'../../contracts/price_adapter/src/contract.rs']
+      ['ok','loan rules settle','#119 담보·현금 가격 허용 범위 검증',{
+        setup:'모의 WTGXX 평가 범위는 0.80~1.02달러, USDC·USDM1은 각 0.98~1.02달러로 설정함. 예치·지분 발행·차입에는 WTGXX NAV 0.95~1.02달러를 적용함',
+        act:'경계 안팎의 최신 가격으로 최초·추가 차입, 담보 부족 청산, 만기 상환과 재담보 2·3단계의 장부를 대조함',
+        pass:'평가 가격이 범위를 벗어나면 차입과 가격이 필요한 청산을 거절함. 만기 상환과 하위 볼트 현금만으로 전액 정산하는 경로는 유지함',
+        proof:'공개 Testnet 모의 자산 검증 · RPC 시뮬레이션에서 WTGXX 1.0200001달러일 때 예치·차입이, USDC·USDM1 0.9799999달러일 때 해당 차입이 거절됨. WTGXX 0.7999999달러에서 청산이 거절됨. 실제 거래로 0.94달러에서 USDM1 마켓을 청산하고 0.7999999달러에서 USDC 마켓을 만기 상환함. 두 마켓의 채무·할당·대여 지분은 0이며 가격은 모두 1달러로 복원함. 재담보 2·3단계 오류 전파와 고정가는 로컬 WASM으로 확인함',
+        sourceCommit:'95aa4ac82b0e73896c24e1e61b9745ca03f89213',
+        evidence:[["가격 범위 #119", "https://github.com/radiusxyz/repo-market-stellar/issues/119"], ["가격 예시", "#repository/pricing"], ["WTGXX 하한 이탈", "https://horizon-testnet.stellar.org/transactions/c47872ad7143accd7cffc0399fae14324f6d391da9f6a676a88b1202fe2ec353"], ["USDC 만기 상환", "https://horizon-testnet.stellar.org/transactions/1ecb585147801b79d758ed49352513cdf2b44a0430c04fa272cfe5358b5cd366"], ["USDM1 청산", "https://horizon-testnet.stellar.org/transactions/a967b6f788a241b541bf248908169a804e534f514173462c457fc5855007299e"], ["가격 복원", "https://horizon-testnet.stellar.org/transactions/2dfcb5458bb20857751a62c6fa6920b44f8b0bfd8d38acd25a2ebd7ae60ed1e4"]]
+      },'../../tests/src/market_pricing/bounds.rs','../../contracts/price_adapter/src/contract.rs']
     ]}
   ]
   const lossPanel=root.querySelector('.loss-flow')
@@ -5987,13 +5991,14 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
   const example=repoPanel.querySelector('.feed-example')
   function showFeedExample(cents){
     const usd=(cents/100).toFixed(2)
-    const ltv=80/cents*100
+    const validPrice=cents>=80 && cents<=102
+    const ltv=validPrice?80/cents*100:null
     for(const button of example.querySelectorAll('[data-example-price]'))
       button.setAttribute('aria-pressed',String(Number(button.dataset.examplePrice)===cents))
-    example.querySelector('[data-feed-floor]').textContent='NAV $'+usd+' · 하한 $0.95'
-    example.querySelector('[data-feed-entry]').textContent=cents>=95?'NAV 검사 통과':'신규 진입 거절'
-    example.querySelector('[data-feed-value]').textContent='평가액 '+cents+' USDC · LTV '+ltv.toFixed(2)+'%'
-    example.querySelector('[data-feed-risk]').textContent=ltv>95?'담보 부족 청산 조건 충족':'청산 임계값 이내'
+    example.querySelector('[data-feed-floor]').textContent='NAV $'+usd+' · 허용 $0.95~1.02'
+    example.querySelector('[data-feed-entry]').textContent=cents>=95 && cents<=102?'NAV 검사 통과':'신규 진입 거절'
+    example.querySelector('[data-feed-value]').textContent=validPrice?'평가액 '+cents+' USDC · LTV '+ltv.toFixed(2)+'%':'평가 범위 이탈 · LTV 계산 중단'
+    example.querySelector('[data-feed-risk]').textContent=!validPrice?'가격 의존 청산 보류 · 만기 상환 가능':ltv>95?'담보 부족 청산 조건 충족':'청산 임계값 이내'
   }
   for(const button of example.querySelectorAll('[data-example-price]'))
     button.onclick=()=>showFeedExample(Number(button.dataset.examplePrice))
@@ -6582,7 +6587,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
     all:['전체 연결','차입자가 RepoRouter.open에 서명하면 담보 볼트에서 WTGXX에 해당하는 지분을 잠금. RepoMarket이 자격과 가격 조건을 확인하고 대여 볼트에 USDC 또는 USDM1 지급을 요청함'],
     assets:['자산 이동','차입자의 WTGXX는 담보 볼트에 남고, 잠금은 볼트 안의 지분만 마켓에 배정함. 대여자는 선택한 현금을 예치하고 지분을 받음. 지급 시 대여 볼트가 차입자에게 그 현금을 보냄'],
     eligibility:['차입 자격','RepoRouter와 RepoMarket이 ParticipantRegistry를 호출함. 차입자의 WTGXX SAC 승인과 PermissionAdapter에 기록한 모의 KYC/KYB를 확인함. 담보 볼트 C 주소의 SAC 승인도 따로 확인함'],
-    pricing:['NAV와 담보 평가','신규 기본 배포에서는 IntegrationPrice 한 곳에서 WTGXX 가격을 읽음. NavOracle은 PriceFeedAdapter를 거쳐 진입 하한 $0.95를 검사할 값을 제공함. PriceAdapter는 같은 가격으로 담보를 현금 단위로 환산함. 가격이 72시간을 넘기면 신규 진입과 가격이 필요한 청산이 중단되며 만기 상환은 가능함']
+    pricing:['NAV와 담보 평가','신규 기본 배포에서는 IntegrationPrice 한 곳에서 WTGXX 가격을 읽음. NavOracle은 PriceFeedAdapter를 거쳐 진입 범위 $0.95~1.02를 검사할 값을 제공함. PriceAdapter는 담보와 현금 가격이 각각 허용 범위에 있을 때만 환산함. 가격이 72시간을 넘기면 신규 진입과 가격이 필요한 청산이 중단되며 만기 상환은 가능함']
   }
   const mockEdges=[
     ['issuer','borrower','담보 발행','asset','assets'],
@@ -7270,7 +7275,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
         const label=esc(file.split('/').slice(-2).join('/'))
         const local='<a href="'+esc(path)+'" target="_blank" rel="noopener noreferrer">로컬 '+label+' ↗</a>'
         if(file.startsWith('out/'))return local
-        return local+'<a href="'+t1Repo+'blob/'+t1Commit+'/'+esc(file)+'" target="_blank" rel="noopener noreferrer">GitHub '+label+' ↗</a>'
+        return local+'<a href="'+t1Repo+'blob/'+(description.sourceCommit||t1Commit)+'/'+esc(file)+'" target="_blank" rel="noopener noreferrer">GitHub '+label+' ↗</a>'
       }).join('')
       return '<details data-criterion="'+code+'"><summary><b style="--tone:var(--t1-'+status+')">'+t1State[status]+'</b><span>'+(isCase?'<small>'+id+'</small>':'')+esc(label)+'</span></summary>'+body+'<div class="t1-links">'+refs+extra+'</div></details>'
     }
