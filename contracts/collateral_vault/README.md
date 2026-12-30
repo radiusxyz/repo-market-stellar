@@ -11,11 +11,12 @@
 | --- | --- |
 | deposit(amount) | 기초 자산 수령, 내림 환산한 CV 지분 발행, 0지분 발행 거부 |
 | deposit_and_lock(market, amount) | 예치 직전 환율로 발행한 지분 전량을 해당 마켓에 잠금. Router와 소유자 승인 필요 |
-| withdraw(amount) | 기초 자산 지정, 필요한 자유 CV 지분 올림 소각 |
+| withdraw(amount) | 인출할 기초 자산 수량을 지정함. 자유 지분은 올림 소각하며 지분과 배정이 모두 없으면 잔여 자산만 반환함 |
 | redeem(amount) | CV 지분 지정, 자유 지분 소각 후 내림 환산한 자산 지급 |
 | lock(market, amount) | 기초 자산 지정, 필요한 자유 CV 지분 올림 환산 후 잠금 |
 | unlock(market) | 해당 마켓의 잠금 지분을 자유 지분으로 전환 |
-| allocation / allocations / unencumbered | 현재 기초 자산 환산액을 내림 조회 |
+| allocation / allocations | 현재 시장별 배정 지분을 기초 자산으로 내림 환산함 |
+| unencumbered | 현재 인출 가능 수량을 조회함. 지분과 배정이 없는 볼트의 잔여 자산도 포함함 |
 | allocated_shares / free_shares / balance / total_supply | CV 지분 수량 조회 |
 | seize(market, recipient, amount) | 등록된 공통 엔진 승인 후 해당 ID의 배정 한도에서 지분 소각·기초 자산 전송 |
 
@@ -31,6 +32,16 @@
 - 자산 환산액 합계는 가상 지분·내림 때문에 실제 잔고보다 작을 수 있음
 - 전액 회수 후에도 잠금 지분은 유지하여 Router가 채무 있는 마켓을 검사함
 - 전 지분 환매 후 잔여 자산 가능, 0가치 자유 지분도 소각 가능
+
+## 지분이 없는 볼트의 잔여 자산 인출 · #82
+
+- 전액 환매 후 반올림 잔액이 남거나 볼트가 직접 송금을 받으면 지분 없이 자산이 존재할 수 있음
+- 기존 `RepoRouter.withdraw` 또는 `withdraw_free`에서 소유자가 승인한 수량만 소유자에게 지급함. 볼트에 등록된 한 종류의 SAC 또는 LendingVault 지분만 처리함
+- 실제 잔액을 동기화한 뒤 전체 지분과 자유 지분이 모두 0이고 배정 목록이 비어 있어야 함. 채무가 있는 마켓은 전액 클로백 후에도 배정 항목이 남음
+- 요청 범위는 0 초과, 실제 잔액 이하임. `preview_withdraw`의 소각 예상량은 이 경우 0임. 잔액은 인출 후 다시 예치해야 잠글 수 있음
+- 성공 시 장부와 실제 잔액이 요청량만큼 줄고 `Movement(withdrawn)`이 기록됨. 지분을 소각하지 않으므로 `ShareBurned`는 발생하지 않음
+- SAC 전송 제한과 LendingVault의 수령자 자격 검사를 유지함. 전송 또는 Router 최종 검사 실패 시 장부 변경도 취소됨
+- [회수·재예치·클로백 검증](../../tests/src/vault_connector/residual.rs) · [소유자 서명과 Router 권한 검증](../../tests/src/repo_router/free_exit.rs)
 
 ## 예치 전액을 잠글 때의 반올림
 

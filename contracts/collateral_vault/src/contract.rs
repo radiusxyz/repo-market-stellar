@@ -1,6 +1,6 @@
 use crate::accounting::{
     add, assets, check_total, debit_allocation, live, market_index, positive, shares, sync,
-    transfer_out,
+    transfer_out, withdrawable, withdrawal_shares,
 };
 use crate::dependencies::{AssetConfig, AssetKind, LowerVaultClient, MarketRegistryClient};
 use crate::errors::Error;
@@ -148,7 +148,7 @@ impl CollateralVault {
         Self::convert_to_shares(env, amount)
     }
     pub fn preview_withdraw(env: Env, amount: i128) -> i128 {
-        shares(&env, &live(&env), amount, true)
+        withdrawal_shares(&env, &live(&env), amount)
     }
     // EVM CV와 같이 일반 전송을 금지하며 외부 burn으로 담보 검사를 우회할 수 없음
     pub fn transfer(env: Env, _from: Address, _to: Address, _amount: i128) {
@@ -163,13 +163,11 @@ impl CollateralVault {
     }
     // 동기화 직전 장부의 자유 담보. Router가 이번 순손실 중 마켓 부담액을 구할 때 사용함
     pub fn recorded_free(env: Env) -> i128 {
-        let state = read(&env);
-        assets(&env, &state, state.free)
+        withdrawable(&env, &read(&env))
     }
-    // 자유 지분의 현재 기초 자산 환산액을 내림 조회함
+    // 인출 가능한 수량임. 지분 없는 잔액은 인출할 수 있지만 그대로 잠글 수는 없음
     pub fn unencumbered(env: Env) -> i128 {
-        let state = live(&env);
-        assets(&env, &state, state.free)
+        withdrawable(&env, &live(&env))
     }
     // 외부 호환 API: 지분 배정을 현재 기초 자산 단위로 환산함 — 0가치 배정도 최종 검사 대상으로 유지
     pub fn allocations(env: Env) -> Vec<Allocation> {
@@ -222,19 +220,21 @@ impl CollateralVault {
         let owner = Self::owner(env.clone());
         owner.require_auth();
         let (mut state, _, _) = sync(&env);
-        let burned = shares(&env, &state, amount, true);
-        if burned > state.free {
+        let burned = withdrawal_shares(&env, &state, amount);
+        if burned > state.free || burned > state.supply {
             panic_with_error!(&env, Error::InsufficientFree);
         }
-        state.free -= burned;
-        state.supply -= burned;
-        state.total -= amount;
-        ShareBurned {
-            owner: owner.clone(),
-            assets: amount,
-            shares: burned,
+        if burned > 0 {
+            state.free -= burned;
+            state.supply -= burned;
+            ShareBurned {
+                owner: owner.clone(),
+                assets: amount,
+                shares: burned,
+            }
+            .publish(&env);
         }
-        .publish(&env);
+        state.total -= amount;
         transfer_out(&env, &owner, amount);
         check_total(&env, state.total);
         write(&env, &state);

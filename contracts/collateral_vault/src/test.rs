@@ -792,9 +792,10 @@ fn locked_shares_cannot_transfer_or_redeem_and_require_router_auth() {
     assert_eq!(c.allocation(&f.m5), 150);
 }
 
-// 기부 후 발행은 내림·출금 소각은 올림이며 가상 지분 몫이 전액 환매 후 남을 수 있음
+// 가상 지분 몫으로 전액 환매 후 남은 한 단위를 지분 소각 없이 회수함
 #[test]
-fn donation_reprices_locked_shares_and_full_redeem_retains_virtual_dust() {
+fn donation_reprices_locked_shares_and_owner_can_withdraw_virtual_dust() {
+    use soroban_sdk::{testutils::Events as _, Event, Symbol};
     let f = Fixture::new();
     let c = f.client();
     c.deposit(&100);
@@ -807,7 +808,22 @@ fn donation_reprices_locked_shares_and_full_redeem_retains_virtual_dust() {
     c.redeem(&c.total_supply());
     assert_eq!(c.total_supply(), 0);
     assert_eq!(c.total_assets(), 1);
+    assert_eq!(c.unencumbered(), 1);
+    assert_eq!(c.preview_withdraw(&1), 0);
+    c.withdraw(&1);
+    assert_eq!(
+        f.env.events().all().filter_by_contract(&f.vault),
+        std::vec![crate::events::Movement {
+            kind: Symbol::new(&f.env, "withdrawn"),
+            market: None,
+            recipient: Some(f.owner.clone()),
+            amount: 1,
+        }
+        .to_xdr(&f.env, &f.vault)]
+    );
+    assert_eq!(c.total_assets(), 0);
     assert_eq!(c.unencumbered(), 0);
+    f.assert_invariants();
 }
 
 // 초기 기부로 환산 지분이 0이면 예치 자체를 거절하여 자산만 잃는 경우를 방지함

@@ -119,6 +119,29 @@ pub(crate) fn assets(env: &Env, state: &Accounting, amount: i128) -> i128 {
         false,
     )
 }
+
+// 채무가 있는 동안에는 전액 클로백 뒤에도 배정 항목이 남음.
+// 환산 가치가 0인 배정도 잔여 자산 회수 대상에서 제외함.
+fn no_claims(state: &Accounting) -> bool {
+    state.supply == 0 && state.free == 0 && state.allocations.is_empty()
+}
+
+pub(crate) fn withdrawable(env: &Env, state: &Accounting) -> i128 {
+    if no_claims(state) {
+        state.total
+    } else {
+        assets(env, state, state.free)
+    }
+}
+
+// 지분 없이 직접 수령한 자산은 소각 없이 인출함. 잠금·예치에 쓰는 환산식은 유지함.
+pub(crate) fn withdrawal_shares(env: &Env, state: &Accounting, amount: i128) -> i128 {
+    if amount > 0 && amount <= state.total && no_claims(state) {
+        return 0;
+    }
+    shares(env, state, amount, true)
+}
+
 pub(crate) fn live(env: &Env) -> Accounting {
     reconciled(env).0
 }

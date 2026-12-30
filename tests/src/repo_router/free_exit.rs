@@ -139,10 +139,24 @@ fn owner_without_a_loan_exits_during_a_pause_revocation_and_price_outage() {
 // 기대 결과. 모두 거절되고 상태가 유지됨. 소유자 서명 1개로만 성공하며 담보는 소유자에게만 감
 #[test]
 fn refuses_other_signers_unknown_vaults_and_bad_amounts() {
+    check_withdraw_auth(false);
+}
+
+// #82 지분 없이 직접 수령한 자산에도 정상 인출과 같은 서명 범위를 요구함
+#[test]
+fn residual_withdrawal_requires_the_same_owner_and_router_authorization() {
+    check_withdraw_auth(true);
+}
+
+fn check_withdraw_auth(direct_transfer: bool) {
     let f = F::wasm();
     let router = RepoRouterClient::new(&f.e, &f.router);
     let collateral = token::Client::new(&f.e, &f.coll);
-    CollateralVaultClient::new(&f.e, &f.cv).deposit(&1_000);
+    if direct_transfer {
+        collateral.transfer(&f.a, &f.cv, &1_000);
+    } else {
+        CollateralVaultClient::new(&f.e, &f.cv).deposit(&1_000);
+    }
     let before = snapshot(&f);
     // 볼트가 없는 보유자와, 볼트가 없는 자산
     assert_eq!(
