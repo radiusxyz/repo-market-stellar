@@ -411,6 +411,107 @@ fn market_loan_is_bound_to_the_borrower_until_close() {
     });
 }
 
+// [마켓별 이벤트 조회] 공용 엔진이 모든 마켓의 이벤트를 발행하므로, 이벤트 이름 다음 topic이 마켓 ID여야
+// RPC에서 마켓별로 걸러 받을 수 있다. 일곱 이벤트 모두 topic이 [이름, 마켓 ID] 두 개인지 검증한다.
+#[test]
+fn every_event_names_its_market_in_the_second_topic() {
+    use crate::events::*;
+    use soroban_sdk::{events::Event, Symbol, TryFromVal, Val, Vec};
+    let e = Env::default();
+    let market = Address::generate(&e);
+    let who = Address::generate(&e);
+    let (market_id, holder) = (market.clone(), who.clone());
+    let topics: [(&str, Vec<Val>); 7] = [
+        (
+            "position_opened",
+            PositionOpened {
+                market: market_id.clone(),
+                holder: holder.clone(),
+                p1: 1,
+                p2: 2,
+                maturity: 3,
+            }
+            .topics(&e),
+        ),
+        (
+            "repaid",
+            Repaid {
+                market: market_id.clone(),
+                holder: holder.clone(),
+                payer: who.clone(),
+                amount: 1,
+            }
+            .topics(&e),
+        ),
+        (
+            "position_closed",
+            PositionClosed {
+                market: market_id.clone(),
+                account: holder.clone(),
+            }
+            .topics(&e),
+        ),
+        (
+            "fee_paid",
+            FeePaid {
+                market: market_id.clone(),
+                recipient: who.clone(),
+                amount: 1,
+            }
+            .topics(&e),
+        ),
+        (
+            "margin_deficit",
+            MarginDeficit {
+                market: market_id.clone(),
+                holder: holder.clone(),
+            }
+            .topics(&e),
+        ),
+        (
+            "margin_cleared",
+            MarginCleared {
+                market: market_id.clone(),
+                holder: holder.clone(),
+            }
+            .topics(&e),
+        ),
+        (
+            "liquidated",
+            Liquidated {
+                market: market_id,
+                holder,
+                liquidator: who.clone(),
+                recipient: who,
+                paid: 1,
+                trigger: Trigger::Maturity,
+                lower_cash: 0,
+                burned: 0,
+                share_payment: 0,
+                cash: 1,
+                fee: 0,
+                seized: 0,
+                discount: 0,
+                loss: 0,
+            }
+            .topics(&e),
+        ),
+    ];
+    for (name, found) in topics {
+        assert_eq!(found.len(), 2, "{name}");
+        assert_eq!(
+            Symbol::try_from_val(&e, &found.get(0).unwrap()).unwrap(),
+            Symbol::new(&e, name),
+            "{name}"
+        );
+        assert_eq!(
+            Address::try_from_val(&e, &found.get(1).unwrap()).unwrap(),
+            market,
+            "{name}"
+        );
+    }
+}
+
 // [건전성 경계] 정확한 동률은 거부하고, 소수 인정액과 i128 최대 금액도 내림·오버플로 없이 비교한다.
 #[test]
 fn health_uses_strict_cross_products_without_rounding_or_overflow() {
