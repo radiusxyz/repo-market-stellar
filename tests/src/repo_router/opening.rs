@@ -49,6 +49,7 @@ fn three_actual_open_positions_keep_original_tokens_at_the_bottom() {
     let mut p = f.market().config().params;
     p.collateral = f.lv.clone();
     p.collateral_market = MarketFactoryClient::new(&f.e, &f.factory).share_market(&p.collateral);
+    p.borrow_window = 0;
     p.grace_period = 0;
     p.liquidation_ltv = 0;
     p.lender = f.third.clone();
@@ -72,6 +73,7 @@ fn three_actual_open_positions_keep_original_tokens_at_the_bottom() {
     u.mint(&d, &100000);
     p.collateral = lv2.clone();
     p.collateral_market = MarketFactoryClient::new(&f.e, &f.factory).share_market(&p.collateral);
+    p.borrow_window = 0;
     p.grace_period = 0;
     p.liquidation_ltv = 0;
     p.lender = d.clone();
@@ -105,6 +107,7 @@ fn expired_markets_and_unregistered_sources_cannot_open_or_create() {
     let mut p = f.market().config().params;
     p.collateral = f.router.clone();
     p.collateral_market = MarketFactoryClient::new(&f.e, &f.factory).share_market(&p.collateral);
+    p.borrow_window = 0;
     p.grace_period = 0;
     p.liquidation_ltv = 0;
     assert!(MarketFactoryClient::new(&f.e, &f.factory)
@@ -219,15 +222,15 @@ fn protocol_config_min_debt_rejects_open_and_preserves_existing_terms() {
     f.market_at(&market).repay(&f.a, &f.a);
 }
 
-// [전체 WASM: 추가 차입 경계] 만기 직전 추가 차입은 허용하고 정확한 만기부터 거부하며 채무는 만기에 고정된다.
+// [전체 WASM: 추가 차입 경계] 차입 마감 직전 추가 차입은 허용하고 정확한 만기부터 거부하며 채무는 만기에 고정된다.
 #[test]
-fn additional_draw_closes_at_maturity_and_interest_stops_accruing() {
+fn last_draw_before_cutoff_and_interest_stops_at_maturity() {
     let f = F::wasm();
     f.open();
     let m = f.market();
     let router = RepoRouterClient::new(&f.e, &f.router);
     let maturity = m.config().params.maturity;
-    f.e.ledger().set_timestamp(maturity - 1);
+    f.e.ledger().set_timestamp(m.config().borrow_closes_at - 1);
     assert!(!m.isMatured());
     router.open(&f.a, &f.m, &0, &0, &1, &maturity);
     let position = m.position(&f.a).unwrap();

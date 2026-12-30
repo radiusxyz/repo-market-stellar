@@ -152,7 +152,9 @@ impl MarketRegistry {
         let c = book.config(&market);
         check(
             &e,
-            c.market_factory == factory && c.params.valid_ltv(),
+            c.market_factory == factory
+                && c.params.valid_ltv()
+                && c.params.borrow_deadline(e.ledger().timestamp()) == Some(c.borrow_closes_at),
             Error::InvalidConfig,
         );
         let lv = LendingClient::new(&e, &c.lending_vault);
@@ -200,6 +202,8 @@ impl MarketRegistry {
                         && c.router == lower_config.router
                         && c.params.asset == lower_config.params.asset
                         && c.params.maturity == lower_config.params.maturity
+                        && c.params.grace_period == lower_config.params.grace_period
+                        && c.params.borrow_window == lower_config.params.borrow_window
                         && c.params.borrow_ltv > 0
                         && c.params.borrow_ltv < lower_config.params.borrow_ltv,
                     Error::InvalidConfig,

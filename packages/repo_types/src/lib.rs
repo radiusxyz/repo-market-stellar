@@ -24,7 +24,7 @@ pub struct AssetConfig {
     // 재담보 깊이: 기초 자산은 0, 첫 시장·지분은 1
     pub depth: u32,
 }
-// 시장 생성 입력 11개. 어댑터·일수 기준·우선 기간·청산 할인율은 ProtocolConfig에서 공급한다.
+// 시장 생성 입력 12개. 어댑터·일수 기준·우선 기간·청산 할인율은 ProtocolConfig에서 공급한다.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MarketParams {
@@ -44,11 +44,13 @@ pub struct MarketParams {
     pub collateral_market: Option<Address>,
     // 지정 차입자. None이면 첫 성공 차입자로 고정. 자격 검사는 매번 적용.
     pub designated_borrower: Option<Address>,
+    // 생성부터 최초·추가 차입이 가능한 기간(초). 지분 담보 마켓은 0을 입력해 원래 기간을 상속함
+    pub borrow_window: u64,
     // 만기 후 청산이 열리기까지의 초. 기초 마켓은 ProtocolConfig 범위 안에서 고르고,
     // 재담보 마켓은 0을 넘겨 하위 마켓의 값을 물려받는다.
     pub grace_period: u64,
 }
-// 기존 Rust 호출부의 타입 별칭. 생성 요청은 위 11개 필드만 사용한다.
+// 기존 Rust 호출부의 타입 별칭. 생성 요청은 위 12개 필드만 사용한다.
 pub type MarketRequest = MarketParams;
 
 // LendingVault가 Market 역호출 없이 현재 채권과 수수료를 계산하는 배포 고정 조건.
@@ -164,6 +166,8 @@ pub struct MarketTerms {
     pub borrow_ltv: u32,
     // 고정 청산 임계값(bps). 차입 LTV보다 크고 할인과의 합이 10,000 이하임. 재담보 마켓은 하위 마켓 값과 같음
     pub liquidation_ltv: u32,
+    // 재담보 체인에서 상속하는 원래 기간. 실제 마감은 각 마켓의 생성 시점에 결정함
+    pub borrow_window: u64,
     // 만기 후 청산이 열리기까지의 초. 재담보 마켓은 하위 마켓 값과 같음
     pub grace_period: u64,
     // 유예 기간 뒤 대여자만 만기 청산할 수 있는 초. 재담보 마켓은 하위 마켓 값과 같음
@@ -172,6 +176,20 @@ pub struct MarketTerms {
     pub liquidation_discount_bps: u32,
 }
 impl MarketTerms {
+    // 생성 거래의 원장 시각으로 한 번만 계산함. 기초 마켓은 초과 입력을 거절하고
+    // 재담보 마켓은 상속 기간 중 만기 전 최소 간격을 지킬 수 있는 부분만 사용함
+    pub fn borrow_deadline(&self, created_at: u64) -> Option<u64> {
+        let latest = self.maturity.checked_sub(self.grace_period)?;
+        let available = latest.checked_sub(created_at)?;
+        if available == 0
+            || self.borrow_window == 0
+            || (self.collateral_market.is_none() && self.borrow_window > available)
+        {
+            return None;
+        }
+        Some(created_at + self.borrow_window.min(available))
+    }
+
     pub fn valid_ltv(&self) -> bool {
         self.borrow_ltv > 0
             && self.borrow_ltv < self.liquidation_ltv
@@ -238,6 +256,7 @@ impl From<&MarketTerms> for MarketRequest {
             apr: p.apr,
             collateral_market: p.collateral_market.clone(),
             designated_borrower: p.designated_borrower.clone(),
+            borrow_window: p.borrow_window,
             grace_period: p.grace_period,
         }
     }
@@ -245,6 +264,8 @@ impl From<&MarketTerms> for MarketRequest {
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MarketConfig {
+    // Unix 초. 이 시각부터 신규·추가 차입 불가. 마켓 ID 계산에는 포함하지 않음
+    pub borrow_closes_at: u64,
     // 생성 시점의 정책 증빙. 이후 Config 변경은 이 시장의 조건을 바꾸지 않는다.
     pub protocol_policy: ProtocolPolicy,
     pub min_debt: i128,
@@ -335,6 +356,7 @@ pub enum Error {
     NoUpgrade = 129,
     UpgradeNotReady = 130,
     UpgradeMismatch = 131,
+    BorrowWindowClosed = 132,
 }
 // 조건이 거짓이면 지정된 프로토콜 오류로 호출을 중단한다.
 pub fn require(e: &Env, ok: bool, err: Error) {

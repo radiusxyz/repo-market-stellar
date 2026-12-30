@@ -235,17 +235,19 @@ impl Fixture {
             collateral: Address::generate(&e),
             asset: Address::generate(&e),
             adapter: Address::generate(&e),
-            maturity: 200,
+            maturity: 800,
             apr: 100,
             year_basis_days: 360,
             borrow_ltv: 9000,
             liquidation_ltv: 9500,
             min_first_draw_bps: 1,
-            grace_period: 86_400,
+            borrow_window: 50,
+            grace_period: 600,
             lender_priority_period: 86_400,
             liquidation_discount_bps: 200,
         };
         MockServicesClient::new(&e, &services).setup(&MarketConfig {
+            borrow_closes_at: 150,
             protocol_policy: ProtocolPolicy {
                 max_apr: 10000,
                 max_term: 365 * 86400,
@@ -298,7 +300,7 @@ impl Fixture {
 fn mock_open_records_required_checks_and_call_order() {
     let f = Fixture::new();
     f.router()
-        .open(&f.holder, &f.services, &100, &80, &50, &200);
+        .open(&f.holder, &f.services, &100, &80, &50, &800);
     f.trace(&[
         "market_info",
         "config",
@@ -325,7 +327,7 @@ fn mock_open_records_required_checks_and_call_order() {
 #[test]
 fn mock_zero_deposit_skips_only_the_deposit_call() {
     let f = Fixture::new();
-    f.router().open(&f.holder, &f.services, &0, &80, &50, &200);
+    f.router().open(&f.holder, &f.services, &0, &80, &50, &800);
     f.trace(&[
         "market_info",
         "config",
@@ -354,7 +356,7 @@ fn mock_each_open_stage_failure_reverts_all_mock_state() {
         f.mock().policy(&stage, &false, &true);
         let result = f
             .router()
-            .try_open(&f.holder, &f.services, &100, &80, &50, &200);
+            .try_open(&f.holder, &f.services, &100, &80, &50, &800);
         if stage == 4 {
             assert_eq!(result, Err(Ok(Error::Undercollateralized.into())));
         } else {
@@ -377,13 +379,13 @@ fn mock_pause_and_ineligibility_reject_opening() {
     f.mock().policy(&0, &true, &true);
     assert_eq!(
         f.router()
-            .try_open(&f.holder, &f.services, &100, &80, &50, &200),
+            .try_open(&f.holder, &f.services, &100, &80, &50, &800),
         Err(Ok(Error::Paused.into()))
     );
     f.mock().policy(&0, &false, &false);
     assert_eq!(
         f.router()
-            .try_open(&f.holder, &f.services, &100, &80, &50, &200),
+            .try_open(&f.holder, &f.services, &100, &80, &50, &800),
         Err(Ok(Error::Ineligible.into()))
     );
     assert_eq!(f.mock().balances(), (0, 0, 0));
@@ -391,21 +393,21 @@ fn mock_pause_and_ineligibility_reject_opening() {
 
 // [유형: Mock 만기 경계]
 // 검증 대상: 서명 만기 불일치와 정확한 만기 시점의 신규 개시를 모두 거부한다.
-// 사전 조건: 만기 200인 Mock 마켓을 준비한다.
-// 실행: 만기 201에 서명하거나 현재 시각이 200인 상태에서 개시한다.
+// 사전 조건: 만기 800인 Mock 마켓을 준비한다.
+// 실행: 만기 801에 서명하거나 현재 시각이 800인 상태에서 개시한다.
 // 기대 결과: 서명 만기 불일치와 만기 도달 모두 Maturity 오류로 거부한다.
 #[test]
 fn mock_maturity_guards_reject_mismatch_and_expired_market() {
     let f = Fixture::new();
     assert_eq!(
         f.router()
-            .try_open(&f.holder, &f.services, &100, &80, &50, &201),
+            .try_open(&f.holder, &f.services, &100, &80, &50, &801),
         Err(Ok(Error::Maturity.into()))
     );
-    f.e.ledger().set_timestamp(200);
+    f.e.ledger().set_timestamp(800);
     assert_eq!(
         f.router()
-            .try_open(&f.holder, &f.services, &100, &80, &50, &200),
+            .try_open(&f.holder, &f.services, &100, &80, &50, &800),
         Err(Ok(Error::Maturity.into()))
     );
     assert_eq!(f.mock().balances(), (0, 0, 0));
@@ -451,7 +453,7 @@ fn mock_top_up_does_not_call_failing_margin_check() {
 fn mock_top_up_remains_available_after_maturity() {
     let f = Fixture::new();
     f.mock().policy(&5, &true, &false);
-    f.e.ledger().set_timestamp(200 + 365 * 86400);
+    f.e.ledger().set_timestamp(800 + 365 * 86400);
     f.router().top_up(&f.holder, &f.services, &10, &10);
     assert_eq!(f.mock().balances(), (10, 10, 0));
     f.trace(&[

@@ -282,7 +282,9 @@ impl MarketFactory {
                 Some(lower) => {
                     require(
                         &e,
-                        request.grace_period == 0 && request.liquidation_ltv == 0,
+                        request.borrow_window == 0
+                            && request.grace_period == 0
+                            && request.liquidation_ltv == 0,
                         Error::InvalidConfig,
                     );
                     let l = &lower.params;
@@ -295,6 +297,9 @@ impl MarketFactory {
                 }
             };
         let params = MarketTerms {
+            borrow_window: inherited
+                .as_ref()
+                .map_or(request.borrow_window, |lower| lower.params.borrow_window),
             lender: request.lender,
             collateral: request.collateral,
             asset: request.asset,
@@ -335,13 +340,14 @@ impl MarketFactory {
             r.can_borrow(borrower, &collateral.base_asset);
         }
         // [4: Depth] 새 시장 깊이(담보 깊이 + 1)는 함수 앞부분에서 최대 재담보 깊이와 비교했다.
+        let created_at = e.ledger().timestamp();
         // [5: InvalidConfig] 아래 시장 조건 중 하나라도 맞지 않으면 생성을 거부한다.
         require(
             &e,
             // 가격 어댑터는 ProtocolConfig에서 읽는다. 만기는 실행 원장 시각보다 미래여야 한다.
-            params.maturity > e.ledger().timestamp()
+            params.maturity > created_at
                 && policy.max_term > 0
-                && params.maturity - e.ledger().timestamp() <= policy.max_term
+                && params.maturity - created_at <= policy.max_term
                 && params.valid_ltv()
                 && params.valid_liquidation_terms()
                 && params.borrow_ltv <= ltv
@@ -374,6 +380,9 @@ impl MarketFactory {
                 Error::InvalidConfig,
             );
         }
+        let borrow_closes_at = params
+            .borrow_deadline(created_at)
+            .unwrap_or_else(|| soroban_sdk::panic_with_error!(&e, Error::InvalidConfig));
         // 모든 재담보 단계는 최하단 마켓의 NAV 어댑터·floor를 그대로 사용한다.
         let nav_policy = match &params.collateral_market {
             Some(_) => LendingClient::new(&e, &params.collateral).nav_policy(),
@@ -417,6 +426,7 @@ impl MarketFactory {
             .with_current_contract(vsalt.clone())
             .deployed_address();
         let config = MarketConfig {
+            borrow_closes_at,
             protocol_policy: policy.clone(),
             min_debt: lending.min_debt,
             params: params.clone(),

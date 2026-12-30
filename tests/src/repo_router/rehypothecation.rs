@@ -30,6 +30,7 @@ impl Level {
         t.lender = lender.clone();
         t.borrow_ltv = ltv;
         t.liquidation_ltv = 0;
+        t.borrow_window = 0;
         t.grace_period = 0;
         let (id, lv) = f.create(&t);
         LendingClient::new(&f.e, &lv).deposit(&20_000, lender, lender, lender);
@@ -117,6 +118,21 @@ fn pair(f: &F) -> (Level, Level) {
     issuer.mint(&d, &100_000);
     let c = Level::new(f, &b.id, &b.lv, &f.third, &d, 7800);
     (b, c)
+}
+
+// #79. A의 마감 후에도 B는 자체 마감 전까지 A의 건전성을 확인하고 차입할 수 있음
+#[test]
+fn upper_draw_checks_its_own_cutoff_with_an_active_lower_loan() {
+    let f = F::wasm();
+    f.open();
+    let close = f.market().config().borrow_closes_at;
+    f.e.ledger().set_timestamp(f.e.ledger().timestamp() + DAY);
+    let b = Level::new(&f, &f.m, &f.lv, &f.b, &f.third, 8500);
+    assert_eq!(f.market_at(&b.id).config().borrow_closes_at, close + DAY);
+    f.e.ledger().set_timestamp(close);
+    b.draw(&f, false, None);
+    f.e.ledger().set_timestamp(close + DAY);
+    b.draw(&f, true, Some(Error::BorrowWindowClosed));
 }
 
 #[test]

@@ -13,6 +13,7 @@ fn three_depth_limit_and_maturity_order_are_enforced() {
     let mut p = f.market().config().params;
     p.collateral = f.lv.clone();
     p.collateral_market = MarketFactoryClient::new(&f.e, &f.factory).share_market(&p.collateral);
+    p.borrow_window = 0;
     p.grace_period = 0;
     p.liquidation_ltv = 0;
     p.lender = f.third.clone();
@@ -26,6 +27,7 @@ fn three_depth_limit_and_maturity_order_are_enforced() {
         .is_err());
     p.collateral = lv2;
     p.collateral_market = MarketFactoryClient::new(&f.e, &f.factory).share_market(&p.collateral);
+    p.borrow_window = 0;
     p.grace_period = 0;
     p.liquidation_ltv = 0;
     p.borrow_ltv -= 100;
@@ -33,6 +35,7 @@ fn three_depth_limit_and_maturity_order_are_enforced() {
     assert_eq!(MarketFactoryClient::new(&f.e, &f.factory).depth_of(&m3), 3);
     p.collateral = lv3;
     p.collateral_market = MarketFactoryClient::new(&f.e, &f.factory).share_market(&p.collateral);
+    p.borrow_window = 0;
     p.grace_period = 0;
     p.liquidation_ltv = 0;
     p.borrow_ltv -= 100;
@@ -164,6 +167,7 @@ fn protocol_config_applies_base_profile_and_depth_specific_ltv() {
     params.borrow_ltv = 8000;
     params.collateral_market =
         MarketFactoryClient::new(&f.e, &f.factory).share_market(&params.collateral);
+    params.borrow_window = 0;
     params.grace_period = 0;
     params.liquidation_ltv = 0;
     let (market, _) = f.create(&params);
@@ -208,6 +212,7 @@ fn collateral_market_must_match_registered_share_provenance() {
     let factory = MarketFactoryClient::new(&f.e, &f.factory);
     let mut request = radius_repo_types::MarketRequest::from(&f.market().config().params);
     request.collateral_market = Some(f.m.clone());
+    request.borrow_window = 0;
     request.grace_period = 0;
     request.liquidation_ltv = 0;
     assert!(factory.try_create_market(&request).is_err()); // 기초 SAC에는 하위 마켓 없음
@@ -215,10 +220,12 @@ fn collateral_market_must_match_registered_share_provenance() {
     request.collateral_market = None;
     assert!(factory.try_create_market(&request).is_err());
     request.collateral_market = Some(f.router.clone());
+    request.borrow_window = 0;
     request.grace_period = 0;
     request.liquidation_ltv = 0;
     assert!(factory.try_create_market(&request).is_err());
     request.collateral_market = Some(f.m.clone());
+    request.borrow_window = 0;
     request.grace_period = 0;
     request.liquidation_ltv = 0;
     request.borrow_ltv = 9100;
@@ -255,25 +262,27 @@ fn max_term_creation_boundary_and_snapshot() {
     let f = F::wasm();
     let pc = radius_protocol_config::ProtocolConfigClient::new(&f.e, &f.protocol_config);
     let old = f.market().config();
-    pc.set_max_term(&100);
+    pc.set_max_term(&700);
     let factory = MarketFactoryClient::new(&f.e, &f.factory);
     let mut req = radius_repo_types::MarketRequest::from(&old.params);
     let now = f.e.ledger().timestamp();
+    req.grace_period = 600;
+    req.borrow_window = 100;
     req.maturity = now;
     assert!(factory.try_create_market(&req).is_err());
-    req.maturity = now + 101;
+    req.maturity = now + 701;
     assert!(factory.try_create_market(&req).is_err());
-    req.maturity = now + 100;
+    req.maturity = now + 700;
     let (m, lv) = factory.create_market(&req);
     let market = f.market_at(&m);
-    assert_eq!(market.config().protocol_policy.max_term, 100);
+    assert_eq!(market.config().protocol_policy.max_term, 700);
     assert_eq!(
         radius_lending_vault::LendingVaultClient::new(&f.e, &lv).maturity(),
-        now + 100
+        now + 700
     );
-    pc.set_max_term(&50);
+    pc.set_max_term(&699);
     assert!(factory.try_create_market(&req).is_err());
-    assert_eq!(market.config().params.maturity, now + 100);
+    assert_eq!(market.config().params.maturity, now + 700);
     assert_eq!(f.market().config(), old);
 }
 
@@ -420,6 +429,7 @@ fn market_registry_lower_provenance_and_factory_auth() {
     let mut params = f.market().config().params;
     params.collateral = f.lv.clone();
     params.collateral_market = Some(f.m.clone());
+    params.borrow_window = 0;
     params.grace_period = 0;
     params.liquidation_ltv = 0;
     params.borrow_ltv = 9100;
@@ -471,6 +481,7 @@ fn rehypothecation_requires_equal_terms_and_strictly_lower_ltv() {
     let mut req = radius_repo_types::MarketRequest::from(&original);
     req.collateral = f.lv.clone();
     req.collateral_market = Some(f.m.clone());
+    req.borrow_window = 0;
     req.grace_period = 0;
     req.liquidation_ltv = 0;
     req.borrow_ltv = 9100;
@@ -516,7 +527,7 @@ fn registry_rechecks_lower_market_terms() {
     let f = F::wasm();
     let registry_address = MarketFactoryClient::new(&f.e, &f.factory).market_registry();
     let registry = radius_market_registry::MarketRegistryClient::new(&f.e, &registry_address);
-    for case in 0..9 {
+    for case in 0..11 {
         let mut config = f.market().config();
         config.depth = 2;
         config.params.collateral = f.lv.clone();
@@ -529,6 +540,12 @@ fn registry_rechecks_lower_market_terms() {
             3 => config.params.maturity += 1,
             4 => config.params.borrow_ltv = 9200,
             5 => config.params.borrow_ltv = 9201,
+            // 생성 시각과 일치해도 하위 마켓에서 상속한 기간과 다르면 거절해야 함
+            9 => {
+                config.params.borrow_window -= 1;
+                config.borrow_closes_at -= 1;
+            }
+            10 => config.params.grace_period += 1,
             _ => {}
         }
         let market = Address::generate(&f.e);

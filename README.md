@@ -74,16 +74,16 @@ For a draw with new collateral, `CollateralVault.lock` has already returned when
 
 - **Create.** The lender authorizes `MarketFactory.create_market(request)`. The request can name a borrower. Otherwise, the first successful draw fixes the borrower for the life of the market.
 - **Fund.** Only the designated lender can deposit cash into `LendingVault`. Each deposit issues `rlVault` shares to that lender.
-- **Draw.** The borrower prepares a collateral vault and calls `RepoRouter.open`. The first draw must meet both the minimum principal and the minimum fraction of available cash. Later draws can reuse locked collateral or add more.
+- **Draw.** The borrower prepares a collateral vault and calls `RepoRouter.open`. The first draw must meet both the minimum principal and the minimum fraction of available cash. Later draws can reuse locked collateral or add more. Both initial and additional draws require the ledger time to be strictly earlier than `config(market_id).borrow_closes_at`.
 - **Accrue interest.** Each draw earns simple interest from its own draw time to maturity, using the market's ACT/360 or ACT/365 basis. `debtOf(market_id, account)` reports debt accrued so far. `position(market_id, account).due` gives the full amount due at maturity.
-- **Repay.** At the exact maturity timestamp, deposits and draws close, interest stops and full repayment opens. Any payer can authorize `RepoMarket.repay(market_id, account, payer)`. Early and partial repayment are unsupported.
+- **Repay.** At the exact maturity timestamp, deposits close, interest stops and full repayment opens. Any payer can authorize `RepoMarket.repay(market_id, account, payer)`. Early and partial repayment are unsupported.
 - **Exit.** Repayment clears the position and unlocks that market's collateral. The borrower can then withdraw the released assets. The lender can redeem vault shares for available cash, including interest net of protocol fees.
 
 Repayment and liquidation pay any nonzero protocol fee to the recipient fixed at market creation. If the transfer fails, the entire transaction reverts. The debt and collateral lock remain in place. Restore the recipient’s ability to receive the cash asset before resubmitting the original transaction. A zero fee skips the transfer.
 
 ### Market terms
 
-The [creation request](packages/repo_types/src/lib.rs) has eleven fields. `MarketFactory.create_market` returns `(market_id, lending_vault)`. The ID has the Stellar address format and serves as a storage key. Resolve the callable address with `MarketFactory.market_engine(market_id)` or `market_info(market_id).engine` before invoking the engine. Pass the same ID as the first argument to market operations and use it to filter events.
+The [creation request](packages/repo_types/src/lib.rs) has twelve fields. `MarketFactory.create_market` returns `(market_id, lending_vault)`. The ID has the Stellar address format and serves as a storage key. Resolve the callable address with `MarketFactory.market_engine(market_id)` or `market_info(market_id).engine` before invoking the engine. Pass the same ID as the first argument to market operations and use it to filter events.
 
 **Deployment compatibility.** This ABI requires a fresh deployment of the connected contracts and updated client bindings. Existing deployments keep their original ABI and balances. New code versions leave earlier markets on their original engine. The [isolation tests](tests/src/singleton.rs) cover cross-market authorization and the [TTL tests](tests/src/ttl.rs) cover independent renewal and restoration.
 
@@ -94,7 +94,10 @@ The [creation request](packages/repo_types/src/lib.rs) has eleven fields. `Marke
 | `maturity`, `apr` | Use a future Unix timestamp in seconds and a positive annual rate in basis points. Both must fit the configured limits. |
 | `borrow_ltv`, `min_first_draw_bps` | Use 1–10,000 basis points. The borrow LTV must fit the limit for this asset and depth and stay below the LLTV. |
 | `liquidation_ltv` | On a base market, set the fixed liquidation threshold in basis points. It must exceed `borrow_ltv`, and its sum with the collateral's liquidation discount must not exceed 10,000. On a re-pledge market, pass 0 to inherit the lower market's value. |
+| `borrow_window` | For a base market, specify 1 to `maturity - grace_period - creation_time` seconds, inclusive. For a re-pledge, pass 0 to inherit the original duration. |
 | `grace_period` | On a base market, set the seconds between maturity and the opening of liquidation for nonpayment, within the configured bounds. On a re-pledge market, pass 0 to inherit the lower market's value. |
+
+The factory uses the creation ledger timestamp to set `borrow_closes_at = min(creation_time + borrow_window, maturity - grace_period)`. Each re-pledge starts its own clock. Creation fails if no time remains. Funding or drawing later never extends the cutoff. Collateral top-ups stay available after it. The same grace period (600 to 2,592,000 seconds, subject to policy) sets the minimum gap before maturity and the delay before nonpayment liquidation. Legacy deployments retain their original maturity cutoff.
 
 `ProtocolConfig` supplies the lender priority period and the collateral's liquidation discount. A re-pledge market copies both from its lower market, so a collateral chain keeps one set of liquidation terms. `liquidation_opens_at()` returns maturity plus the grace period, and `public_liquidation_opens_at()` adds the lender priority period. Repayment still opens at maturity.
 

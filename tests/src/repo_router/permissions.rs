@@ -209,6 +209,7 @@ fn review_revoked_holder_can_repay_and_receive_own_lender_shares() {
     params.collateral = f.lv.clone();
     params.collateral_market =
         MarketFactoryClient::new(&f.e, &f.factory).share_market(&params.collateral);
+    params.borrow_window = 0;
     params.grace_period = 0;
     params.liquidation_ltv = 0;
     params.lender = f.third.clone();

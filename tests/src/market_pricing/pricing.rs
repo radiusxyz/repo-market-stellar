@@ -390,6 +390,7 @@ fn onchain_nav_feed_gates_all_rungs_and_preserves_repayment() {
     let mut params = f.market().config().params;
     params.collateral = f.lv.clone();
     params.collateral_market = Some(f.m.clone());
+    params.borrow_window = 0;
     params.grace_period = 0;
     params.liquidation_ltv = 0;
     params.borrow_ltv = 9100;
@@ -440,6 +441,7 @@ fn nav_policy_snapshot_and_missing_configuration() {
     let mut params = f.market().config().params;
     params.collateral = f.lv.clone();
     params.collateral_market = Some(f.m.clone());
+    params.borrow_window = 0;
     params.grace_period = 0;
     params.liquidation_ltv = 0;
     params.borrow_ltv = 9100;
@@ -448,10 +450,8 @@ fn nav_policy_snapshot_and_missing_configuration() {
         radius_lending_vault::LendingVaultClient::new(&f.e, &upper).nav_policy(),
         old
     );
-    params.collateral = f.coll.clone();
-    params.collateral_market = None;
-    params.grace_period = DAY;
-    params.liquidation_ltv = 9500;
+    let mut params = f.market().config().params;
+    params.borrow_ltv = 9100;
     let (_, next) = f.create(&params);
     let next = radius_lending_vault::LendingVaultClient::new(&f.e, &next);
     assert_eq!(next.nav_policy(), changed);
@@ -507,6 +507,7 @@ fn pledged_shares_limit_receivables_to_lower_collateral() {
     let mut terms = f.market().config().params;
     terms.collateral = f.lv.clone();
     terms.collateral_market = Some(f.m.clone());
+    terms.borrow_window = 0;
     terms.grace_period = 0;
     terms.liquidation_ltv = 0;
     terms.lender = f.third.clone();

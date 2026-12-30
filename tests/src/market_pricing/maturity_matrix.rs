@@ -77,7 +77,7 @@ fn first_draw_checks_the_greater_of_minimum_debt_and_rounded_cash_fraction() {
 
 // 최초 차입과 추가 차입의 시각 조건을 예치 성공 여부와 독립적으로 검사함
 #[test]
-fn deposits_and_first_draws_close_at_maturity() {
+fn deposits_close_at_maturity_but_draws_already_closed() {
     for offset in [-1, 0, 1] {
         let (f, t) = setup(DEPOSIT, 1000);
         let v = LendingVaultClient::new(&f.e, &f.lv);
@@ -86,9 +86,12 @@ fn deposits_and_first_draws_close_at_maturity() {
             .set_timestamp(t.checked_add_signed(offset).unwrap());
         if offset < 0 {
             v.deposit(&UNIT, &f.b, &f.b, &f.b);
-            r.open(&f.a, &f.m, &DEPOSIT, &DEPOSIT, &DRAW, &t);
-            assert_eq!(v.available_cash(), DEPOSIT + UNIT - DRAW);
-            assert_eq!(f.market().position(&f.a).unwrap().principal, DRAW);
+            assert_eq!(
+                r.try_open(&f.a, &f.m, &DEPOSIT, &DEPOSIT, &DRAW, &t),
+                Err(Ok(Error::BorrowWindowClosed.into()))
+            );
+            assert_eq!(v.available_cash(), DEPOSIT + UNIT);
+            assert!(f.market().position(&f.a).is_none());
         } else {
             assert_eq!(
                 v.try_deposit(&UNIT, &f.b, &f.b, &f.b),
@@ -108,7 +111,7 @@ fn deposits_and_first_draws_close_at_maturity() {
 }
 
 #[test]
-fn additional_draws_close_at_maturity() {
+fn additional_draws_remain_closed_across_maturity() {
     for offset in [-1, 0, 1] {
         let (f, t) = setup(DEPOSIT, 1000);
         let r = RepoRouterClient::new(&f.e, &f.router);
@@ -116,17 +119,16 @@ fn additional_draws_close_at_maturity() {
         f.e.ledger()
             .set_timestamp(t.checked_add_signed(offset).unwrap());
         let result = r.try_open(&f.a, &f.m, &0, &0, &UNIT, &t);
-        let extra = if offset < 0 {
-            assert!(result.is_ok());
-            UNIT
+        let expected = if offset < 0 {
+            Error::BorrowWindowClosed
         } else {
-            assert_eq!(result, Err(Ok(Error::Maturity.into())));
-            0
+            Error::Maturity
         };
-        assert_eq!(f.market().position(&f.a).unwrap().principal, DRAW + extra);
+        assert_eq!(result, Err(Ok(expected.into())));
+        assert_eq!(f.market().position(&f.a).unwrap().principal, DRAW);
         assert_eq!(
             LendingVaultClient::new(&f.e, &f.lv).available_cash(),
-            DEPOSIT - DRAW - extra
+            DEPOSIT - DRAW
         );
         assert_eq!(CollateralClient::new(&f.e, &f.cv).allocation(&f.m), DEPOSIT);
     }
@@ -186,7 +188,7 @@ fn repayment_unlocks_only_at_maturity_and_redeems_at_the_same_quote_afterwards()
     }
 }
 
-// 만기는 신규 진입만 닫음. 대출에 쓰이지 않은 현금의 일부 인출·환매는 계속 가능함
+// 차입 마감과 만기를 지나도 대출에 쓰이지 않은 현금의 일부 인출·환매는 계속 가능함
 #[test]
 fn idle_cash_exits_remain_available_across_maturity() {
     for offset in [-1, 0, 1] {

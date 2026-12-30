@@ -141,6 +141,7 @@ impl F {
         RepoMarketClient::new(&e, &market).create(
             &id,
             &MarketConfig {
+                borrow_closes_at: 1000 + 7 * DAY,
                 protocol_policy: ProtocolPolicy {
                     max_apr: 10000,
                     max_term: 365 * 86400,
@@ -166,6 +167,7 @@ impl F {
                     borrow_ltv: 9200,
                     liquidation_ltv: 9500,
                     min_first_draw_bps: 1,
+                    borrow_window: 7 * DAY,
                     grace_period: 86_400,
                     lender_priority_period: 86_400,
                     liquidation_discount_bps: 200,
@@ -461,6 +463,21 @@ fn health_uses_strict_cross_products_without_rounding_or_overflow() {
     }
 }
 
+#[test]
+fn create_rejects_a_cutoff_that_does_not_match_the_creation_ledger() {
+    let f = F::new();
+    let mut config = f.client().config(&f.id);
+    config.borrow_closes_at += 1;
+    let id = Address::generate(&f.e);
+    assert_eq!(
+        f.client().try_create(&id, &config),
+        Err(Ok(Error::InvalidConfig.into()))
+    );
+    config.borrow_closes_at -= 1;
+    f.client().create(&id, &config);
+    assert_eq!(f.client().config(&id), config);
+}
+
 // [유형: 청산 조건 생성자 검사]
 // 검증 대상: 마켓은 할인 1~1,500bps, 청산 LTV + 할인 ≤ 10,000bps, 유예 10분~30일, 우선 기간 30일 이하,
 // 만기 + 유예 + 우선 기간이 u64 안인 조건만 저장하고, 두 청산 시각을 조회로 노출한다.
@@ -496,6 +513,7 @@ fn constructor_rejects_unsafe_liquidation_terms_and_exposes_deadlines() {
     }
     let mut edge = good.clone();
     edge.params.liquidation_discount_bps = 500;
+    edge.params.maturity += MAX_PERIOD;
     edge.params.grace_period = MAX_PERIOD;
     edge.params.lender_priority_period = MAX_PERIOD;
     let market = f.e.register(RepoMarket, (edge.market_factory.clone(),));
@@ -504,6 +522,6 @@ fn constructor_rejects_unsafe_liquidation_terms_and_exposes_deadlines() {
     assert_eq!(client.config(&f.id), edge);
     assert_eq!(
         client.public_liquidation_opens_at(&f.id),
-        f.maturity + 2 * MAX_PERIOD
+        edge.params.maturity + 2 * MAX_PERIOD
     );
 }

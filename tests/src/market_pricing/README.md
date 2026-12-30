@@ -115,6 +115,13 @@ cargo test --locked --offline -p radius-integration-tests --lib testnet_terms_re
 cargo test --locked -p radius-integration-tests --lib usdc_wtgxx
 ```
 
+### 차입 가능 기간과 마감 · #79
+
+- [차입 마감 WASM 테스트](borrow_window.rs)에서 기초 마켓 입력 범위, 늦게 생성한 재담보 마켓의 상속·상한, 동일 조건의 중복 생성 거절을 확인함
+- 마감 1초 전·정각·1초 후의 최초·추가 차입을 단일 호출과 배치에서 대조함. 거절 시 잔액·할당·채무와 차입자 지정이 유지되어야 함
+- 마감 후 담보 보충과 만기 정각 제3자 상환, [하위 마켓 마감 후 상위 마켓 차입](../repo_router/rehypothecation.rs)을 검증함
+- [공개 Testnet 마감·상환·최종 환매 기록](borrow_window.md)에서 실제 서명 거래와 거절 시뮬레이션을 구분함
+
 ### 만기 경계와 정산 검증 · #63
 
 - [마켓 생성·최초 차입 최소액·만기 전후 1초 검사](maturity_matrix.rs)

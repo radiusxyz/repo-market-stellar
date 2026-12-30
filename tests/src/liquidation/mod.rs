@@ -234,6 +234,7 @@ fn local_repledge_collects_cash_before_discount() {
     let mut t = f.market().config().params;
     t.collateral = f.lv.clone();
     t.collateral_market = Some(f.m.clone());
+    t.borrow_window = 0;
     t.grace_period = 0;
     t.liquidation_ltv = 0;
     t.lender = f.third.clone();
@@ -274,6 +275,7 @@ fn local_partial_lower_cash_is_not_discounted_or_collected_twice() {
     let mut t = f.market().config().params;
     t.collateral = f.lv.clone();
     t.collateral_market = Some(f.m.clone());
+    t.borrow_window = 0;
     t.grace_period = 0;
     t.liquidation_ltv = 0;
     t.lender = f.third.clone();
@@ -401,6 +403,7 @@ fn three_levels_reprice_after_collateral_loss_and_recovery() {
     f.open();
     let r = RepoRouterClient::new(&f.e, &f.router);
     let mut t = f.market().config().params;
+    t.borrow_window = 0;
     t.grace_period = 0;
     t.liquidation_ltv = 0;
     t.lender = f.third.clone();
@@ -495,6 +498,7 @@ fn collateral_cap_preserves_existing_market_and_applies_to_new_levels() {
     terms.collateral = lv;
     terms.collateral_market = Some(m);
     terms.borrow_ltv = 9100;
+    terms.borrow_window = 0;
     terms.grace_period = 0;
     terms.liquidation_ltv = 0;
     assert!(factory
@@ -595,6 +599,7 @@ fn zero_lower_cash_transfers_only_pledged_shares() {
     let mut t = f.market().config().params;
     t.collateral = f.lv.clone();
     t.collateral_market = Some(f.m.clone());
+    t.borrow_window = 0;
     t.grace_period = 0;
     t.liquidation_ltv = 0;
     t.lender = f.third.clone();

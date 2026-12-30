@@ -301,6 +301,7 @@ impl F {
             borrow_ltv: 9200,
             liquidation_ltv: 9500,
             min_first_draw_bps: 1,
+            borrow_window: 20 * DAY,
             grace_period: DAY,
             lender_priority_period: DAY,
             liquidation_discount_bps: 200,

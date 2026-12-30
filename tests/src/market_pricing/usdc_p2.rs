@@ -21,6 +21,8 @@ fn open_and_repay(bps: u32, term: u64, delay: u64) -> i128 {
     let mut terms = f.market().config().params;
     terms.designated_borrower = Some(f.a.clone());
     terms.maturity = start + term;
+    terms.grace_period = 600;
+    terms.borrow_window = term - terms.grace_period;
     terms.apr = bps;
     let (market, vault) = f.create(&terms);
     let m = f.market_at(&market);

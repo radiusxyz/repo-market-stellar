@@ -59,7 +59,9 @@ make protocol-test
 ## 만기와 청산 시점
 
 - `isMatured(market)`는 `ledger.timestamp() >= maturity`를 반환합니다. 조회는 상태 전환이나 별도 부도 기록을 만들지 않습니다.
-- 정확한 만기부터 신규·추가 차입과 LendingVault 예치·mint를 거부하고 전액 상환을 허용합니다. 이자는 만기까지만 계산합니다.
+- `config(market).params.borrow_window`는 약정 기간(초), `config(market).borrow_closes_at`은 최초·추가 차입이 닫히는 Unix 시각임
+- `open_position`은 마감 정각부터 만기 직전까지 `BorrowWindowClosed`(132)로 단일·배치 차입을 거절함. 담보 보충은 가능함
+- 만기부터 차입 오류는 `Maturity`(105)이며 LendingVault 예치·mint와 이자 누적이 중단됨. 이때부터 제3자도 전액 상환할 수 있음
 - `liquidation_opens_at(market)`은 만기 + 유예 기간, `public_liquidation_opens_at(market)`은 여기에 대여자 우선 기간을 더한 시각을 반환함. 청산 실행은 Router를 경유하며 상환은 만기에 열림
 - MaturityController, `default_at`, `declare_default`, `mark_default`는 제거했습니다. Ethereum `main`의 `07dd265`도 별도 부도 선언을 상환 전제조건으로 사용하지 않습니다.
 - `check_margin`은 담보 부족만 알리며 보충 기한이나 부도 상태를 만들지 않습니다.
@@ -74,7 +76,7 @@ make protocol-test
 
 `designated_borrower = None`이면 첫 성공 차입자를 해당 마켓의 영속 키에 고정함 `borrower(market)`는 개시 전 None, 이후 해당 주소를 반환합니다. 지정 차입자가 있으면 처음부터 지정 주소를 반환합니다.
 
-다른 주소의 개시는 Ineligible로 거절합니다. 지급·Router 최종 검사가 실패하면 고정도 롤백되며, 성공 이후 상환해도 고정은 풀리지 않습니다. 만기 전 동일 주소의 추가 차입을 허용합니다. 만기 이후 신규 차입은 거부합니다.
+다른 주소의 개시는 Ineligible로 거절합니다. 지급·Router 최종 검사가 실패하면 고정도 롤백되며, 성공 이후 상환해도 고정은 풀리지 않습니다. 차입 마감 전 동일 주소의 추가 차입을 허용함. 최초 차입 시각인 `Position.opened`는 마감 계산에 사용하지 않음
 
 ## 차입 NAV 검사
 

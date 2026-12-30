@@ -41,7 +41,9 @@ impl RepoMarket {
             matches!(config.params.year_basis_days, 360 | 365)
                 && config.min_debt > 0
                 && config.params.valid_ltv()
-                && config.params.valid_liquidation_terms(),
+                && config.params.valid_liquidation_terms()
+                && config.params.borrow_deadline(e.ledger().timestamp())
+                    == Some(config.borrow_closes_at),
             Error::InvalidConfig,
         );
         require(
@@ -122,6 +124,9 @@ impl RepoMarket {
         let r = RegistryClient::new(&e, &c.registry);
         r.can_borrow(&holder, &c.params.collateral);
         require(&e, !is_matured(&e, c), Error::Maturity);
+        // 단일 open과 batch가 공유하는 최초·추가 차입 검사. 담보 보충·상환에는 적용하지 않음
+        let now = e.ledger().timestamp();
+        require(&e, now < c.borrow_closes_at, Error::BorrowWindowClosed);
         // 예치 이후 NAV가 악화되어도 첫 차입과 추가 차입을 모두 막는다.
         require(&e, nav_in_range(&e, c), Error::NavUnavailable);
         let previous = row.loan(&holder).filter(|l| l.position.due > 0);
@@ -145,7 +150,6 @@ impl RepoMarket {
                 Error::InvalidAmount,
             );
         }
-        let now = e.ledger().timestamp();
         let old_due = previous.map_or(0, |l| l.position.due);
         let total_principal = add(&e, previous.map_or(0, |l| l.position.principal), principal);
         let opened = previous.map_or(now, |l| l.position.opened);

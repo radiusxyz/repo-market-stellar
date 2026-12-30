@@ -169,7 +169,8 @@ impl F {
             collateral,
             asset: cash,
             adapter,
-            maturity: 1000,
+            maturity: 100 + 60 * 86_400,
+            borrow_window: 7 * 86_400,
             apr: 1200,
             year_basis_days: 360,
             borrow_ltv: 9200,
@@ -205,6 +206,7 @@ impl F {
         p.collateral = lv.clone();
         p.collateral_market = self.client().share_market(&lv);
         p.borrow_ltv -= 100;
+        p.borrow_window = 0;
         p.grace_period = 0;
         p.liquidation_ltv = 0;
         p
@@ -343,6 +345,7 @@ fn lower_maturity_and_three_level_depth_limits_are_enforced() {
     let mut p = f.params.clone();
     p.collateral = lv1;
     p.collateral_market = f.client().share_market(&p.collateral);
+    p.borrow_window = 0;
     p.grace_period = 0;
     p.liquidation_ltv = 0;
     p.maturity += 1;
@@ -363,6 +366,7 @@ fn lower_maturity_and_three_level_depth_limits_are_enforced() {
         .create_market(&radius_repo_types::MarketRequest::from(&p));
     p.collateral = lv2;
     p.collateral_market = f.client().share_market(&p.collateral);
+    p.borrow_window = 0;
     p.grace_period = 0;
     p.liquidation_ltv = 0;
     p.borrow_ltv -= 100;
@@ -372,6 +376,7 @@ fn lower_maturity_and_three_level_depth_limits_are_enforced() {
     assert_eq!(f.client().depth_of(&m3), 3);
     p.collateral = lv3;
     p.collateral_market = f.client().share_market(&p.collateral);
+    p.borrow_window = 0;
     p.grace_period = 0;
     p.liquidation_ltv = 0;
     p.borrow_ltv -= 100;
@@ -393,6 +398,7 @@ fn unsupported_collateral_and_non_sac_cash_are_rejected() {
     let mut p = f.params.clone();
     p.collateral = Address::generate(&f.e);
     p.collateral_market = f.client().share_market(&p.collateral);
+    p.borrow_window = 0;
     p.grace_period = 0;
     p.liquidation_ltv = 0;
     assert_eq!(
@@ -452,6 +458,7 @@ fn lower_router_and_base_asset_must_match() {
     let mut req = MarketRequest::from(&f.params);
     req.collateral = lv.clone();
     req.collateral_market = f.client().share_market(&lv);
+    req.borrow_window = 0;
     req.grace_period = 0;
     req.liquidation_ltv = 0;
     req.borrow_ltv = 9100;
@@ -639,6 +646,7 @@ fn repledge_markets_inherit_lower_liquidation_terms() {
         f.client().try_create_market(&MarketRequest::from(&p2)),
         Err(Ok(Error::InvalidConfig.into()))
     );
+    p2.borrow_window = 0;
     p2.grace_period = 0;
     // 하위 마켓과 같은 값이어도 직접 지정할 수 없음
     for lltv in [9_400, 9_500] {

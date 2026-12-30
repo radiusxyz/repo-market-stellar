@@ -87,6 +87,7 @@ fn keep_code(f: &F, market: &Address, lv: &Address) {
 fn terms(f: &F, days: u64) -> MarketTerms {
     let mut p = f.market().config().params;
     p.maturity = f.e.ledger().timestamp() + days * DAY;
+    p.borrow_window = days * DAY - p.grace_period;
     p.apr = 1000; // 기본 시장과 조건이 겹치지 않게 함
     p
 }

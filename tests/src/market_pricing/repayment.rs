@@ -688,6 +688,8 @@ fn testnet_terms_replayed_locally_at_exact_maturity() {
     let f = F::wasm();
     let mut terms = f.market().config().params;
     terms.maturity = MATURITY;
+    terms.grace_period = 600;
+    terms.borrow_window = DAY - terms.grace_period;
     terms.apr = 1_200;
     f.e.ledger().set_timestamp(MATURITY - DAY);
     radius_protocol_config::ProtocolConfigClient::new(&f.e, &f.protocol_config).set_lending_asset(

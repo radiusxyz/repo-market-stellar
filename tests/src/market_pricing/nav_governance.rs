@@ -15,6 +15,7 @@ fn wasm_source_switch_reaches_existing_markets_and_preserves_floor() {
     let mut terms = f.market().config().params;
     terms.collateral = f.lv.clone();
     terms.collateral_market = Some(f.m.clone());
+    terms.borrow_window = 0;
     terms.grace_period = 0;
     terms.liquidation_ltv = 0;
     terms.lender = f.third.clone();

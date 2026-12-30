@@ -2,7 +2,7 @@ use crate::errors::Error;
 use radius_repo_types::*;
 use soroban_sdk::{Address, Env, U256};
 
-// Ethereum isMatured와 같은 경계: 정확한 만기부터 신규 차입을 닫고 상환을 연다.
+// 정확한 만기부터 전액 상환을 허용함. 차입 마감은 borrow_closes_at으로 별도 검사함
 pub(crate) fn is_matured(e: &Env, c: &MarketConfig) -> bool {
     e.ledger().timestamp() >= c.params.maturity
 }

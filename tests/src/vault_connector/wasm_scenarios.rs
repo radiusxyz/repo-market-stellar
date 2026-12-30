@@ -24,6 +24,7 @@ mod scenarios {
         params.collateral = f.lv.clone();
         params.collateral_market =
             MarketFactoryClient::new(&f.e, &f.factory).share_market(&params.collateral);
+        params.borrow_window = 0;
         params.grace_period = 0;
         params.liquidation_ltv = 0;
         params.lender = f.third.clone();
@@ -48,6 +49,7 @@ mod scenarios {
         params.collateral = lv2.clone();
         params.collateral_market =
             MarketFactoryClient::new(&f.e, &f.factory).share_market(&params.collateral);
+        params.borrow_window = 0;
         params.grace_period = 0;
         params.liquidation_ltv = 0;
         params.lender = d.clone();
@@ -72,6 +74,7 @@ mod scenarios {
         params.collateral = lv3.clone();
         params.collateral_market =
             MarketFactoryClient::new(&f.e, &f.factory).share_market(&params.collateral);
+        params.borrow_window = 0;
         params.grace_period = 0;
         params.liquidation_ltv = 0;
         params.borrow_ltv -= 100;

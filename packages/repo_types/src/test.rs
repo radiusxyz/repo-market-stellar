@@ -111,7 +111,7 @@ fn ethereum_single_draw_debt(p: u128, apr_wad: u128, opened: u64, now: u64, matu
     let weighted = p.checked_mul(u).unwrap().checked_sub(ps).unwrap();
     let numerator = apr_wad.checked_mul(weighted).unwrap();
     let denominator = 1_000_000_000_000_000_000u128 * 360 * 86400;
-    let interest = numerator / denominator + u128::from(numerator % denominator != 0);
+    let interest = numerator.div_ceil(denominator);
     p.checked_add(interest).unwrap()
 }
 

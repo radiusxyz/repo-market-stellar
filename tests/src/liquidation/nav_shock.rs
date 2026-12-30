@@ -16,6 +16,8 @@ fn compare(f: &F, dynamic: bool, set_nav: impl Fn(i128)) {
     coll.mint(&f.a, &(10 * UNIT));
     let mut terms = f.market().config().params;
     terms.maturity = f.e.ledger().timestamp() + 86_382;
+    terms.grace_period = 600;
+    terms.borrow_window = 86_382 - terms.grace_period;
     terms.apr = 500;
     let (market, vault) = f.create(&terms);
     let m = f.market_at(&market);
