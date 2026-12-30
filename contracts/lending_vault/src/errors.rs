@@ -13,7 +13,7 @@ pub enum Error {
     InsufficientCash = 6,
     Overflow = 7,
     MissingAccounting = 8,
-    PositionExists = 9,
+    // 제거된 오류 코드 9는 재사용하지 않는다.
     UnknownPosition = 10,
     TransferMismatch = 11,
     InvalidSettlement = 12,

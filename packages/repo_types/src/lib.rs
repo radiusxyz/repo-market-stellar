@@ -299,6 +299,7 @@ pub trait MarketRegistration {
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 #[repr(u32)]
+// 제거된 오류 코드 106·109·110·111·118·125는 재사용하지 않는다.
 pub enum Error {
     InvalidAmount = 100,
     InvalidConfig = 101,
@@ -306,11 +307,8 @@ pub enum Error {
     Ineligible = 103,
     Paused = 104,
     Maturity = 105,
-    PositionExists = 106,
     NoPosition = 107,
     Undercollateralized = 108,
-    // 제거된 부도 상태 오류 코드 109·111·118은 재사용하지 않는다.
-    NotClaimant = 110,
     Priority = 112,
     NotLiquidatable = 113,
     Depth = 114,
@@ -326,8 +324,6 @@ pub enum Error {
     NotMatured = 123,
     /// 상환할 채무가 없다.
     NoDebt = 124,
-    /// 압류 진행 중에는 상환할 수 없다.
-    SeizureInProgress = 125,
     /// 기초 담보 NAV 조회 실패 또는 하한 미달로 신규 진입을 거부한다.
     NavUnavailable = 126,
     PriceUnavailable = 127,

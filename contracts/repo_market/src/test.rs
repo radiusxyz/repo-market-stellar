@@ -2,7 +2,7 @@
 //! Mock 볼트는 요청 금액을 기록할 뿐 토큰을 전송하지 않는다. 실제 회계는 전체 WASM 테스트가 담당한다.
 //! 실행: cargo test --manifest-path repo_market/Cargo.toml --locked --offline
 use crate::contract::{RepoMarket, RepoMarketClient};
-use crate::storage::{load, save, Key};
+use crate::storage::{load, save};
 use radius_repo_types::*;
 use soroban_sdk::{
     contract, contractimpl,
@@ -409,26 +409,6 @@ fn market_loan_is_bound_to_the_borrower_until_close() {
     f.e.as_contract(&f.market, || {
         assert!(load(&f.e, &f.id).loan(&f.holder).is_none())
     });
-}
-
-// [압류 중 상환 거부] 압류 상태가 활성화되면 수납·포지션 변경 없이 거부한다.
-// Router의 단일 청산 호출은 압류 상태를 남기지 않으므로 테스트에서만 내부 상태를 설정한다.
-#[test]
-fn seizure_in_progress_rejects_repayment() {
-    let f = F::new();
-    f.open();
-    f.e.ledger().set_timestamp(f.maturity);
-    f.e.as_contract(&f.market, || {
-        f.e.storage()
-            .temporary()
-            .set(&Key::Seizing(f.id.clone()), &true)
-    });
-    assert_eq!(
-        f.client().try_repay(&f.id, &f.holder, &f.holder),
-        Err(Ok(Error::SeizureInProgress.into()))
-    );
-    assert_eq!(f.client().debtOf(&f.id, &f.holder), 9090);
-    assert_eq!(f.mock().accounting(), (9000, 0, 9090));
 }
 
 // [건전성 경계] 정확한 동률은 거부하고, 소수 인정액과 i128 최대 금액도 내림·오버플로 없이 비교한다.

@@ -6,7 +6,6 @@ use soroban_sdk::{contracttype, panic_with_error, Address, Env, U256};
 pub(crate) enum Key {
     Factory,
     Market(Address),
-    Seizing(Address),
 }
 
 #[contracttype]
@@ -14,7 +13,6 @@ pub(crate) enum Key {
 pub(crate) struct Loan {
     pub position: Position,
     pub principal_times_start: U256,
-    pub last_draw: u64,
 }
 
 #[contracttype]
