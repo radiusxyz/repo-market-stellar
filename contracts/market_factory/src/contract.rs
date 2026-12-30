@@ -327,6 +327,20 @@ impl MarketFactory {
         // 담보 SAC 보유 승인은 요구하지 않으며, 실제 담보 수령 시 별도로 검사한다.
         // 중지 여부와 대여자의 현금 자격을 Registry에서 함께 검사한다.
         r.can_lend(&params.lender, &params.asset);
+        // [117: InvalidRecipient] 수수료 전송이 실패하면 상환·청산 전체가 취소되므로, 수수료가 있으면
+        // 수령자가 이 현금 SAC를 받을 수 있는지(신뢰선·발행자 승인) 생성 시점에 확인한다.
+        // 대여자와 같은 현금 보유 검사를 쓴다. 생성 이후의 신뢰선 제거나 동결은 막지 못한다.
+        if policy.fee_bps > 0 {
+            let recipient = policy
+                .fee_recipient
+                .clone()
+                .unwrap_or_else(|| panic_with_error!(&e, Error::InvalidConfig));
+            require(
+                &e,
+                r.is_lender_eligible(&recipient, &params.asset),
+                Error::InvalidRecipient,
+            );
+        }
         // 지정 차입자는 생성 시에도 담보 자격을 확인한다. None이면 생략한다.
         // 이미 확인한 기초 SAC를 전달해 Registry → Factory 재진입을 피한다.
         if let Some(borrower) = &params.designated_borrower {

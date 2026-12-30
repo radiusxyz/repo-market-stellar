@@ -754,21 +754,17 @@ fn testnet_terms_replayed_locally_at_exact_maturity() {
     assert_eq!(m.try_repay(&f.a, &f.a), Err(Ok(Error::NoDebt.into())));
 }
 
-// 현금 신뢰선이 없는 G 계정을 수령자로 고정한 경우를 재현함.
+// 생성 때는 현금을 받을 수 있던 수령자가 이후 발행자 승인을 잃은 경우를 재현함.
+// 처음부터 받을 수 없는 수령자는 Factory가 마켓 생성 단계에서 거부함.
 // 정책 변경은 이미 생성된 마켓을 구제하지 못하며, 같은 엔진의 다른 마켓은 독립적으로 정산함.
 #[test]
-fn missing_fee_trustline_blocks_only_the_market_with_that_recipient() {
+fn revoked_fee_recipient_blocks_only_the_market_with_that_recipient() {
     use radius_repo_router::BatchAction::Repay;
 
     let f = F::wasm();
     f.open();
-    // 다른 자산의 발행 계정은 원장에 존재하지만 이 현금 자산의 신뢰선은 없음
-    let recipient =
-        f.e.register_stellar_asset_contract_v2(f.admin.clone())
-            .issuer()
-            .address();
+    let recipient = f.third.clone();
     let cash = token::Client::new(&f.e, &f.cash);
-    assert!(cash.try_transfer(&f.a, &recipient, &1).is_err());
     let pc = radius_protocol_config::ProtocolConfigClient::new(&f.e, &f.protocol_config);
     pc.set_fee(&1000, &Some(recipient.clone()));
     let terms = f.market().config().params;
@@ -780,6 +776,8 @@ fn missing_fee_trustline_blocks_only_the_market_with_that_recipient() {
     let router = RepoRouterClient::new(&f.e, &f.router);
     router.open(&f.a, &id, &10000, &10000, &9000, &terms.maturity);
     f.e.ledger().set_timestamp(terms.maturity);
+    token::StellarAssetClient::new(&f.e, &f.cash).set_authorized(&recipient, &false);
+    assert!(cash.try_transfer(&f.a, &recipient, &1).is_err());
     let before = (cash.balance(&f.a), cash.balance(&lv), v.available_cash());
     assert!(market.try_repay(&f.a, &f.a).is_err());
     assert!(f.e.events().all().events().is_empty());
