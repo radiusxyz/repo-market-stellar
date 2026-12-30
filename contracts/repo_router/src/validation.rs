@@ -43,11 +43,66 @@ pub(crate) fn config(
 pub(crate) fn can_borrow(e: &Env, holder: &Address, collateral: &Address) {
     RegistryClient::new(e, &addr(e, Key::Registry)).can_borrow(holder, collateral);
 }
-// 최종 검사에서 이번 거래로 현금을 받은 기초 담보 볼트와 차입자의 자격만 다시 확인함
-pub(crate) fn check_draw(e: &Env, holder: &Address, vault: &Address, collateral: &Address) {
+// 신규·추가 차입만 검사함. 모든 볼트 호출이 돌아온 뒤 등록된 지분의 출처를 한 단계씩 조회함.
+pub(crate) fn check_draw(
+    e: &Env,
+    holder: &Address,
+    vault: &Address,
+    collateral: &Address,
+    lower: Option<Address>,
+) {
     let registry = addr(e, Key::Registry);
     RegistryClient::new(e, &registry).can_borrow(holder, collateral);
-    require_vault_authorized(e, &registry, vault, collateral);
+    let Some(mut market) = lower else {
+        return require_vault_authorized(e, &registry, vault, collateral);
+    };
+    let mut share = collateral.clone();
+    // 전체 최대 3단계. 현재 마켓의 한도는 check_markets가 이미 확인함.
+    for max_depth in [2, 1] {
+        let (config, record) = verified_market(e, &market);
+        let lv = LendingClient::new(e, &share);
+        require(
+            e,
+            record.lending_vault == share
+                && lv.market() == market
+                && lv.engine() == record.engine
+                && (1..=max_depth).contains(&record.depth)
+                && config.params.collateral_market.is_some() == (record.depth > 1),
+            Error::InvalidConfig,
+        );
+        let engine = MarketClient::new(e, &record.engine);
+        let debt = lv.outstanding();
+        let borrower = engine.borrower(&market);
+        // 현금만 남은 지분은 더 내려가지 않음. 조회 실패나 장부 불일치는 무채무로 간주하지 않음.
+        if debt == 0 {
+            if let Some(who) = borrower {
+                require(
+                    e,
+                    engine.position(&market, &who).is_none() && lv.position_due(&who) == 0,
+                    Error::MissingState,
+                );
+            }
+            return;
+        }
+        let who =
+            borrower.unwrap_or_else(|| soroban_sdk::panic_with_error!(e, Error::MissingState));
+        let health = engine.position_health(&market, &who);
+        require(
+            e,
+            debt > 0 && health.status.due == debt && lv.position_due(&who) == debt,
+            Error::MissingState,
+        );
+        require(e, health.below_borrow_limit, Error::Undercollateralized);
+        share = record.collateral;
+        match config.params.collateral_market {
+            Some(next) => market = next,
+            None => {
+                let base = holder_vault(e, &who, &share);
+                return require_vault_authorized(e, &registry, &base, &share);
+            }
+        }
+    }
+    soroban_sdk::panic_with_error!(e, Error::Depth)
 }
 
 // Exit and cure operations must remain usable while openings are paused.

@@ -107,7 +107,7 @@ impl RepoRouter {
         );
         let mut touched: Map<Address, bool> = Map::new(&e);
         // 공유 볼트는 한 번만 검사함. 상환·인출만 한 볼트를 진입 검사에 포함하지 않음
-        let mut draws: Map<Address, Address> = Map::new(&e);
+        let mut draws: Map<Address, (Address, Option<Address>)> = Map::new(&e);
         let mut vaults: Vec<Address> = Vec::new(&e);
         let mut locked: Vec<Address> = Vec::new(&e);
         let mut strict = false;
@@ -167,9 +167,7 @@ impl RepoRouter {
                     can_borrow(&e, &holder, &c.params.collateral);
                     require(&e, maturity == c.params.maturity, Error::Maturity);
                     mc.open_position(&market, &holder, &vc.allocation(&market), &principal);
-                    if c.params.collateral_market.is_none() {
-                        draws.set(v, c.params.collateral);
-                    }
+                    draws.set(v, (c.params.collateral, c.params.collateral_market));
                     touched.set(market.clone(), true);
                 }
                 BatchAction::Repay(_) => {
@@ -193,8 +191,8 @@ impl RepoRouter {
         // 상환·보충만 하는 거래는 가격 장애나 남은 담보 부족으로 막지 않는다.
         if strict {
             check_markets(&e, &holder, &touched);
-            for (vault, collateral) in draws.iter() {
-                check_draw(&e, &holder, &vault, &collateral);
+            for (vault, (collateral, lower)) in draws.iter() {
+                check_draw(&e, &holder, &vault, &collateral, lower);
             }
         }
     }
@@ -253,9 +251,13 @@ impl RepoRouter {
         vc.sync_balance();
         collect_markets(&e, &v, &mut touched);
         check_markets(&e, &holder, &touched);
-        if c.params.collateral_market.is_none() {
-            check_draw(&e, &holder, &v, &c.params.collateral);
-        }
+        check_draw(
+            &e,
+            &holder,
+            &v,
+            &c.params.collateral,
+            c.params.collateral_market,
+        );
     }
     // 보유자 승인으로 담보를 보충한다. 만기 후에도 가격 검사 없이 일부 부족을 허용한다.
     // 신규 개시 pause는 이 경로를 막지 않지만 실제 토큰 전송에는 SAC 제한이 적용된다.

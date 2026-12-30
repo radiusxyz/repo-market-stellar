@@ -2454,7 +2454,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
     </details>
     <button type="button" class="wt-common" aria-controls="implementation-panel">v0.0.3　→　외부 자산 승인·예치 및 KYC/KYB</button>
   </section>
-  <section class="t1" id="chain-guide" hidden aria-label="재담보 조회·판정과 향후 검토 항목" tabindex="-1"></section>
+  <section class="t1" id="chain-guide" hidden aria-label="재담보 조회·판정과 검증 결과" tabindex="-1"></section>
   <div class="sr-only" aria-live="polite" id="rs-active"></div>
 </div>
 <style>
@@ -3535,8 +3535,8 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
   #chain-guide .cg-row{position:relative;margin:12px 0 16px}
   #chain-guide .cg-row strong{position:absolute;left:-26px;top:-3px;font-size:16px}
   #chain-guide .cg-row span{font-size:12px}
-  #chain-guide .cg-track{position:relative;background:linear-gradient(90deg,var(--t1-ok) var(--limit),var(--viz-series-2) var(--limit) 75%,var(--cg-stop) 75%);height:15px;border-radius:4px;margin-bottom:6px}
-  #chain-guide .cg-track:before{content:'';position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(25% - 1px),var(--background) calc(25% - 1px) 25%);opacity:.6}
+  #chain-guide .cg-track{position:relative;background:linear-gradient(90deg,var(--t1-ok) var(--limit),var(--viz-series-2) var(--limit) 83.3333%,var(--cg-stop) 83.3333%);height:15px;border-radius:4px;margin-bottom:6px}
+  #chain-guide .cg-track:before{content:'';position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(16.6667% - 1px),var(--background) calc(16.6667% - 1px) 16.6667%);opacity:.6}
   #chain-guide .cg-track i{position:absolute;width:14px;height:14px;left:var(--point);top:50%;transform:translate(-50%,-50%) rotate(45deg);background:var(--foreground);border:2px solid var(--background);border-radius:2px}
   #chain-guide .cg-bypass .cg-track{background:var(--rs-border)}
   #chain-guide .cg-bypass i{display:none}
@@ -5789,28 +5789,27 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
       '<div><h5>✓ 로컬 실행 검증</h5>'+liquidationWork.map(item).join('')+'</div></div></section>'
   }
 
-  // #77은 정책 설계가 끝날 때까지 트랜치 및 v0.0.2 집계와 분리함
-  // 기존 R01~R10 번호를 유지하고 구현·정책·추가 검증을 분리함
+  // R01~R12는 재담보 탭에 따로 집계함
   const chainCases=[
-    ['우선 수정','diff',[
-      ['R05','하위 한도 도달 시 상위 차입 차단',77,'RepoMarket은 하위 담보 가치를 지분 평가에 반영함. 하위 마켓의 below_borrow_limit 결과는 상위 차입 조건에 쓰지 않음','C의 한도는 여유 있게 두고 A만, B만, 양쪽 모두 P2가 차입 한도에 도달하거나 초과하도록 설정함','미상환 하위 마켓 중 하나라도 P2 ≥ 담보 가치 × 차입 LTV이면 상위 최초·추가 차입을 거절함. 차입 차단만으로 청산하지 않음'],
-      ['R07','기초 담보 볼트의 SAC 승인 재검사',77,'직접 WTGXX를 맡긴 마켓에서는 볼트 승인을 확인함. 지분 차입 시 차입자의 자격과 기초 볼트의 승인은 별개임','지갑 승인과 NAV는 유지하고 A의 CollateralVault 승인만 철회함. B·C의 신규 차입과 추가 예치 없는 차입을 시도하고 승인 조회 실패도 재현함','A에 채무가 있으면 승인 철회·조회 실패 시 지급을 막고 복원 후 다시 판정함. 채무가 0인 단계의 검사 범위도 명시함'],
-      ['R08','단일 개설과 배치에 같은 최종 검사 적용',77,'RepoRouter는 볼트 호출이 끝난 뒤 관련 마켓을 검사함. 지분 차입 시 하위 채무와 기초 볼트 승인을 함께 재검사하는 경로가 필요함','open과 batch 모두에서 하위 상태가 최종 검사에 실패하도록 구성함. 같은 배치의 미확정 상태를 상위 차입에 사용하는 경우도 시험함','모든 볼트 호출이 반환된 뒤 최종 상태로 판정함. 실패 시 해당 거래의 지급·할당·채무·차입자 지정이 모두 원복되고 이전 거래는 유지됨']
+    ["차입 승인과 원복","ok",[
+      ["R05", "하위 차입 한도 도달 시 상위 차입 거절", 77, "C에 여유가 있어도 채무가 남은 B·A의 한도를 각각 확인함", "A만, B만, 두 마켓 모두 한도를 위반한 상태에서 최초·추가 차입을 시도함", "하위 P2 ≥ 담보 평가액 × 차입 LTV이면 거절함. 차입 차단만으로 청산하지 않음"],
+      ["R07", "기초 담보 볼트의 SAC 승인 재검사", 77, "지분을 발행한 마켓을 따라가 기초 담보를 보유한 볼트의 승인을 확인함", "지갑 승인을 유지하고 A 볼트만 동결함. 승인 조회 실패도 별도로 재현함", "B·C 모두 거절됨. 승인 복원 후 다른 조건이 유효하면 차입 가능함"],
+      ["R08", "단일 개설과 배치의 최종 검사", 77, "모든 볼트 호출이 끝난 뒤 차입이 발생한 볼트를 검사함", "open과 batch에서 최초·추가 차입을 실패시킴. C 차입 뒤 같은 배치에서 A를 보충한 경우도 비교함", "보충이 충분하면 성공함. 부족하면 지갑과 볼트 잔액, 채무, 할당, 차입자 지정이 거래 이전과 같음"],
+      ["R06", "정상 무채무와 조회 실패 구분", 77, "채무가 0이고 장부에 모순이 없으면 해당 단계의 가용 현금만 평가함", "무채무, 차입자 누락, 채무 불일치, 승인·가격 조회 실패를 구분함", "정상 무채무에서만 조회를 종료함. 필요한 기록이 없거나 다르면 지급을 거절함"]
     ]],
-    ['정책 결정','review',[
-      ['R01','단계별 차입 LTV 간격 확정',85,'MarketFactory는 단계별 상한과 직전 마켓보다 낮은 차입 LTV를 요구함. 간격은 고정돼 있지 않음','92·91·90%와 92·88·84%를 같은 현금·지분 비율로 비교함. 가격 급락, 회수 지연, 매각 비용을 반영함','단계별 허용 손실과 차입 가능액을 기록하고 기초 한도 92%와 차감 폭을 결정함. 4%p는 검토안이며 LLTV와 구분함'],
-      ['R10','여러 마켓이 동시에 부실할 때 정산 순서 결정',89,'C → B → A는 조회 순서임. C 청산 후에도 A·B의 채무가 유지되는 사례는 검증됨','A와 C가 동시에 부실할 때 A 우선과 C 우선을 비교함. 만기 상환 선행, 일부 환매 후 실패, 같은 요청 재실행도 시험함','순서별 수령액·잔여 지분·손실 부담을 대조함. 먼저 정산된 채무나 이미 회수한 현금을 다시 청구하지 못하도록 규칙을 확정함']
+    ["한도와 손실 전파","ok",[
+      ["R01", "단계별 차입 LTV 비교", 85, "모의 Testnet에 기존 파일럿 한도 92%·85%·78%를 사용함. 간격은 마켓 생성 조건에 따름", "LLTV 95%, 각 한도보다 1bp 낮은 P2, 담보 평가액 15% 하락을 가정해 1·4·7%p 간격을 비교함", "1·4%p에서는 세 단계, 7%p에서는 A·B만 LLTV를 초과함. 기존 마켓 조건은 유지됨. 실자산 운용 한도는 이번 비교 범위 밖임"],
+      ["R02", "차입 중단과 담보 부족 청산의 경계", 77, "현금 소수점 7자리와 지분 13자리를 사용하고 중간 반올림 없이 비교함", "P2를 9,200 또는 9,500 최소 단위로 고정하고 담보 평가액을 10,001 → 10,000 → 9,999로 바꿈", "한도와 같으면 차입 거절. LLTV와 같으면 담보 부족 청산 불가. LLTV 초과 시에만 해당 사유가 성립함"],
+      ["R03", "가격 하락과 클로백 비교", 86, "가격 하락은 평가액을, 클로백은 보유 수량을 바꿈", "자유 담보 500을 먼저 회수한 다음 할당을 절반으로 줄여 50% 가격 하락과 비교함. 하위 현금 보유량도 바꿈", "회수 가능액이 같을 때 각 단계 평가액이 일치함. 하위 현금이 많으면 상위 지분 가치 하락이 완화됨"],
+      ["R09", "담보 보충과 상환 후 재검사", 77, "신규·추가 차입 시 한도와 승인을 검사하며 보충·상환만 하는 거래에는 이 검사를 적용하지 않음", "신규 개설 중지 중 보충한 뒤 재개함. 별도 Testnet에서 가격 0.97에 A의 담보를 3 WTGXX 보충함", "중지 해제와 한도 회복 후 C의 추가 차입에 성공함. 공통 만기부터는 하위 채무가 없어도 거절됨"]
     ]],
-    ['경계값·복구 검증','review',[
-      ['R02','차입 중단과 청산의 경계 구분',77,'현재 개별 마켓은 차입 한도와 같으면 차입을 거절하고 LLTV를 초과해야 담보 부족으로 판정함','7자리 현금과 13자리 지분을 사용해 하위 P2를 두 경계의 직전·동일·초과로 바꿈','중간 내림 없이 판정함. 하위 차입 한도에 정확히 도달한 경우에도 상위 차입이 차단되며 LLTV와 같을 때 담보 부족으로 청산되지 않음'],
-      ['R03','클로백과 가격 하락의 손실 전파 대조',86,'3단계 WASM 테스트에서 클로백 후 C의 담보 평가액이 10,000에서 6,550으로 하락하고 보충 후 10,000으로 회복됨','가격 하락과 발행자 회수를 따로 실행함. 자유 담보와 잠긴 할당, 하위 현금이 0·일부·충분한 경우를 조합함','클로백 손실은 자유 담보부터 차감함. 남은 손실만 할당에 비례 배분하고 현금·순채권·지분 평가에서 같은 손실을 두 번 반영하지 않음'],
-      ['R06','채무 0과 조회 실패 구분',77,'lower_value는 하위 볼트 채무가 0이면 현금만 반영함. 채무가 있는데 차입자가 없거나 장부가 다르면 오류로 처리함','정상 무채무, 차입자·포지션 누락, 장부 불일치, 계약 조회 실패, 필요한 가격의 만료를 각각 재현함','정상 무채무와 평가 불가를 구분함. 필요한 정보를 읽지 못하면 상위 신규·추가 차입을 거절함. 상환과 담보 보충 경로를 유지함'],
-      ['R09','담보 보충과 상환 후 차입 조건 재검사',77,'기초 담보 보충 후 지분 가치 회복은 확인됨. 새로운 하위 차입 제한도 해제되는지 추가 검증이 필요함','만기 전 일부·전액 보충과 만기 후 하위 상환을 분리함. 신규 개설 중지와 승인 복원도 조합함','만기 전에는 한도·승인이 회복되고 신규 개설이 허용돼야 차입 가능함. 공통 만기 이후에는 하위 채무가 0이 돼도 차입을 거절함']
+    ["청산과 환매","ok",[
+      ["R10", "동시 부실 시 정산 순서 비교", 89, "마켓별로 청산 직전에 다시 평가함. C → B → A는 건전성 조회 순서임", "같은 클로백 직후 A 우선과 C 우선을 별도로 실행하고 같은 청산을 재요청함", "A 먼저 정산 시 B·C가 회복돼 C 청산 거절. C 먼저 정산 시 B 현금 3,000을 회수하고 B 채무는 유지됨. 중복 정산은 거절됨"],
+      ["R11", "잠긴 담보와 청산 지급 지분 분리", 89, "청산인 지갑에서 사용 가능한 지분만 납부할 수 있음", "C 상환·인출을 한 배치로 처리함. 별도 B 청산에서 서명 누락, max_shares 부족과 정확한 한도를 시험함", "잠긴 지분은 사용할 수 없음. 반환 후 하위 현금 1,000과 지분 납부액 6,070으로 채무 7,070을 정산함"]
     ]],
-    ['정산·Testnet 검증','review',[
-      ['R04','호출 경로와 단계별 리소스 측정',86,'등록 지분의 발행 볼트·동일 현금·동일 만기·최대 3단계를 확인함. 상위 마켓이 하위 마켓을 직접 조회함','C → B → A 조회 중 잘못된 발행 볼트·순환 참조·4단계 연결을 시험함. 정상 경로는 깊이별로 비용을 측정함','잘못된 연결은 거절함. A → B → C로 결과가 반환되고 재진입이 없음. CPU·메모리·원장 읽기와 쓰기를 네트워크 한도와 대조함'],
-      ['R11','담보 지분과 청산 지급 지분 분리 검증',89,'하위 LendingVault의 담보 지분을 환매해 현금을 먼저 회수함. 현재 마켓의 지분과 현금을 섞어 납부하는 경로도 있음','유휴 현금이 없을 때 서명 누락, max_shares 0·경계값, 다른 채무에 잠긴 지분을 시험함. 같은 배치에서 먼저 상환해 지분을 푼 경우와 비교함','소유자가 승인한 가용 지분만 한도 내에서 소각함. 지분은 올림, 인정 현금은 내림함. 하위 회수액 + 지분 납부액 + 현금 납부액이 채무와 일치하고 수수료도 일치함'],
-      ['R12','공개 Testnet에서 2·3단계 재담보 검증',92,'기존 모의 Testnet에서 같은 담보 볼트를 공유한 두 마켓은 대여 지분으로 이어진 재담보 체인이 아님','트랜치 3에서 A의 대여 지분으로 B를, B의 지분으로 C를 개설함. 순차 상환·환매와 청산·가격 장애·전송 실패·중복 실행을 별도 사례로 시험함','각 단계별 배포 주소·거래 해시·지분·현금·채무·할당·수수료를 대조함. 실패 시 원복을 확인하고 시뮬레이션과 원장 확정 거래를 구분함']
+    ["자원과 공개 Testnet","ok",[
+      ["R04", "호출 경로와 자원 사용량", 86, "같은 엔진에서 하위 담보 가치를 내부 계산하고 Router가 각 마켓을 순차 확인함", "발행 볼트 불일치, 순환, 4단계 연결을 거절함. 성공한 1~3단계 차입의 자원을 측정함", "모의 Testnet 만기 체인의 C 개설 실측은 명령 82,095,623개(20.5%), 메모리 22,667,520바이트(54.0%). 읽기·쓰기 모두 Testnet 한도 이내임"],
+      ["R12", "공개 Testnet의 3단계 개설부터 정산까지", 92, "공유 앱과 분리한 모의 USDC·WTGXX 배포에서 만기용과 청산용 체인을 각각 생성함", "A 지분으로 B를, B 지분으로 C를 개설함. 가격 오류와 중복 실행은 시뮬레이션함. 수수료 전송 실패는 거래를 제출해 확인함", "만기 상환과 클로백 후 청산에서 각각 최종 환매를 완료함. 여섯 마켓 모두 채무·할당·대여 지분·볼트 현금이 0임"]
     ]]
   ]
   const chainCount=chainCases.reduce((sum,[,,rows])=>sum+rows.length,0)
@@ -5826,10 +5825,10 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
     ['마켓 B · 지윤의 재담보','마켓 A의 대여자였던 지윤이 이번에는 차입자입니다. A 지분 10,000개를 맡기고 현우가 공급한 현금에서 8,000 USDC를 빌립니다.'],
     ['마켓 C · 현우의 재담보','현우가 B 지분 10,000개를 맡기고 수진이 공급한 현금에서 7,000 USDC를 빌립니다. 민수의 WTGXX는 여전히 A의 담보 볼트에 있습니다.'],
     ['만기 상환과 환매','민수가 A를 상환해도 지윤의 A 지분 일부는 B에 잠겨 있습니다. 지윤이 B를 상환하고 지분을 인출해야 전량 환매할 수 있습니다.'],
-    ['하위 마켓 조회','현재는 지분 가치를 계산합니다. 검토안에서는 C에서 차입할 때 B와 A의 차입 한도와 기초 담보 볼트의 승인까지 확인합니다.'],
+    ['하위 마켓 조회','C에서 차입할 때 지분 가치와 함께 B와 A의 차입 한도와 기초 담보 볼트의 승인까지 확인합니다.'],
     ['차입 한도 판정','차입 한도에 도달하면 새 차입을 거절합니다. 담보 부족으로 청산할 수 있는지는 별도 임계값인 LLTV를 초과했는지로 판단합니다.'],
-    ['담보 하락과 지분 가치','기초 담보 가격이 하락해도 채권을 전액 회수할 수 있으면 지분 평가액은 유지됩니다. 아래에서 두 가지 LTV 간격을 비교할 수 있습니다.'],
-    ['Future TODO','다음 검토 과제는 하위 마켓의 차입 한도와 기초 볼트 승인을 확인하고, 단일 거래와 배치에 같은 기준을 적용하는 것입니다.']
+    ['담보 하락과 지분 가치','기초 담보 가격이 하락해도 채권을 전액 회수할 수 있으면 지분 평가액은 유지됩니다. 아래에서 세 가지 LTV 간격을 비교할 수 있습니다.'],
+    ['재담보 검증 결과','단일 거래와 배치에 같은 기준을 적용했습니다. 공개 Testnet에서는 세 마켓을 연결해 만기 상환과 청산을 각각 검증했습니다.']
   ]
   // 목차, 발표 제목과 설명, 표시할 원본 영역을 함께 관리함
   // seq의 두 숫자는 해당 장면에서 보여 줄 시퀀스 행 번호임
@@ -6914,7 +6913,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
     chainGuide.focus({preventScroll:true})
     chainGuide.scrollIntoView({block:'start'})
   }
-  const chainLimits={1:[92,91,90],4:[92,88,84]}
+  const chainLimits={1:[92,91,90],4:[92,88,84],7:[92,85,78]}
   const chainLink=`<div class="cg-link" aria-hidden="true"><span>조회</span><span>반환</span></div>`
   // 3단계 WASM 통합 테스트의 수량 비율을 사용함. 후속 정책 비교의 P2 입력은 별도임
   const chainPeople=['민수','지윤','현우','수진']
@@ -6941,7 +6940,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
         ${['① A · WTGXX 담보','② B · 지윤의 재담보','③ C · 현우의 재담보','④ 만기 · 상환과 환매'].map((t,i)=>`<button type="button" aria-controls="cw-stage" data-walk="${i}">${t}</button>`).join('')}
       </div>
       <div id="cw-stage" aria-live="polite" aria-atomic="true"></div>
-      <div class="cw-todos"><b>Future TODO</b><div></div></div>
+      <div class="cw-todos"><b>관련 검증</b><div></div></div>
       <p class="cg-note">모의 자산으로 실행한 <a href="../../tests/src/vault_connector/wasm_scenarios.rs" target="_blank" rel="noopener">WASM 테스트 ↗</a>의 수량을 읽기 쉽게 1,000만 배로 확대함. 예를 들어 현금 최소 단위 9,000은 실제 0.0009000 USDC임. 지분은 13자리이며 처음 예치할 때 현금 1개당 1개를 받는 사례임</p>
     </section>`
   }
@@ -7010,36 +7009,37 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
       <small>${i+1}단계 · ${asset}</small><strong>마켓 ${'ABC'[i]}</strong>
       <span class="cg-reading"></span><b></b></div>`
     return `<section class="cg-diagram" aria-labelledby="cg-title">
-      <div class="rs-caption">04　/　별도 판정 예시　·　#77 검토안</div>
+      <div class="rs-caption">04　/　별도 판정 예시　·　#77 차입 검사</div>
       <h3 id="cg-title">현우가 마켓 C에서 차입할 때 어디까지 확인할까?</h3>
       <p>앞의 개설 사례와 별도로 가정한 만기 상환액(P2)을 사용함. 현우가 맡길 B 지분을 평가하려고 C → B → A 순으로 미상환 채무가 있는 단계까지 조회함</p>
       <div class="cg-options" role="group" aria-label="하위 마켓 상태">
-        ${[['ok','정상'],['limit','A 한도 도달'],['sac','A 볼트 승인 철회'],['empty','B 채무 0'],['error','B 조회 실패']].map(([key,title])=>`<button type="button" data-case="${key}" aria-pressed="${key==='ok'}">${title}</button>`).join('')}
+        ${[['ok','정상'],['limit','A 한도 도달'],['bLimit','B 한도 도달'],['sac','A 볼트 승인 철회'],['empty','B 채무 0'],['error','B 조회 실패']].map(([key,title])=>`<button type="button" data-case="${key}" aria-pressed="${key==='ok'}">${title}</button>`).join('')}
       </div>
       <div class="cg-flow" role="group" aria-label="C에서 B, A 순으로 조회하고 A에서 B, C 순으로 결과를 반환함">
         ${node(2,'B 대여 지분')}${chainLink}${node(1,'A 대여 지분')}${chainLink}${node(0,'WTGXX')}
       </div>
       <div class="cg-verdict" role="status" aria-atomic="true"><strong></strong><span></span></div>
-      <p class="cg-note"><b>현재 구현</b>　하위 지분 가치를 계산하고 C 자체의 한도를 검사함. <b>#77 검토안</b>　하위 마켓의 차입 한도와 기초 볼트의 SAC 승인도 차입 조건에 포함함. 화살표는 조회와 반환을 표시하며 청산 순서는 별도로 결정함</p>
+      <p class="cg-note"><b>현재 구현</b>　C의 한도와 채무가 남은 B·A의 한도를 각각 검사함. A까지 도달하면 기초 볼트의 SAC 승인도 확인함. <b>청산</b>　조회 순서와 무관하게 각 마켓의 최신 상태로 다시 판정함</p>
     </section>
     <section class="cg-diagram" aria-labelledby="cg-ltv">
       <div class="rs-caption">05　/　차입 한도　·　정책 비교</div>
       <h3 id="cg-ltv">단계별 차입 한도와 청산 기준</h3>
-      <p>각 마켓의 담보 평가액을 10,000 USDC로 가정함. 만기 상환액(P2)을 차입 한도와 비교함. 간격은 두 가지 예시로 바꿔 볼 수 있음</p>
+      <p>각 마켓의 담보 평가액을 10,000 USDC로 가정함. 만기 상환액(P2)을 차입 한도와 비교함. 첫 화면은 모의 Testnet의 7%p 간격임. 비교를 위해 4%p와 1%p를 선택할 수 있음</p>
       <div class="cg-options" role="group" aria-label="단계별 차입 LTV 간격">
-        <button type="button" data-gap="4" aria-pressed="true">4%p 간격　92 → 88 → 84%</button>
+        <button type="button" data-gap="7" aria-pressed="true">파일럿　92 → 85 → 78%</button>
+        <button type="button" data-gap="4" aria-pressed="false">4%p 간격　92 → 88 → 84%</button>
         <button type="button" data-gap="1" aria-pressed="false">1%p 간격　92 → 91 → 90%</button>
       </div>
       <div class="cg-slider"><label for="cg-debt">C의 차입 후 P2　<output for="cg-debt"></output></label>
-        <input id="cg-debt" type="range" min="8000" max="10000" step="10" value="8200">
+        <input id="cg-debt" type="range" min="7000" max="10000" step="10" value="7600">
         <div class="cg-options" role="group" aria-label="C 경계값 선택">
-          <button type="button" data-value="8200">8,200</button><button type="button" data-value="limit">한도 일치</button>
+          <button type="button" data-value="7600">7,600</button><button type="button" data-value="limit">한도 일치</button>
           <button type="button" data-value="9500">LLTV 일치</button><button type="button" data-value="9510">LLTV 초과</button>
         </div>
       </div>
       <div class="cg-key"><span>차입 한도 미만</span><span>신규·추가 차입 차단</span><span>LLTV 초과</span><span>현재 또는 요청 후 P2</span></div>
-      <div class="cg-chart" role="group" aria-label="담보 대비 P2 비율 80%부터 100%까지 확대">
-        <div class="cg-axis" aria-hidden="true"><span>80%</span><span>85%</span><span>90%</span><span>95%</span><span>100%</span></div>
+      <div class="cg-chart" role="group" aria-label="담보 대비 P2 비율 70%부터 100%까지 확대">
+        <div class="cg-axis" aria-hidden="true"><span>70%</span><span>75%</span><span>80%</span><span>85%</span><span>90%</span><span>95%</span><span>100%</span></div>
         ${[0,1,2].map(i=>`<div class="cg-row"><strong>${'ABC'[i]}</strong><div class="cg-track" aria-hidden="true"><i></i></div><span></span></div>`).join('')}
       </div>
       <p class="cg-note">P2가 한도와 같으면 차입을 거절함. 담보 부족 기준은 P2가 LLTV 95%를 <b>초과</b>할 때임. 거절된 C 요청에는 채무가 생기지 않으며 청산도 실행되지 않음</p>
@@ -7050,10 +7050,10 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
     const find=q=>chainGuide.querySelector(q)
     const amount=n=>n.toLocaleString('en-US')
     const debt=find('#cg-debt')
-    let scenario='ok',gap=4
+    let scenario='ok',gap=7
     function render(){
       const limits=chainLimits[gap].map(n=>100*n)
-      const values=[scenario==='limit'?limits[0]:9000,8600,Number(debt.value)]
+      const values=[scenario==='limit'?limits[0]:9000,scenario==='bLimit'?limits[1]:8300,Number(debt.value)]
       const skip=scenario==='empty'||scenario==='error'
       const missing=scenario==='error'
       const suspended=scenario==='sac'
@@ -7077,8 +7077,8 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
         node.querySelector('.cg-reading').textContent=bypass?(i===0?'B에서 종료':missing?'채무 미확인':'미상환 채무 없음'):
           'P2 '+amount(n)+' / 한도 '+amount(limits[i])
         node.querySelector('b').textContent=reason
-        bar.style.setProperty('--limit',(limits[i]-8000)/20+'%')
-        bar.style.setProperty('--point',(n-8000)/20+'%')
+        bar.style.setProperty('--limit',(limits[i]-7000)/30+'%')
+        bar.style.setProperty('--point',(n-7000)/30+'%')
         bar.classList.toggle('cg-bypass',bypass)
         bar.querySelector('span').textContent=bypass?reason:'P2 '+pct(n)+'　/　한도 '+pct(limits[i])+'　·　'+reason
       }
@@ -7086,6 +7086,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
       if(missing)reasons.push('B의 채무를 확인할 수 없어 지분 평가를 중단함')
       if(suspended)reasons.push('A의 WTGXX 담보 볼트 승인이 철회됨')
       if(scenario==='limit')reasons.push('A의 P2가 한도와 같음')
+      if(scenario==='bLimit')reasons.push('B의 P2가 한도와 같음')
       if(values[2]>=limits[2])reasons.push('C의 요청 후 P2가 한도 이상임')
       const result=reasons.length?'C 차입 거절':'C 차입 가능'
       const detail=reasons.join(' · ')||(skip?'B의 채무가 0이므로 A 조회를 생략하고 B의 가용 현금으로 평가함':'A·B·C의 P2가 각각 한도 미만이고 A 볼트의 승인이 유효함')
@@ -7093,7 +7094,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
       verdict.classList.toggle('cg-warn',!!reasons.length)
       verdict.querySelector('strong').textContent=result
       verdict.querySelector('span').textContent=detail
-      find('.cg-conclusion').textContent='검토안 판정　'+result+'　·　'+detail
+      find('.cg-conclusion').textContent='차입 판정　'+result+'　·　'+detail
     }
     chainGuide.addEventListener('click',e=>{
       const button=e.target.closest('button[data-case],button[data-gap],button[data-value]')
@@ -7124,12 +7125,12 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
       <div class="liq-plan">
         <h5>차입 LTV 간격 비교 · LLTV 95% 가정</h5>
         <table aria-label="단계별 차입 한도와 청산 경계까지의 담보 가치 하락폭">
-          <thead><tr><th rowspan="2" scope="col">마켓</th><th colspan="2" scope="colgroup">비교안 1%p</th><th colspan="2" scope="colgroup">검토안 4%p</th></tr>
+          <thead><tr><th rowspan="2" scope="col">마켓</th><th colspan="2" scope="colgroup">비교안 1%p</th><th colspan="2" scope="colgroup">비교안 4%p</th></tr>
           <tr><th scope="col">한도</th><th scope="col">하락폭</th><th scope="col">한도</th><th scope="col">하락폭</th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
         <p>하락폭 ≈ 1 − 차입 LTV ÷ LLTV로 계산함. P2가 차입 한도 직전일 때 청산 경계까지의 담보 가치 하락률임. LLTV를 초과하면 담보 부족으로 판정함</p>
-        <p>4%p 안은 B·C의 여유를 늘리지만 A의 여유는 그대로임. 현금과 지분 비중이 달라 세 한도의 곱으로는 전체 차입 한도를 알 수 없음</p>
+        <p><b>파일럿 7%p</b>　A 92% · B 85% · C 78%에서 청산 경계까지의 하락폭은 각각 3.16% · 10.53% · 17.89%임. 현금과 지분 비중이 달라 세 한도의 곱으로는 전체 차입 한도를 알 수 없음</p>
         <div class="chain-stress">
           <label for="chain-shock">각 마켓의 담보 가치 하락 가정 <output for="chain-shock"></output></label>
           <input id="chain-shock" type="range" min="0" max="20" step="0.5" value="6">
@@ -7144,18 +7145,27 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
   function chainFuture(){
     const groups=chainCases.map(([name,tone,rows])=>'<div><h5>'+esc(name)+'<span>'+rows.length+'건</span></h5>'+rows.map(([code,title,issue,current,test,goal])=>
       `<details data-criterion="chain-${code}"><summary><b style="--tone:var(--t1-${tone})">${code}</b><span>${esc(title)}</span></summary>
-        <dl class="t1-case"><dt>현재 동작</dt><dd>${esc(current)}</dd><dt>수정·검증 방법</dt><dd>${esc(test)}</dd><dt>완료 기준</dt><dd>${esc(goal)}</dd></dl>
+        <dl class="t1-case"><dt>현재 동작</dt><dd>${esc(current)}</dd><dt>검증 방법</dt><dd>${esc(test)}</dd><dt>검증 결과</dt><dd>${esc(goal)}</dd></dl>
         <div class="t1-links"><a href="${t1Repo}issues/${issue}" target="_blank" rel="noopener noreferrer">관련 이슈 #${issue} ↗</a></div></details>`
     ).join('')+'</div>').join('')
     return `<section class="t1-group chain-future">
-      <h4><strong id="chain-title">재담보 · Future TODO</strong><span>후속 작업 ${chainCount}건</span></h4>
+      <h4><strong id="chain-title">재담보 · 구현 및 검증</strong><span>✓ 확인 ${chainCount}건</span></h4>
       <div class="t1-guide"><span><a href="${t1Repo}issues/77" target="_blank" rel="noopener noreferrer">#77 하위 마켓 건전성 검사 ↗</a>　v0.0.2 만기 검증과 별도 관리함</span>
       <button type="button" class="t1-toggle cw-back">거래 예시로 돌아가기 ↑</button>
       <button type="button" class="t1-toggle" aria-describedby="chain-title" aria-expanded="false">모두 펼치기</button></div>
-      <div class="t1-jobs">${groups}</div></section>`
+      <div class="t1-jobs">${groups}</div><div class="liq-plan chain-evidence"><h5>공개 Stellar Testnet · 모의 USDC와 WTGXX · 2026-12-30</h5>
+      <p><b>만기 체인</b>　A는 100 WTGXX, B는 A 지분 90개, C는 B 지분 75개를 잠그고 각각 90·75·57 USDC를 차입함. A의 가격이 0.97로 내려가자 C 추가 차입이 거절됨. A에 3 WTGXX 보충 후 C에서 0.001 USDC를 추가 차입함</p>
+      <p><b>청산 체인</b>　별도 세 마켓에서 60 WTGXX를 클로백함. 세 마켓의 담보 평가액이 각각 약 40 USDC로 하락함. C → B → A 순서로 다시 평가해 청산한 뒤 전량 환매함. 테스트 청산인이 부족분까지 납부했으므로 실제 청산 참여를 보장하지 않음</p>
+      <p>승인·가격·한도 오류와 중복 요청은 RPC 시뮬레이션으로 확인함. 수수료 지급 실패는 실제 실패 거래 전후의 장부를 대조함. 아래 링크에서 원장에 기록된 거래를 확인할 수 있음</p>
+      <div class="t1-links"><b>① 만기 체인 개설</b> <a target="_blank" rel="noopener" href="https://horizon-testnet.stellar.org/transactions/2bcb8aa3a6c55618b168f5890b8c9769cae2414f8921465b180e5c0b991df525">A ↗</a> <a target="_blank" rel="noopener" href="https://horizon-testnet.stellar.org/transactions/7c7f86493bb2155b5203a2187b754bd926f4e2e0f57488407b2d492b6dc62cc5">B ↗</a> <a target="_blank" rel="noopener" href="https://horizon-testnet.stellar.org/transactions/a572c04b132b8551e3adb34bd133793735475242cf282ab03307500f77d310df">C ↗</a></div>
+<div class="t1-links"><b>② 차입 조건 복구</b> <a target="_blank" rel="noopener" href="https://horizon-testnet.stellar.org/transactions/fd29a9c5f192010ba02d04597c3a8b4a39ab9e379d2376f0d5292b3437902b92">승인 철회 ↗</a> <a target="_blank" rel="noopener" href="https://horizon-testnet.stellar.org/transactions/f413aaa91164ba63bb186de4f3559b4b80fa0c7ae573bff65bb1cc7ac608cce9">승인 복원 ↗</a> <a target="_blank" rel="noopener" href="https://horizon-testnet.stellar.org/transactions/40517dd5ca138ab9a63340a4ce80fa4257d70476e5e210867bb672163fda2f0b">가격 0.97 ↗</a> <a target="_blank" rel="noopener" href="https://horizon-testnet.stellar.org/transactions/6cc4d440ac9f89df91ff7df12c5c47772896b0ba4a6e0e74c2413bd72d196ecd">담보 보충 ↗</a> <a target="_blank" rel="noopener" href="https://horizon-testnet.stellar.org/transactions/72e9ef12450904a93965431117d913b027d7a3638980955da64295fed1d02e07">추가 차입 ↗</a></div>
+<div class="t1-links"><b>③ 상환과 환매</b> <a target="_blank" rel="noopener" href="https://horizon-testnet.stellar.org/transactions/ba0a48c4b0ce9e03cb9a591821d2cc989555ccb5bb66d468a83860e3e8a194d5">실패 거래 ↗</a> <a target="_blank" rel="noopener" href="https://horizon-testnet.stellar.org/transactions/3c0839e46213174bfe9de2dcbdd758ae6e647743c3b0ccbda25787d5b98a242c">승인 복원 ↗</a> <a target="_blank" rel="noopener" href="https://horizon-testnet.stellar.org/transactions/1dcab9ac51696a2e4a8bbbd24d7e9a20fd5686cafef06abd763cf32399332e15">A 상환 ↗</a> <a target="_blank" rel="noopener" href="https://horizon-testnet.stellar.org/transactions/924a313c8da5d90600dbc594703422c9addcac640ddf08243cec71fed2abdefa">B 상환 ↗</a> <a target="_blank" rel="noopener" href="https://horizon-testnet.stellar.org/transactions/40606395c14623d5f2c5e8096035ecf900ed0e2976f27ce43edff488e0a02eb3">C 상환 ↗</a> <a target="_blank" rel="noopener" href="https://horizon-testnet.stellar.org/transactions/cde0e52c6ecd1962a3cfa1c0300dfad7ef9075b3d498e20635c7e2986b4d1566">최종 환매 ↗</a></div>
+<div class="t1-links"><b>④ 별도 청산 체인</b> <a target="_blank" rel="noopener" href="https://horizon-testnet.stellar.org/transactions/291cd846ab3aced9cb8fa87b60252df7cc8c881dbae2e725156f344740a02ac9">클로백 ↗</a> <a target="_blank" rel="noopener" href="https://horizon-testnet.stellar.org/transactions/b20ad431a78021a713b50c0ca04cd78cdb5472b72e5cf3035e030e88b653cb2a">동기화 ↗</a> <a target="_blank" rel="noopener" href="https://horizon-testnet.stellar.org/transactions/fe14f36de9e9c3fbec0b99b7e66ff99f908446542678b8dd7b94b348076ba15a">C 청산 ↗</a> <a target="_blank" rel="noopener" href="https://horizon-testnet.stellar.org/transactions/832a661e54387e834dd80db41318fabf2053970e64ddf071df51155d89864a9f">B 청산 ↗</a> <a target="_blank" rel="noopener" href="https://horizon-testnet.stellar.org/transactions/3a1fb2e5e4f33b10d8650272be4bee26d98c75edf58e36275f682f51093f6ab5">A 청산 ↗</a> <a target="_blank" rel="noopener" href="https://horizon-testnet.stellar.org/transactions/f61353fffb70bd5d98dc8acc7bc63c0dac3b7ffa8d50d8cdf05a9f04ed798e72">최종 환매 ↗</a></div>
+<div class="t1-links"><a href="../../tests/src/repo_router/rehypothecation.md" target="_blank" rel="noopener">주소·잔액·수수료·거래 기록 ↗</a><a href="../../tests/src/repo_router/rehypothecation.rs" target="_blank" rel="noopener">통합 테스트 ↗</a></div></div></section>`
   }
   const chainProof=`<section class="t1-group chain-proof" style="grid-column:1/-1">
     <h4>재담보 · 검증된 동작</h4>
+    <p><b>공개 Testnet · 모의 자산</b>　3단계 만기 상환과 클로백 후 청산을 별도로 실행함. 전량 환매 후 여섯 마켓 모두 채무·할당·대여 지분·대여 볼트 현금이 0임</p>
     <div class="chain-verified"><b>WASM 확인</b>　3단계 생성·개설·만기 상환과 환매, 기초 담보 손실·보충에 따른 지분 재평가, 청산 시 하위 현금 우선 회수를 검증함
         <div class="t1-links"><a href="../../tests/src/vault_connector/wasm_scenarios.rs" target="_blank" rel="noopener">3단계 상환 테스트 ↗</a>
         <a href="../../tests/src/liquidation/mod.rs" target="_blank" rel="noopener">재평가·청산 테스트 ↗</a>
@@ -7173,7 +7183,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
       const threshold=95*(1-loss/100)
       const affected=limits=>limits.map((v,i)=>v>threshold?'ABC'[i]:'').filter(Boolean).join(' · ')||'없음'
       chainGuide.querySelector('.chain-stress output').textContent=loss.toFixed(1)+'%'
-      chainGuide.querySelector('.chain-result').textContent='LLTV 초과 마켓　1%p 안 '+affected(chainLimits[1])+'　/　4%p 안 '+affected(chainLimits[4])
+      chainGuide.querySelector('.chain-result').textContent='LLTV 초과 마켓　1%p 안 '+affected(chainLimits[1])+'　/　4%p 안 '+affected(chainLimits[4])+'　/　파일럿 7%p '+affected(chainLimits[7])
     }
     slider.oninput=refresh
     refresh()
@@ -7480,7 +7490,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
       const cases=[...toggle.closest('section').querySelectorAll('[data-criterion],[data-verified]')]
       const refresh=()=>{
         const open=cases.every(c=>c.open)
-        const name=toggle.closest('.chain-future')?'후속 작업':toggle.closest('.t1-remaining')?'남은 작업':'테스트 시나리오'
+        const name=toggle.closest('.chain-future')?'검증 항목':toggle.closest('.t1-remaining')?'남은 작업':'테스트 시나리오'
         toggle.textContent=name+(open?' 모두 접기':' 모두 펼치기')
         toggle.setAttribute('aria-expanded',String(open))
       }
@@ -7823,7 +7833,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
       const label=t2Versions.querySelector('[aria-pressed="true"]').textContent
       t2Metrics.insertAdjacentHTML('beforeend','<button type="button" class="t2-reset" aria-label="'+esc(label)+' 필터 해제">'+esc(label)+' ×</button>')
     }
-    if(t2Filter==='chain')t2Metrics.insertAdjacentHTML('beforeend','<span>청구권 평가와 손실 전파를 검토함. 재담보 Testnet 실행은 트랜치 3에서 진행함</span>')
+    if(t2Filter==='chain')t2Metrics.insertAdjacentHTML('beforeend','<span>청구권 평가와 손실 전파를 검토함. 트랜치 3 범위의 모의 Testnet 선행 결과는 재담보 탭에 표시함</span>')
     const sections=t2Groups.map(([key,title,note],i)=>{
       const num=String(i+1).padStart(2,'0')
       const rows=filtered.filter(row=>row[0].startsWith(key))

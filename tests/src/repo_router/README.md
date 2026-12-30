@@ -12,7 +12,7 @@
 | 05 | 개설 중지 중 상환과 인출 | [`pause_blocks_opening_but_not_repayment_withdrawal`](permissions.rs#L8)<br>단위 · [`mock_pause_and_ineligibility_reject_opening`](../../../contracts/repo_router/src/test.rs#L356) | 만기 전에 최초·추가 차입이 중지 중 거절되고 재개 후 동일한 입력으로 성공함. 다시 중지해도 상환과 인출이 가능함 |
 | 06 | Router 우회·만기 경과 차단 | [`exact_borrower_tree_and_router_bypass_rejection`](permissions.rs#L45)<br>단위 · [`maturity_rejects_first_and_additional_draws`](../../../contracts/repo_market/src/test.rs#L320) | 직접 개설과 만기 도달 이후 최초·추가 차입을 거절함 |
 | 07 | 승인 철회 후 상환·잠금 해제·담보 회수 | [WASM 종료 테스트 4건](exits.rs) | 보유자만 동결, 볼트만 동결, 동시 동결 및 개설 중지, KYC/KYB 기록 철회를 구분해 검증함 |
-| 08 | **남은 작업** · 청산 | [현재 미지원 동작](../market_pricing/repayment.rs#L160) | 실제 청산과 손실 정산은 별도 계획으로 보류함 |
+| 08 | 청산 | [청산 테스트](../liquidation/mod.rs) · [재담보 정산](rehypothecation.rs) | 하위 현금 회수, 가용 지분 납부, 청산 순서별 재평가와 중복 실행 거절을 검증함 |
 | 09 | **남은 작업** · WisdomTree KYC/KYB 연동 | [PermissionAdapter](../../../contracts/permission_adapter/README.md) | 승인 결과를 조회할 API 기능과 접근 권한을 확보한 뒤 차입자 주소·담보 매핑, 승인·만료·철회 반영 및 대조가 필요함. 모의 기록은 실제 승인 증거에서 제외함 |
 | 10 | **남은 작업** · 실제 Stellar Wallet 서명 요청 1회 확인 | [지갑 검증 절차](#wallet-check) | 공유 앱에서 확인함. 연결 동의를 제외한 보유자 서명 요청 1회와 원장 거래 1건을 대조해야 함 |
 
@@ -25,6 +25,8 @@
 - 서명 누락, 제3자 서명, 볼트가 없는 보유자와 자산, 0 이하 수량, 볼트 직접 호출을 거절하고 상태를 유지함
 
 [기초 담보 볼트의 별도 승인 검사 #76](../vault_connector/draw_authorization.rs)에서 최초 및 추가 차입, 배치 최종 검사와 지급 실패 시 상태 복원을 검증함
+
+[재담보 #77 검증표](rehypothecation.md) · [신규·추가 차입, 승인, 한도, 복구 및 청산 순서 테스트](rehypothecation.rs)
 
 ## 07 · 승인 철회 시 종료 순서
 
