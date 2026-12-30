@@ -29,13 +29,6 @@ pub struct FeePaid {
     pub recipient: Address,
     pub amount: i128,
 }
-// 수령자 전송 실패로 LendingVault에 보류한 프로토콜 수수료. collect_fees로 나중에 전송한다.
-#[contractevent]
-pub struct FeeDeferred {
-    pub market: Address,
-    pub recipient: Address,
-    pub amount: i128,
-}
 #[contractevent]
 pub struct MarginDeficit {
     pub market: Address,

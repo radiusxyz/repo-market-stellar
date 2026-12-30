@@ -43,8 +43,6 @@ impl<'a> BoundMarket<'a> {
         try_open_position(holder: Address, collateral:i128, principal:i128) -> Attempt<()>;
         repay(account: Address, payer: Address) -> i128;
         try_repay(account: Address, payer: Address) -> Attempt<i128>;
-        collect_fees() -> i128;
-        try_collect_fees() -> Attempt<i128>;
         liquidation_status(holder: Address) -> LiquidationStatus;
         liquidation_threshold(holder: Address) -> u32;
         liquidation_opens_at() -> u64;

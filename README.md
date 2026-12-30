@@ -79,7 +79,7 @@ For a draw with new collateral, `CollateralVault.lock` has already returned when
 - **Repay.** At the exact maturity timestamp, deposits and draws close, interest stops and full repayment opens. Any payer can authorize `RepoMarket.repay(market_id, account, payer)`. Early and partial repayment are unsupported.
 - **Exit.** Repayment clears the position and unlocks that market's collateral. The borrower can then withdraw the released assets. The lender can redeem vault shares for available cash, including interest net of protocol fees.
 
-If the protocol fee transfer fails, the vault sets the fee aside and repayment still completes. Anyone can call `RepoMarket.collect_fees(market_id)` to retry payment to the original recipient.
+Repayment and liquidation pay any nonzero protocol fee to the recipient fixed at market creation. If the transfer fails, the entire transaction reverts. The debt and collateral lock remain in place. Restore the recipient’s ability to receive the cash asset before resubmitting the original transaction. A zero fee skips the transfer.
 
 ### Market terms
 
@@ -154,7 +154,7 @@ A wallet marked Approved in WisdomTree Connect does not establish either on-chai
 
 1. Read `RepoMarket.position_health(market_id, holder)` for both limits and health factors. Use `RepoRouter.preview_liquidation(market, request)` to estimate payment and seizure.
 2. The liquidator authorizes `RepoRouter.liquidate(market, request)` with a recipient, maximum cash, maximum shares and minimum collateral receipt. The router verifies the market and the market recalculates the quote. Margin breaches bypass lender priority. For nonpayment, the lender can act after the grace period and eligible third parties after the priority period.
-3. Withdraw available lower-vault cash first. Cover the balance with current-market shares and cash. Transfer collateral only up to the allocation, release the remainder and close the position atomically. A failed fee transfer becomes a deferred fee.
+3. Withdraw available lower-vault cash first. Cover the balance with current-market shares and cash. Transfer collateral only up to the allocation, pay any protocol fee, release the remainder and close the position atomically.
 
 An exhausted allocation still requires full payment. The legacy market entry points `liquidate` and `settle_exhausted` remain disabled. See the [local settlement tests and accounting examples](tests/src/liquidation/README.md). These changes require a fresh deployment.
 
@@ -163,10 +163,10 @@ An exhausted allocation still requires full payment. The legacy market entry poi
 | Folder | Contents |
 |---|---|
 | [`market_factory`](contracts/market_factory/), [`market_registry`](contracts/market_registry/) | Market ID registration, versioned engine and vault deployment, factory approval and share provenance |
-| [`repo_market`](contracts/repo_market/) | Borrower selection, debt, maturity, repayment and protocol fee collection |
+| [`repo_market`](contracts/repo_market/) | Borrower selection, debt, maturity, repayment and protocol fee calculation |
 | [`repo_router`](contracts/repo_router/) | Atomic draws, top-ups, collateral exits and batches of up to 16 actions |
 | [`collateral_vault_factory`](contracts/collateral_vault_factory/), [`collateral_vault`](contracts/collateral_vault/) | Owner and asset lookup, custody, share accounting and market allocations |
-| [`lending_vault`](contracts/lending_vault/) | Cash, loan receivables, lending shares, withdrawals and deferred fees |
+| [`lending_vault`](contracts/lending_vault/) | Cash, loan receivables, lending shares, withdrawals and immediate fee payment |
 | [`protocol_config`](contracts/protocol_config/) | Asset listings, day-count conventions, limits and fee policy |
 | [`participant_registry`](contracts/participant_registry/), [`permission_adapter`](contracts/permission_adapter/) | Entry checks, issuer authorization and expiring KYC records |
 | [`fixed_price_adapter`](contracts/fixed_price_adapter/) | Optional fixed-ratio valuation for legacy markets and regression tests |
@@ -182,7 +182,7 @@ New deployments support [restricted upgrades](tests/src/upgrades.rs). Only `Perm
 
 ## Keepers
 
-The contracts extend storage TTL when they are used, and six of them expose a permissionless `keep_alive` entry point. Entries and code that nobody touches still need an off-chain keeper to extend or restore them. Deferred fees and liquidations also need someone to submit the transaction.
+The contracts extend storage TTL when they are used, and six of them expose a permissionless `keep_alive` entry point. Entries and code that nobody touches still need an off-chain keeper to extend or restore them. Liquidation also requires a submitted transaction.
 
 The keeper (`radius-keepers`) is no longer part of this repository. It moved to the operator repository `repo-market-operator-stellar`, which is private. The contract side is covered here by the [TTL tests](tests/src/ttl.rs).
 

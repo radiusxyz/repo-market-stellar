@@ -508,6 +508,10 @@ fn maturity_fee_is_floored_paid_immediately_and_snapshotted() {
         let payer_before = cash.balance(&f.a);
         let recipient_before = cash.balance(&f.third);
         let fee = 90i128 * bps as i128 / 10000;
+        if fee == 0 {
+            // 수수료가 내림으로 0이 되면 수령자 동결과 무관하게 정산함
+            token::StellarAssetClient::new(&f.e, &f.cash).set_authorized(&f.third, &false);
+        }
         assert_eq!(m.repay(&f.a, &f.a), 9090);
         let events = f.e.events().all().filter_by_contract(&f.engine);
         if fee > 0 {
@@ -535,9 +539,9 @@ fn maturity_fee_is_floored_paid_immediately_and_snapshotted() {
     }
 }
 
-// [수수료 보류] 수령자 전송이 실패해도 상환은 완료하고, 수수료는 LV에 따로 보류했다가 나중에 전송한다.
+// 수수료 전송 실패로 상환 전체가 취소됨. 수령 권한 복원 후 같은 채무를 한 번만 정산함
 #[test]
-fn fee_transfer_failure_defers_fee_without_blocking_repay() {
+fn fee_transfer_failure_reverts_repayment_until_recipient_is_authorized() {
     use soroban_sdk::events::Event;
     let f = F::wasm();
     radius_protocol_config::ProtocolConfigClient::new(&f.e, &f.protocol_config)
@@ -564,16 +568,31 @@ fn fee_transfer_failure_defers_fee_without_blocking_repay() {
         cash.balance(&f.third),
     );
     sac.set_authorized(&f.third, &false);
-    // 수령자가 동결돼도 상환·포지션 종료·담보 해제는 완료된다.
-    assert_eq!(m.repay(&f.a, &f.a), 9090);
+    let cv = CollateralClient::new(&f.e, &f.cv);
+    let shares = v.balance(&f.b);
+    let position = m.position(&f.a);
+    let before = (v.available_cash(), v.total_assets(), v.accruedFees());
+    assert!(m.try_repay(&f.a, &f.a).is_err());
+    assert!(f.e.events().all().events().is_empty());
+    assert_eq!(m.position(&f.a), position);
+    assert_eq!((v.position_due(&f.a), v.outstanding()), (9090, 9090));
+    assert_eq!((cv.allocation(&market), cv.recorded_free()), (10000, 0));
+    assert_eq!(cash.balance(&f.a), payer_before);
+    assert_eq!(cash.balance(&lv), lv_before);
+    assert_eq!(cash.balance(&f.third), third_before);
     assert_eq!(
-        f.e.events()
-            .all()
-            .filter_by_contract(&f.engine)
-            .events()
-            .last()
-            .unwrap(),
-        &radius_repo_market::FeeDeferred {
+        (v.available_cash(), v.total_assets(), v.accruedFees()),
+        before
+    );
+    assert_eq!(v.balance(&f.b), shares);
+
+    sac.set_authorized(&f.third, &true);
+    assert_eq!(m.repay(&f.a, &f.a), 9090);
+    let events = f.e.events().all().filter_by_contract(&f.engine);
+    assert_eq!(events.events().len(), 3);
+    assert_eq!(
+        events.events().last().unwrap(),
+        &radius_repo_market::FeePaid {
             market: market.clone(),
             recipient: f.third.clone(),
             amount: 9
@@ -582,25 +601,13 @@ fn fee_transfer_failure_defers_fee_without_blocking_repay() {
     );
     assert!(m.position(&f.a).is_none());
     assert_eq!(v.position_due(&f.a), 0);
-    assert_eq!(CollateralClient::new(&f.e, &f.cv).allocation(&market), 0);
+    assert_eq!(cv.allocation(&market), 0);
     assert_eq!(cash.balance(&f.a), payer_before - 9090);
-    // 수수료는 실제로 LV에 남지만 대여자 현금 장부에서는 빠져 있다.
-    assert_eq!(cash.balance(&lv), lv_before + 9090);
-    assert_eq!(cash.balance(&f.third), third_before);
-    assert_eq!(v.deferred_fees(), 9);
+    assert_eq!(cash.balance(&lv), lv_before + 9090 - 9);
     assert_eq!(v.available_cash(), lv_before + 9090 - 9);
     assert_eq!(v.total_assets(), lv_before + 9090 - 9);
-    // 수령자가 계속 동결이면 수집은 실패하고 보류액은 유지된다.
-    assert!(m.try_collect_fees().is_err());
-    assert_eq!(v.deferred_fees(), 9);
-    // 승인이 복구되면 누구나 수집을 호출해 고정 수령자에게 보낼 수 있다.
-    sac.set_authorized(&f.third, &true);
-    assert_eq!(m.collect_fees(), 9);
+    assert!(m.try_repay(&f.a, &f.a).is_err());
     assert_eq!(cash.balance(&f.third), third_before + 9);
-    assert_eq!(cash.balance(&lv), lv_before + 9090 - 9);
-    assert_eq!(v.deferred_fees(), 0);
-    assert_eq!(m.collect_fees(), 0);
-    // 대여자 출금 한도는 보류 수수료를 제외한 현금 기준이며, 가상 지분 때문에 최소 단위 1 이내로 내림된다.
     let lender_max = v.max_withdraw(&f.b);
     assert!(lender_max <= v.available_cash() && lender_max >= v.available_cash() - 1);
 }
@@ -647,11 +654,9 @@ fn later_batch_failure_restores_fee_and_repayment() {
     );
     let v = radius_lending_vault::LendingVaultClient::new(&f.e, &lv);
     assert_eq!(v.position_due(&f.a), 9090);
-    assert_eq!(v.deferred_fees(), 0);
-    // Market 승인 없이는 수수료 지급·보류 수수료 수령을 호출할 수 없다.
+    // Market 승인 없이는 수수료 지급을 호출할 수 없다.
     f.e.mock_auths(&[]);
     assert!(v.try_pay_fee(&market, &f.third, &9).is_err());
-    assert!(v.try_claim_deferred_fee(&market, &f.third).is_err());
     assert_eq!(
         (
             cash.balance(&f.a),
@@ -745,4 +750,61 @@ fn testnet_terms_replayed_locally_at_exact_maturity() {
     assert_eq!(lender.total_supply(), 0);
     assert_eq!(cash.balance(&lv), 1);
     assert_eq!(m.try_repay(&f.a, &f.a), Err(Ok(Error::NoDebt.into())));
+}
+
+// 현금 신뢰선이 없는 G 계정을 수령자로 고정한 경우를 재현함.
+// 정책 변경은 이미 생성된 마켓을 구제하지 못하며, 같은 엔진의 다른 마켓은 독립적으로 정산함.
+#[test]
+fn missing_fee_trustline_blocks_only_the_market_with_that_recipient() {
+    use radius_repo_router::BatchAction::Repay;
+
+    let f = F::wasm();
+    f.open();
+    // 다른 자산의 발행 계정은 원장에 존재하지만 이 현금 자산의 신뢰선은 없음
+    let recipient =
+        f.e.register_stellar_asset_contract_v2(f.admin.clone())
+            .issuer()
+            .address();
+    let cash = token::Client::new(&f.e, &f.cash);
+    assert!(cash.try_transfer(&f.a, &recipient, &1).is_err());
+    let pc = radius_protocol_config::ProtocolConfigClient::new(&f.e, &f.protocol_config);
+    pc.set_fee(&1000, &Some(recipient.clone()));
+    let terms = f.market().config().params;
+    let (id, lv) = f.create(&terms);
+    let market = f.market_at(&id);
+    let cv = CollateralClient::new(&f.e, &f.cv);
+    let v = radius_lending_vault::LendingVaultClient::new(&f.e, &lv);
+    v.deposit(&20000, &f.b, &f.b, &f.b);
+    let router = RepoRouterClient::new(&f.e, &f.router);
+    router.open(&f.a, &id, &10000, &10000, &9000, &terms.maturity);
+    f.e.ledger().set_timestamp(terms.maturity);
+    let before = (cash.balance(&f.a), cash.balance(&lv), v.available_cash());
+    assert!(market.try_repay(&f.a, &f.a).is_err());
+    assert!(f.e.events().all().events().is_empty());
+    assert_eq!(
+        (cash.balance(&f.a), cash.balance(&lv), v.available_cash()),
+        before
+    );
+    assert_eq!((cv.allocation(&id), cv.allocation(&f.m)), (10000, 10000));
+
+    pc.set_fee(&0, &None);
+    assert_eq!(
+        market.config().protocol_policy.fee_recipient,
+        Some(recipient)
+    );
+    assert!(market.try_repay(&f.a, &f.a).is_err());
+    // 같은 거래로 묶으면 첫 마켓의 상환도 취소됨. 별도 거래로 제출하면 정상 마켓은 상환 가능함
+    let both = soroban_sdk::vec![&f.e, Repay(f.m.clone()), Repay(id.clone())];
+    let other_cash = cash.balance(&f.lv);
+    assert!(router.try_batch(&f.a, &both).is_err());
+    assert!(f.e.events().all().events().is_empty());
+    assert_eq!(cash.balance(&f.a), before.0);
+    assert_eq!(cash.balance(&f.lv), other_cash);
+    assert_eq!(f.market().position(&f.a).unwrap().due, 9090);
+    assert_eq!((cv.allocation(&id), cv.allocation(&f.m)), (10000, 10000));
+    router.batch(&f.a, &soroban_sdk::vec![&f.e, Repay(f.m.clone())]);
+    assert_eq!(cash.balance(&f.lv), other_cash + 9090);
+    assert_eq!((cv.allocation(&id), cv.allocation(&f.m)), (10000, 0));
+    assert_eq!(market.position(&f.a).unwrap().due, 9090);
+    assert_eq!(v.position_due(&f.a), 9090);
 }

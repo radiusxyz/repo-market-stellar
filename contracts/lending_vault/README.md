@@ -22,9 +22,7 @@ __constructor(lender, asset, market, engine, registry, maturity, nav_policy,
 | `pay_out(market, holder, principal, due)` | ID 일치 및 엔진 승인 필요. 원금 지급·만기 P2·발생 이자용 원금/시각 기록 |
 | `settle(market, holder, payer, paid, remaining)` | ID 일치 및 엔진 승인 필요. 전액 상환 수납·포지션 정리, payer 승인 |
 | `settle_direct(market, request, quote, prior_cash)` | ID와 엔진 권한 대조 후 청산 대금 정산 |
-| `pay_fee(market, recipient, amount)` | ID 일치 및 엔진 승인 필요. 수수료 즉시 지급, 전송 실패 시 보류 장부로 옮기고 `false` 반환 |
-| `deferred_fees()` | 보류 중인 수수료 합계 조회 |
-| `claim_deferred_fee(market, recipient)` | ID 일치 및 엔진 승인 필요. 보류 수수료 전액 전송, 실패 시 보류 유지 |
+| `pay_fee(market, recipient, amount)` | 마켓 ID 일치 및 엔진 승인 필요. 양수 수수료를 즉시 지급하고 실패 시 정산 거래 전체를 원복함 |
 | `convert_to_* / preview_* / max_*` | 현재 순자산 기준 환산·미리보기·현금/정수 범위 한도 |
 | `available_cash()` | 직접 기부를 제외한 내부 회계 현금 |
 | `totalBorrows()` / `accruedFees()` | 현재 발생 총채무 / 그 이자에 대한 수수료 평가액 |
@@ -46,7 +44,7 @@ total_assets = 내부 회계 현금 + totalBorrows - accruedFees
 
 Market의 개별 `debtOf`와 만기 상환액은 이자를 올림하고, LV의 전체 채무 평가는 이자를 내림합니다. 따라서 상환 시 개별 반올림 차이가 순자산으로 실현될 수 있습니다. 만기 P2를 개시 시점부터 전부 총자산에 더하지 않습니다.
 
-수수료 평가액은 지분 가치에서 먼저 차감합니다. 실제 수수료 송금은 만기 전액 상환 시 수행합니다. 송금이 실패하면 수수료를 대여자 현금(Cash)에서 분리한 보류 장부(DeferredFee)로 옮기고 상환은 완료합니다. 보류 수수료는 대여자 출금 한도와 지분 가치에 포함되지 않습니다.
+발생 수수료는 지분 가치를 계산할 때 차감함. 상환·청산 시 수수료가 양수이면 지정 수령자에게 현금 자산을 전송함. 전송이 실패하면 현금 장부와 채권, 담보 배정 및 잔액 변경이 모두 취소됨. 수령 자격이 복원되면 원래 상환·청산 거래를 다시 제출해야 함
 
 ## 내부 현금과 직접 기부
 

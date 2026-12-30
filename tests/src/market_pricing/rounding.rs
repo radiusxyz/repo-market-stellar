@@ -72,7 +72,6 @@ fn interest_rounds_up_then_fee_rounds_down_at_one_unit_boundary() {
         assert_eq!(cash.balance(&vault), net);
         assert_eq!(lv.available_cash(), net);
         assert_eq!(lv.total_assets(), net);
-        assert_eq!(lv.deferred_fees(), 0);
         assert_eq!(lv.accruedFees(), 0);
     }
 }

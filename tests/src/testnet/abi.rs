@@ -27,7 +27,14 @@ fn deployment_and_contract_arguments_match_wasm() {
     ] {
         let mut methods = BTreeMap::new();
         for entry in soroban_spec::read::from_wasm(wasm).unwrap() {
+            if let ScSpecEntry::EventV0(event) = &entry {
+                assert_ne!(event.name.to_string(), "FeeDeferred");
+            }
             if let ScSpecEntry::FunctionV0(f) = entry {
+                if name == "lending_vault" && f.name.0.to_string() == "pay_fee" {
+                    // 이전 bool 반환 규격이 섞이면 새 엔진과 호환되지 않음
+                    assert!(f.outputs.is_empty());
+                }
                 let args = f.inputs.iter().map(|i| i.name.to_string()).collect::<Vec<_>>();
                 methods.insert(f.name.0.to_string(), args.join(" "));
             }
@@ -53,7 +60,9 @@ fn deployment_and_contract_arguments_match_wasm() {
                 check("settle", "market holder payer paid remaining");
                 check("settle_direct", "market request quote prior_cash");
                 check("pay_fee", "market recipient amount");
-                check("claim_deferred_fee", "market recipient");
+                for retired in ["deferred_fees", "claim_deferred_fee"] {
+                    assert!(!methods.contains_key(retired));
+                }
             }
             "protocol_config" => {
                 check("set_nav_policy", "asset policy");
@@ -73,11 +82,10 @@ fn deployment_and_contract_arguments_match_wasm() {
                 check("config", "market");
                 check("open_position", "market holder collateral principal");
                 check("keep_alive", "market holder");
-                check("collect_fees", "market");
                 check("settle_direct", "market request");
                 check("repay", "market account payer");
                 check("isMatured", "market");
-                for retired in ["repay_accrued", "repay_accrued_at", "mark_default"] {
+                for retired in ["repay_accrued", "repay_accrued_at", "mark_default", "collect_fees"] {
                     assert!(!methods.contains_key(retired));
                 }
             }

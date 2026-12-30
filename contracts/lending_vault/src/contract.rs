@@ -4,7 +4,7 @@ use crate::accounting::{
 };
 use crate::eligibility::{accepts, enter, receipt};
 use crate::errors::Error;
-use crate::storage::{accrual, addr, bump, cash, debt, deferred_fee, set_accrual, set_cash, Key};
+use crate::storage::{accrual, addr, bump, cash, debt, set_accrual, set_cash, Key};
 use radius_repo_types::{
     LendingTerms, LiquidationQuote, LiquidationRequest, NavPolicy, TTL_EXTEND, TTL_THRESHOLD,
     VIRTUAL_SHARES,
@@ -326,10 +326,8 @@ impl LendingVault {
         e.storage().persistent().remove(&key);
         put_debt(e, &holder, old, 0, paid);
     }
-    // 고정 Market이 계산한 상환 수수료를 대여자 현금에서 떼어 전송한다. Market을 재호출하지 않는다.
-    // 수령자 trustline 해제 등으로 전송이 실패해도 상환을 막지 않도록 수수료를 보류 장부로 옮긴다.
-    // 실제로 전송했으면 true, 보류했으면 false를 반환한다.
-    pub fn pay_fee(e: Env, market: Address, recipient: Address, amount: i128) -> bool {
+    // 수수료 지급은 상환·청산과 같은 거래에서 완료해야 함. 전송 실패는 호출자에게 전파함
+    pub fn pay_fee(e: Env, market: Address, recipient: Address, amount: i128) {
         authorize_market(&e, &market);
         if amount <= 0 || recipient == e.current_contract_address() {
             panic_with_error!(&e, Error::InvalidSettlement);
@@ -339,47 +337,6 @@ impl LendingVault {
         }
         let before = actual_cash(&e);
         set_cash(&e, cash(&e) - amount);
-        let sent = matches!(
-            token::Client::new(&e, &Vault::query_asset(&e)).try_transfer(
-                &e.current_contract_address(),
-                &recipient,
-                &amount,
-            ),
-            Ok(Ok(()))
-        );
-        if sent {
-            if actual_cash(&e) != before - amount {
-                panic_with_error!(&e, Error::TransferMismatch);
-            }
-        } else {
-            // 실패한 전송은 롤백되므로 실제 잔고는 그대로여야 한다.
-            if actual_cash(&e) != before {
-                panic_with_error!(&e, Error::TransferMismatch);
-            }
-            let k = Key::DeferredFee;
-            e.storage()
-                .persistent()
-                .set(&k, &add(&e, deferred_fee(&e), amount));
-            bump(&e, &k);
-        }
-        sent
-    }
-    // 보류 중인 프로토콜 수수료 합계를 조회한다.
-    pub fn deferred_fees(e: Env) -> i128 {
-        deferred_fee(&e)
-    }
-    // 고정 Market의 요청으로 보류 수수료 전액을 수령자에게 전송한다. 전송 실패 시 보류 상태를 유지한다.
-    pub fn claim_deferred_fee(e: Env, market: Address, recipient: Address) -> i128 {
-        authorize_market(&e, &market);
-        if recipient == e.current_contract_address() {
-            panic_with_error!(&e, Error::InvalidSettlement);
-        }
-        let amount = deferred_fee(&e);
-        if amount == 0 {
-            return 0;
-        }
-        e.storage().persistent().remove(&Key::DeferredFee);
-        let before = actual_cash(&e);
         token::Client::new(&e, &Vault::query_asset(&e)).transfer(
             &e.current_contract_address(),
             &recipient,
@@ -388,14 +345,12 @@ impl LendingVault {
         if actual_cash(&e) != before - amount {
             panic_with_error!(&e, Error::TransferMismatch);
         }
-        amount
     }
     // 저장 상태를 읽어 TTL을 연장한다. 자산 이동이나 포지션 개시는 하지 않는다.
     pub fn keep_alive(e: Env, holder: Address) {
         let _ = debt(&e);
         let _ = cash(&e);
         let _ = accrual(&e, &Key::Accrual);
-        let _ = deferred_fee(&e);
         // 지분 수량과 총공급량은 OpenZeppelin의 영속 키임. 기한이 있는 위임 한도는 제외함
         let _ = TotalSupply::total_supply(&e);
         let _ = Base::balance(&e, &holder);

@@ -199,7 +199,7 @@ fn a_borrow_succeeds_after_restoring_code_in_batches() {
 // 동일한 만기 장부를 두 번 정산함. 두 번째는 SDK 호스트에서 모든 TTL을 지난 뒤
 // 첫 접근으로 영속 항목을 복원함. 실제 Testnet 복원 거래 증거는 별도 문서에 기록함
 #[test]
-fn archived_maturity_and_deferred_fee_match_live_redemption() {
+fn archived_maturity_and_atomic_fee_match_live_redemption() {
     fn settle(expire: bool) -> [i128; 8] {
         let f = F::wasm();
         let e = &f.e;
@@ -256,30 +256,32 @@ fn archived_maturity_and_deferred_fee_match_live_redemption() {
             (before[0], before[3], before[4], before[5], before[8]),
             (9090, 11000, 11007, 9, 10000)
         );
+        let recipient = cash.balance(&f.third);
+        assert!(m.try_repay(&f.a, &f.a).is_err());
+        assert_eq!(books(), before);
+        assert_eq!(cash.balance(&f.third), recipient);
+        sac.set_authorized(&f.third, &true);
         assert_eq!(m.repay(&f.a, &f.a), 9090);
         assert_eq!((v.outstanding(), cv.allocation(&market)), (0, 0));
-        let pending = || {
+        assert_eq!(cash.balance(&f.third), recipient + 9);
+        let settled = || {
             [
-                v.deferred_fees(),
                 v.available_cash(),
                 cash.balance(&lv),
                 v.balance(&f.b),
                 v.preview_redeem(&shares),
             ]
         };
-        let deferred = pending();
+        let after = settled();
         if expire {
             idle();
         }
-        assert_eq!(pending(), deferred);
-        assert_eq!((deferred[0], deferred[1], deferred[2]), (9, 20081, 20097));
+        assert_eq!(settled(), after);
+        assert_eq!((after[0], after[1]), (20081, 20088));
         router.withdraw(&f.a, &market, &10000);
-        sac.set_authorized(&f.third, &true);
-        assert_eq!(m.collect_fees(), 9);
-        assert_eq!(m.collect_fees(), 0);
         let paid = v.redeem(&shares, &f.b, &f.b, &f.b);
-        assert_eq!(paid, deferred[4]);
-        assert_eq!((v.total_supply(), v.deferred_fees()), (0, 0));
+        assert_eq!(paid, after[3]);
+        assert_eq!((v.total_supply(), v.accruedFees()), (0, 0));
         [
             paid,
             cash.balance(&lv),
