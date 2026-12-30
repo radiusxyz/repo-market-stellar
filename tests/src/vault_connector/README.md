@@ -4,6 +4,18 @@
 로컬 Soroban SDK 원장과 테스트 SAC를 사용하며 실제 WisdomTree 승인이나 공개 Testnet 거래는 검증하지 않음
 수량은 모두 테스트 자산의 최소 단위임
 
+## #124 직접 입금·클로백 후 예치와 잠금
+
+- [WASM 회귀 테스트](deposit_lock.rs)에서 최초·추가 차입, 담보 보충, 연속 배치, 0 지분 거절, 최종 한도 검사와 실패 시 원복을 검증함
+- 예치 전액을 잠그는 경우 기존 자유 지분과 다른 마켓의 배정 지분을 그대로 유지함
+- [볼트 속성 테스트](../../../contracts/collateral_vault/src/test.rs)에서 임의 작업을 섞어 지분 보존과 시장별 배정을 대조함
+
+```sh
+make protocol-build
+cargo test --locked --offline -p radius-integration-tests --lib vault_connector::deposit_lock
+cargo test --locked --offline -p radius-collateral-vault --lib randomized_sequences
+```
+
 ## #76 기초 담보 볼트의 지급 전 승인과 최종 재검사
 
 [차입 테스트](draw_authorization.rs)와 [만기 종료 테스트](../repo_router/exits.rs)에서 다음을 확인함

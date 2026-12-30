@@ -56,15 +56,9 @@ fn exact_borrower_tree_and_router_bypass_rejection() {
     let calls = [
         MockAuthInvoke {
             contract: &f.cv,
-            fn_name: "deposit",
-            args: (10000i128,).into_val(&f.e),
-            sub_invokes: &ts,
-        },
-        MockAuthInvoke {
-            contract: &f.cv,
-            fn_name: "lock",
+            fn_name: "deposit_and_lock",
             args: (&f.m, 10000i128).into_val(&f.e),
-            sub_invokes: &[],
+            sub_invokes: &ts,
         },
         MockAuthInvoke {
             contract: &f.engine,

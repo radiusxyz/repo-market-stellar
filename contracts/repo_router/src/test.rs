@@ -141,6 +141,10 @@ impl MockServices {
         e.storage().instance().set(&MockKey::Deposited, &amount);
         fail_if(&e, 1);
     }
+    pub fn deposit_and_lock(e: Env, market: Address, amount: i128) {
+        Self::deposit(e.clone(), amount);
+        Self::lock(e, market, amount);
+    }
     pub fn lock(e: Env, market: Address, amount: i128) {
         record(&e, "lock");
         assert_eq!(market, e.current_contract_address());

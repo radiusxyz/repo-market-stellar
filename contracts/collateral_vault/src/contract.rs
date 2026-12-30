@@ -201,30 +201,18 @@ impl CollateralVault {
     // 소유자 승인으로 토큰을 받아 자유 담보에 더한다. 전송 전후 실제 잔고가 예상값과 같은지도 검사한다.
     pub fn deposit(env: Env, amount: i128) {
         positive(&env, amount);
-        let owner = Self::owner(env.clone());
-        owner.require_auth();
-        let (mut state, _, _) = sync(&env);
-        let minted = shares(&env, &state, amount, false);
-        if minted == 0 {
-            panic_with_error!(&env, Error::ZeroShares);
-        }
-        let total = add(&env, state.total, amount);
-        let client = token::Client::new(&env, &Self::asset(env.clone()));
-        client.transfer(&owner, &env.current_contract_address(), &amount);
-        if client.balance(&env.current_contract_address()) != total {
-            panic_with_error!(&env, Error::TransferMismatch);
-        }
-        state.total = total;
-        state.supply = add(&env, state.supply, minted);
-        state.free = add(&env, state.free, minted);
-        ShareMinted {
-            owner,
-            assets: amount,
-            shares: minted,
-        }
-        .publish(&env);
+        let (state, _) = receive_deposit(&env, amount);
         write(&env, &state);
-        movement(&env, "deposited", None, None, amount);
+    }
+
+    // 동일 금액을 예치·잠금할 때는 이번에 발행한 지분만 배정함.
+    // 예치 후 환율로 재환산하면 최소 지분 한 단위가 부족하거나 기존 자유 지분을 쓸 수 있음.
+    pub fn deposit_and_lock(env: Env, market: Address, amount: i128) {
+        positive(&env, amount);
+        authorize_lock(&env, &market);
+        let (state, minted) = receive_deposit(&env, amount);
+        let value = assets(&env, &state, minted);
+        allocate(&env, state, market, minted, value);
     }
     // 소유자 승인으로 자유 담보만 인출한다. 잠긴 배정분은 인출할 수 없고 SAC 동결 시 전송도 실패한다.
     pub fn withdraw(env: Env, amount: i128) {
@@ -282,43 +270,11 @@ impl CollateralVault {
     // 고정 Router와 소유자 승인으로 자유 담보를 등록 시장에 배정한다. 활성 배정은 최대 10개다.
     pub fn lock(env: Env, market: Address, amount: i128) {
         positive(&env, amount);
-        Self::router(env.clone()).require_auth();
+        authorize_lock(&env, &market);
         Self::owner(env.clone()).require_auth();
-        let registry = MarketRegistryClient::new(&env, &Self::market_factory(env.clone()));
-        if registry.market_asset(&market) != Some(Self::asset(env.clone())) {
-            panic_with_error!(&env, Error::UnknownMarket);
-        }
-        contract_address(&env, &registry.market_engine(&market));
-        let (mut state, _, _) = sync(&env);
+        let (state, _, _) = sync(&env);
         let locked = shares(&env, &state, amount, true);
-        if locked > state.free {
-            panic_with_error!(&env, Error::InsufficientFree);
-        }
-        if let Some(i) = market_index(&state, &market) {
-            let mut a = state.allocations.get(i).unwrap();
-            a.amount = add(&env, a.amount, locked);
-            state.allocations.set(i, a);
-        } else {
-            if state.allocations.len() >= MAX_ALLOCATIONS {
-                panic_with_error!(&env, Error::AllocationLimit);
-            }
-            let i = state
-                .allocations
-                .iter()
-                .position(|a| a.market > market)
-                .map(|i| i as u32)
-                .unwrap_or(state.allocations.len());
-            state.allocations.insert(
-                i,
-                Allocation {
-                    market: market.clone(),
-                    amount: locked,
-                },
-            );
-        }
-        state.free -= locked;
-        write(&env, &state);
-        movement(&env, "locked", Some(market), None, amount);
+        allocate(&env, state, market, locked, amount);
     }
     // lock의 반대 동작: 해당 시장 승인으로 배정분을 자유 담보로 되돌린다. 토큰 인출은 별도다.
     pub fn unlock(env: Env, market: Address) {
@@ -377,4 +333,75 @@ impl CollateralVault {
         write(&env, &state);
         movement(&env, "seized", Some(market), Some(recipient), amount);
     }
+}
+
+// 원장 잔액과 동기화한 뒤 전송 전 환율로 지분을 발행함. 호출자가 최종 상태를 한 번 저장함
+fn receive_deposit(env: &Env, amount: i128) -> (Accounting, i128) {
+    let owner = CollateralVault::owner(env.clone());
+    owner.require_auth();
+    let (mut state, _, _) = sync(env);
+    let minted = shares(env, &state, amount, false);
+    if minted == 0 {
+        panic_with_error!(env, Error::ZeroShares);
+    }
+    let total = add(env, state.total, amount);
+    let client = token::Client::new(env, &CollateralVault::asset(env.clone()));
+    client.transfer(&owner, env.current_contract_address(), &amount);
+    if client.balance(&env.current_contract_address()) != total {
+        panic_with_error!(env, Error::TransferMismatch);
+    }
+    state.total = total;
+    state.supply = add(env, state.supply, minted);
+    state.free = add(env, state.free, minted);
+    ShareMinted {
+        owner,
+        assets: amount,
+        shares: minted,
+    }
+    .publish(env);
+    movement(env, "deposited", None, None, amount);
+    (state, minted)
+}
+
+fn authorize_lock(env: &Env, market: &Address) {
+    CollateralVault::router(env.clone()).require_auth();
+    let registry = MarketRegistryClient::new(env, &CollateralVault::market_factory(env.clone()));
+    if registry.market_asset(market) != Some(CollateralVault::asset(env.clone())) {
+        panic_with_error!(env, Error::UnknownMarket);
+    }
+    contract_address(env, &registry.market_engine(market));
+}
+
+fn allocate(env: &Env, mut state: Accounting, market: Address, locked: i128, value: i128) {
+    if locked == 0 {
+        panic_with_error!(env, Error::ZeroShares);
+    }
+    if locked > state.free {
+        panic_with_error!(env, Error::InsufficientFree);
+    }
+    if let Some(i) = market_index(&state, &market) {
+        let mut a = state.allocations.get(i).unwrap();
+        a.amount = add(env, a.amount, locked);
+        state.allocations.set(i, a);
+    } else {
+        if state.allocations.len() >= MAX_ALLOCATIONS {
+            panic_with_error!(env, Error::AllocationLimit);
+        }
+        let i = state
+            .allocations
+            .iter()
+            .position(|a| a.market > market)
+            .map(|i| i as u32)
+            .unwrap_or(state.allocations.len());
+        state.allocations.insert(
+            i,
+            Allocation {
+                market: market.clone(),
+                amount: locked,
+            },
+        );
+    }
+    state.free -= locked;
+    write(env, &state);
+    movement(env, "locked", Some(market), None, value);
 }
