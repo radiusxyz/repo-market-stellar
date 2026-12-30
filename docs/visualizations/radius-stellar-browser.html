@@ -1526,8 +1526,8 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
       <a href="#constraints">WTGXX 승인 · KYC/KYB · NAV · 기타 연동 제약 →</a>
     </div>
     <div class="tranche-summary" id="tranche-1-summary">
-      <strong>트랜치 1 · 평가 하한 미달 중 만기 상환, 가격 복원 후 담보 회수</strong>
-      <p>마켓 A에서 10 WTGXX를 담보로 9 USDC를 빌림. WTGXX 가격이 평가 하한을 밑도는 동안 만기 5초 뒤 9.0000021 USDC를 전액 상환함. 가격 복원 후 자유 담보를 회수하고 대여 지분을 전액 환매함</p>
+      <strong>트랜치 1 · 만기 상환과 최종 환매 검증 완료</strong>
+      <p>수수료 지급이 실패하면 상환 전 상태가 유지됨. 수령자의 승인을 복원한 뒤 상환과 담보 인출을 마치고 대여 지분을 전량 환매함. 별도 가격 검증에서는 평가 하한 미달 중에도 만기 상환이 가능했음</p>
     </div>
     <div class="tranche-summary" id="tranche-2-summary" hidden>
       <strong>트랜치 2 · 가격 범위에 따른 청산 거절과 실행 확인</strong>
@@ -1535,18 +1535,18 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
     </div>
     <div class="release-basis">
       <div class="market-revision">
-        <strong>최종 정산 · LendingVault의 장부 현금과 지분이 모두 0이 됨</strong>
-        <span>상환·청산으로 채무가 모두 정산된 뒤 마지막 지분을 환매하면 수수료를 뺀 장부 현금을 전액 지급함. 직접 송금된 기부금은 제외함</span>
-        <span>예시　100 USDC 예치 → 이자 0.0000060 USDC → 100.0000060 USDC 전액 환매 → 장부 현금 0 · 지분 0</span>
-        <span>Rust 테스트 398건 통과 · WASM 14개 빌드 완료　<a href="https://github.com/radiusxyz/repo-market-stellar/issues/129" target="_blank" rel="noopener noreferrer">#129 최종 정산 ↗</a>　<a href="https://github.com/radiusxyz/repo-market-stellar/commit/137c2abb8157613f46585122c1efaa9319acbabe" target="_blank" rel="noopener noreferrer">137c2ab ↗</a>　공개 Testnet은 아래 이전 배포 기준임</span>
+        <strong>2026. 12. 30　공개 Stellar Testnet · 만기 정산 2건 통과</strong>
+        <span>✓ 수수료 지급 실패 시 상환 원복　승인 복원 후 90.0000261 USDC 상환 · 수수료 0.0000026 USDC 1회 지급</span>
+        <span>✓ 지분 전량 환매　100.0000235 USDC 지급 · LendingVault 실제 잔액 0 · 장부 현금 0 · 지분 총발행량 0</span>
+        <span>모의 자산 전용 배포 · WASM 14개 · 기존 Rust 테스트 398건 통과 · 이번 재검증 8건 통과　<a href="https://github.com/radiusxyz/repo-market-stellar/issues/64" target="_blank" rel="noopener noreferrer">#64 수수료 ↗</a>　<a href="https://github.com/radiusxyz/repo-market-stellar/issues/129" target="_blank" rel="noopener noreferrer">#129 최종 정산 ↗</a>　<a href="https://github.com/radiusxyz/repo-market-stellar/commit/51b8c7dd44b264c46250a8a64e93257f15dca5ce" target="_blank" rel="noopener noreferrer">배포 코드 51b8c7d ↗</a></span>
       </div>
       <div class="market-revision"><strong>2026. 12. 30　공개 Stellar Testnet · #119 가격 범위 검증 완료</strong>
         <span>✓ 원장 거래 61건 성공　배포 37건 · 검증 24건　|　공유 엔진 1개 · 마켓 2개 · 대여 볼트 2개 · 담보 볼트 1개</span>
         <span>모의 WTGXX의 신규 진입 NAV는 0.95~1.02달러, 담보 평가는 0.80~1.02달러, USDC와 USDM1 평가는 각각 0.98~1.02달러를 적용함. 거절된 RPC 시뮬레이션은 거래 수에서 제외함</span>
         <span><a href="https://github.com/radiusxyz/repo-market-stellar/issues/119" target="_blank" rel="noopener noreferrer">#119 완료 7/7 ↗</a>　<a href="https://github.com/radiusxyz/repo-market-stellar/commit/95aa4ac82b0e73896c24e1e61b9745ca03f89213" target="_blank" rel="noopener noreferrer">컨트랙트 95aa4ac ↗</a>　<a href="https://github.com/radiusxyz/repo-market-sandbox-stellar/pull/16" target="_blank" rel="noopener noreferrer">주소록 PR #16 · 병합 대기 ↗</a>　<a href="https://github.com/radiusxyz/repo-market-sandbox-stellar/blob/1d34b5d0b4bf647061378833801d76a218843f38/deployments/stellar-testnet.json" target="_blank" rel="noopener noreferrer">신규 주소록 ↗</a>　<a href="#repository/pricing">가격별 동작 보기 →</a></span>
       </div>
-      <div><strong>v0.0.2　모의 Testnet · 11/11건 완료 (100%)</strong>
-        <span>모의 KYC·NAV, 만기 상환과 환매를 확인함. 공개 Testnet에서 실제 보관·복원 후 정산하는 작업은 v0.0.3에서 추적함</span>
+      <div><strong>v0.0.2　모의 Testnet · 소속 이슈 11/11건 완료 (100%)</strong>
+        <span>모의 KYC·NAV, 만기 상환과 환매를 확인함. 트랜치 1의 확인 33건은 세부 검증 항목 수임. 중도 상환 검토(#66)와 Archive 복원 후 정산(#16)은 v0.0.3에서 추적함</span>
         <span><a href="https://github.com/radiusxyz/repo-market-stellar/issues/63" target="_blank" rel="noopener noreferrer">#63 만기 로드맵 ↗</a>　<a href="https://github.com/radiusxyz/repo-market-stellar/milestone/2" target="_blank" rel="noopener noreferrer">마일스톤 ↗</a></span></div>
       <div><strong>v0.0.3　외부 연동과 Archive 복원 검증</strong>
         <span>지갑의 WTGXX 수령을 확인함. 담보 볼트 C 주소의 발행자 승인과 소액 예치, 차입자 KYC/KYB 대조는 남아 있음</span>
@@ -1976,7 +1976,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
         <h4>개설 후 정산과 운영</h4>
         <div><b>청산 담보 수령</b><span>모의 자산 확인</span><p>대여자가 WTGXX를 직접 받으려면 <a href="../../contracts/market_factory/src/contract.rs#L114">담보 수령 자격</a>이 추가로 필요함. Testnet 모의 청산에서는 SAC 승인만 있을 때 <code>InvalidRecipient #117</code>로 거절됐고, 수령자에게 모의 승인을 기록한 뒤 <a href="https://horizon-testnet.stellar.org/transactions/9e190a6d969ff090c28e1e6cb8c63f1dab164b5503e274763db99cfd8f22d21f">청산이 완료됨</a>. 실제 수령자와 볼트의 승인 철회 시 대응을 검증해야 함</p></div>
         <div><b>볼트 보유분 배당</b><span>발행자 확인 필요</span><p>Radius의 배당 귀속 대상은 차입자임. WisdomTree가 컨트랙트 보유분의 배당을 누구에게, 어떤 자산으로 지급하는지 확인하고 실제 지급액과 볼트 장부를 대조해야 함</p></div>
-        <div><b>실제 지갑과 정산</b><span>실거래 검증 대기</span><p>실제 Stellar Wallet의 개설 서명 요청 1회와 원장 거래 1건을 대조하고, 만기 상환·인출·환매·수수료 지급 실패 시 원복을 검증해야 함 <a href="https://github.com/radiusxyz/repo-market-stellar/issues/69">#69</a> · <a href="https://github.com/radiusxyz/repo-market-stellar/issues/64">#64</a> · <a href="https://github.com/radiusxyz/repo-market-stellar/issues/63">#63</a></p></div>
+        <div><b>실제 지갑과 정산</b><span>실제 지갑 서명 확인 대기</span><p>모의 Testnet에서 SDK 서명으로 수수료 지급 실패 시 원복, 승인 복원 후 상환·인출·환매를 확인함. 실제 Stellar Wallet의 개설 서명 요청 1회와 원장 거래 1건 대조는 남아 있음 <a href="https://github.com/radiusxyz/repo-market-stellar/issues/69">#69</a> · <a href="https://github.com/radiusxyz/repo-market-stellar/issues/64">#64</a> · <a href="https://github.com/radiusxyz/repo-market-stellar/issues/63">#63</a></p></div>
         <div><b>Keeper 운영</b><span>실행 환경 제한</span><p>Liquidation Keeper의 Testnet 자동 실행은 미검증임. 이번 청산은 SDK에서 직접 제출함. 로컬 WASM에서 복원 후 상환·환매를 확인함. 최신 공개 Testnet은 보관 대기 중임 <a href="https://github.com/radiusxyz/repo-market-stellar/issues/16">#16</a></p></div>
       </section>
       <p class="ky-foot"><strong>별도 보류 · USDM1</strong>　프로젝트 설정의 발행자와 공식 발행자 일치 여부, 토큰 수령 및 예치는 미검증임. 현재 USDC–WTGXX 검증과 분리함</p>
@@ -5272,6 +5272,29 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
   // 2026-12-23에 검토한 소스와 테스트를 같은 커밋에 고정함
   const t1Commit='4c903deb73bae32683760a85c88521305956a9d6'
   const t1Repo='https://github.com/radiusxyz/repo-market-stellar/'
+  const settlementTx={
+    setup:['계정 및 자산 준비', '6,517,645', 'a37589faf2e37e5a9c7c164eae9ffa18d20e96be55a58801ac89873f142a9cbe'],
+    feePolicy:['수수료 설정', '6,517,646', 'ef0300b7c0e1ea7988fa7c793803323d4881291c5e8097d1a32808e6dc3e4299'],
+    approval:['모의 자격 승인', '6,517,647', 'e254dd9bc747c191ea2798fecb943bff00574b01f8c941ed852a3d1635b827b2'],
+    collateralVault:['담보 볼트 배포', '6,517,648', 'd54f75431cb85b319e53117ef805276a07b865f419b28adbba3f70a99aa98f4a'],
+    market:['마켓 생성', '6,517,649', '1f9397c93b7dbefa07ebb92c27a9c7d6da4d293642424ab0d98f4774ac89c63d'],
+    deposit:['예치', '6,517,650', 'f490dc08c616906c1c4a511d3265dbce75acb2eab9234feed62b5fc2429a66ff'],
+    open:['차입', '6,517,651', '2ebf3a99541c7fd646b5fd689cdbbd31ba0eb85f05eb7536630aedb6f6629c45'],
+    revoke:['승인 철회', '6,517,668', '23bffdd7ebf917640ef4a26487c87c7dc003b1b4e200e65063b2ed2a8f1d8113'],
+    failedRepay:['상환 실패', '6,517,670', '3e50bcaa0cd25688b01f86383e500a14c2f1373a5559b49ba942c7a7e89a4336'],
+    restore:['승인 복원', '6,517,672', 'd8052c42a228cc3a1948bccb612db1f2663e650639d5f78a47160b53be77bb8d'],
+    repay:['상환 성공', '6,517,674', 'e796cd0f6e3ed8d6dfce09e67f614e589b4f1220830129f76ffe3dbb57779104'],
+    withdraw:['담보 인출', '6,517,676', 'f6e7c487cbabc3424aa034afa9ed608688908b904408009415d1989c88bf2554'],
+    redeem:['전량 환매', '6,517,677', 'e69187dc012186f4c11103e90da15c570913aedba22b2f050a789bdfd6d6999a']
+  }
+  const settlementLink=key=>'https://horizon-testnet.stellar.org/transactions/'+settlementTx[key][2]
+  const settlementEvidence=(...keys)=>keys.map(key=>[settlementTx[key][0]+' · '+settlementTx[key][1],settlementLink(key)])
+  const settlementIds={
+    "마켓 ID": "CDKUN4SN3XC5VUMNIODQVRTIF2FHWYFIRW2G3XMI6PYVFGU5CSTP6YNX",
+    "RepoMarket": "CCC35UF6ZH4XZ7EMU7RB36EQZOIZS4FOATQRFMOEL3LHQMJLEQH5K7H7",
+    "LendingVault": "CA5BM2KXFZ2LK7WESZWI3Z37BYLGI23UR7XEPW5VMVV4GX36FXYZN5EF",
+    "CollateralVault": "CANXF6CMYKGLON6IBYMZ47XB5V5RRACWGAWCZXOQYF3PB4IRGASFNAA3"
+  }
   const settlementCommit='137c2abb8157613f46585122c1efaa9319acbabe'
   const boundsCommit='95aa4ac82b0e73896c24e1e61b9745ca03f89213'
   // 이전 3개 마켓의 코드와 거래 링크는 별도로 유지함
@@ -5497,12 +5520,13 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
         proof:'로컬 WASM에서 이자 90 USDC에 수수료 0.0090000 USDC를 지급해 순이자 89.9910000 USDC가 볼트에 남음. 이자 0.0009999 USDC에는 수수료 0, 0.0010000 USDC에는 0.0000001 USDC가 부과됨. 볼트 환산 8개 사례도 독립 계산값과 일치함',
         sep:true
       },'../../contracts/repo_market/src/storage.rs#L60','../../tests/src/market_pricing/repayment.rs#L480','../../contracts/lending_vault/src/test.rs#L924','../../tests/src/market_pricing/rounding.rs'],
-      ['todo','loan settle','중도 상환 도입 여부 · 향후 검토',{
+      ['todo','loan settle','중도 상환 도입 여부 · v0.0.3 #66',{
         setup:'현재 Ethereum repo-market과 동일하게 만기 정각부터 약정액 P2 전액 상환만 허용함',
         act:'향후 중도 상환을 검토할 때 실제 사용 기간의 이자만 받는 경우와 기존 만기 약정액을 받는 경우를 비교함',
         pass:'도입 여부를 결정함. 도입하는 경우에만 대여자 공동 승인 요건과 발생 이자 계산 기준 시각을 정함',
         proof:'현재 repay는 만기 1초 전 NotMatured로 거절됨. 만기 정각부터 제3자도 약정액 전액을 상환할 수 있으며 해당 마켓의 담보가 잠금 해제됨',
-        next:'중도 상환은 현행 만기 상환의 완료 기준에서 제외함. 도입 결정 전까지 계약 동작을 유지함'
+        next:'중도 상환은 현행 만기 상환의 완료 기준에서 제외함. 도입 결정 전까지 계약 동작을 유지함',
+        evidence:[['v0.0.3 · 중도 상환 검토 #66',t1Repo+'issues/66']]
       },'../../contracts/repo_market/src/contract.rs#L196','../../tests/src/market_pricing/repayment.rs#L160'],
       ['ok','loan rules settle','모의 Testnet 통과 · NAV 하한과 가격 장애',{
         setup:'모의 WTGXX 하한은 0.95달러, 모의 USDC는 1달러로 설정함',
@@ -5511,12 +5535,13 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
         proof:'0.95달러에서 예치와 추가 차입 시뮬레이션이 통과함. 0.90달러에서는 예치·최초·추가 차입이 거절됨. B는 두 가격 조회가 모두 중단된 상태에서 상환함. 공식 피드는 v0.0.3 #47에서 확인함',
         testnetHash:'aac4912e5805efd0a6aed4161b3e845a9af8ebcf9d9de6e980b6afee34bf1d76',txLabel:'피드 장애 중 상환 거래'
       },'../../contracts/nav_oracle/src/contract.rs'],
-      ['ok','loan settle','#64 상환·청산 시 수수료 즉시 지급과 실패 시 전체 원복 · WASM 통과',{
-        setup:'원금 9,000, 이자 90, 이자 수수료율 10%인 마켓에서 고정 수령자의 현금 SAC 승인만 철회함',
-        act:'만기 상환과 청산을 각각 시도함. 승인 복원 후 원래 거래를 다시 제출하고 중복 지급 여부를 확인함',
-        pass:'수수료 9의 지급이 실패하면 현금·담보·지분·채무·할당이 그대로 유지되고 지급 이벤트가 남지 않음. 수수료가 0이면 전송을 생략함',
-        proof:'승인 복원 후 정산하면 수령자에게 9를 한 번 지급하고 채무와 할당이 0이 됨. 수령 불가 상태가 지속되면 정산도 막힘. 신규 Testnet에도 적용됐으며 이번 거래의 수수료는 0임. 지급 실패 시 원복은 로컬 WASM에서 확인함',
+      ['ok','loan settle','#64 수수료 지급 실패 시 상환 원복과 승인 복원 후 재상환',{
+        setup:'모의 USDC 100개를 예치함. 100 WTGXX를 담보로 90 USDC를 빌림. 연 12%, ACT/360, 이자의 10%를 수수료로 설정함',
+        act:'만기 도달 후 수수료 수령자의 USDC 승인만 철회하고 상환 거래를 제출함. 승인 복원 후 같은 채무를 새 거래로 상환함',
+        pass:'실패하면 채무·할당·지분·현금은 그대로 유지됨. 재상환에 성공하면 수수료를 한 번만 지급하고 담보 잠금을 해제함',
+        proof:'공개 Testnet 51b8c7d에서 실패 전후 채무 90.0000261 USDC와 담보 할당 100 WTGXX가 유지됨. 복원 후 FeePaid 1건과 수령액 0.0000026 USDC를 대조함. 중복 상환은 시뮬레이션에서 거절됨. 청산 시 수수료 실패 원복은 로컬 WASM으로 확인함',
         evidence:[
+          ...settlementEvidence('revoke','failedRepay','restore','repay'),
           ['상환 검증','../../tests/src/market_pricing/repayment.rs#L544'],
           ['청산 검증','../../tests/src/liquidation/mod.rs#L313'],
           ['복원 후 정산','../../tests/src/ttl.rs#L202']
@@ -5526,7 +5551,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
         setup:'공개 Stellar Testnet에 모의 USDC 10.0000001개를 예치함. 최초 차입 비율 10%, 최소 채무 0.1 USDC, 연 12%, ACT/360을 적용함',
         act:'마켓 생성 조건 16건을 RPC로 시뮬레이션함. 최초 차입 1.0000000은 거절되고 1.0000002는 허용됨. 실제로 1.0000001 USDC를 빌린 뒤 1 USDC를 추가 차입함',
         pass:'WASM에서 만기 1초 전·정각·1초 후를 각각 검증함. 정각부터 예치와 최초·추가 차입이 차단되고 이자 누적이 멈춤. 상환 후 잠긴 담보가 풀림. 대출에 쓰이지 않은 현금은 세 시점 모두 인출·환매 가능함',
-        proof:'2026-12-24 Testnet에서 만기 10초 뒤 2.0000012 USDC를 상환함. 모의 WTGXX 10개를 반환하고 10.0000010 USDC를 환매함. 채무·할당·지분는 0이며 볼트에 0.0000001 USDC가 남음. 검증 코드 5561a73과 배포 WASM 13개의 해시를 대조함',
+        proof:'2026-12-24 Testnet에서 만기 10초 뒤 2.0000012 USDC를 상환함. 모의 WTGXX 10개를 반환하고 10.0000010 USDC를 환매함. 당시 채무·할당·지분은 0이고 볼트에 0.0000001 USDC가 남았음. #129 적용 후 별도 Testnet에서 잔액 0을 확인함. 검증 코드 5561a73과 배포 WASM 13개의 해시를 대조함',
         evidence:[
           ['마켓 생성 · 6,415,000','https://horizon-testnet.stellar.org/transactions/e916f6c0deac3b8c55d852125d88a48080133310d78453ad8797ced787c1c6a5'],
           ['현금 예치 · 6,415,001','https://horizon-testnet.stellar.org/transactions/30e26aa1fae80f12460493723ecbf7024aada66addd4d1ad3bb5409b057e84f4'],
@@ -5554,11 +5579,11 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
         evidence:[["가격 범위 #119", "https://github.com/radiusxyz/repo-market-stellar/issues/119"], ["가격 예시", "#repository/pricing"], ["WTGXX 하한 이탈", "https://horizon-testnet.stellar.org/transactions/c47872ad7143accd7cffc0399fae14324f6d391da9f6a676a88b1202fe2ec353"], ["USDC 만기 상환", "https://horizon-testnet.stellar.org/transactions/1ecb585147801b79d758ed49352513cdf2b44a0430c04fa272cfe5358b5cd366"], ["USDM1 청산", "https://horizon-testnet.stellar.org/transactions/a967b6f788a241b541bf248908169a804e534f514173462c457fc5855007299e"], ["가격 복원", "https://horizon-testnet.stellar.org/transactions/2dfcb5458bb20857751a62c6fa6920b44f8b0bfd8d38acd25a2ebd7ae60ed1e4"]]
       },'../../tests/src/market_pricing/bounds.rs','../../contracts/price_adapter/src/contract.rs'],
       ['ok','loan settle liquidation','상환·청산 후 대여 지분 전량 환매와 잔액 정산 · #129',{
-        setup:'현금 100 USDC를 예치하고 지분 100개를 받음. 원금 20 USDC와 이자 0.0000060 USDC가 상환된 뒤 장부 현금은 100.0000060 USDC임',
-        act:'부분 환매와 전체 발행 지분 환매를 구분함. 전액 인출, 수수료 지급, 직접 송금, 만기 전 청산 후 재예치도 시험함',
-        pass:'모든 채무가 정산되고 마지막 지분까지 환매하면 수수료 차감 후 장부 현금을 전액 지급함. 장부 현금과 지분은 모두 0이 됨. 직접 송금된 자산은 제외함',
-        proof:'이전 Testnet에서는 각 볼트에 0.0000001씩 남았음. 변경된 Rust 테스트에서는 100.0000060 USDC 전액을 지급함. 로컬 WASM에서는 상환·청산 후 장부와 지분이 모두 0이고 재예치 시 초기 교환비가 적용됨. 변경 코드는 공개 Testnet에 아직 배포하지 않음',
-        evidence:[['관련 이슈 #129',t1Repo+'issues/129'],['검증 코드',t1Repo+'tree/'+settlementCommit+'/contracts/lending_vault'],['최종 정산 코드','../../contracts/lending_vault/src/contract.rs'],['단위 테스트','../../contracts/lending_vault/src/test.rs'],['청산 후 재예치','../../tests/src/liquidation/nav_shock.rs'],['이전 A 환매',horizonTx('redeemA')],['이전 B 환매',horizonTx('redeemB')],['이전 C 환매',horizonTx('redeemC')]]
+        setup:'모의 USDC 100개를 예치하고 소수점 13자리 지분 100개를 받음. 이자 0.0000261 USDC에서 수수료 0.0000026 USDC를 뺀 순이자는 0.0000235 USDC임',
+        act:'만기 상환 후 담보를 회수함. 대여 지분 전량의 예상 환매액, 실제 수령액, 볼트의 SAC 잔액과 장부를 대조함',
+        pass:'마지막 지분을 환매하면 대여자에게 장부 현금 전액을 지급하고 지분 총발행량이 0이 됨. 직접 송금한 기부금은 제외함',
+        proof:'공개 Testnet 51b8c7d에서 예상액과 실제 지급액이 100.0000235 USDC로 일치함. 이전 계산식에서 남던 0.0000001 USDC까지 지급함. 직접 송금이 없는 이 마켓에서 실제 잔액·장부 현금·총지분 모두 0임. 청산 후 재예치와 기부금 제외는 로컬 테스트에서 확인함',
+        evidence:[...settlementEvidence('deposit','open','withdraw','redeem'),['관련 이슈 #129',t1Repo+'issues/129'],['검증 코드',t1Repo+'tree/'+settlementCommit+'/contracts/lending_vault'],['최종 정산 코드','../../contracts/lending_vault/src/contract.rs'],['단위 테스트','../../contracts/lending_vault/src/test.rs'],['청산 후 재예치','../../tests/src/liquidation/nav_shock.rs'],['이전 A 환매',horizonTx('redeemA')],['이전 B 환매',horizonTx('redeemB')],['이전 C 환매',horizonTx('redeemC')]]
       }]
     ]}
   ]
@@ -7349,11 +7374,30 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
     const currentCard=([,title,result,links,sim])=>
       '<div><small class="proof-mode">'+(sim?'RPC 시뮬레이션':'원장 거래')+'</small><b>'+esc(title)+'</b><p>'+esc(result)+'</p><div class="proof-links">'+Object.entries(links).map(([key,label])=>link(boundsLink(key),label)).join('　')+'</div></div>'
     const heading=stage==='loan'?(second?'USDM1 담보 부족 청산':'USDC 만기 상환과 지분 환매'):statusStages[stage]
-    box.innerHTML='<h4 id="testnet-proof-title">공개 Testnet · '+esc(heading)+'</h4>'+
-      '<small>2026. 12. 30　95aa4ac · 모의 자산　|　시뮬레이션에서 거절된 요청은 원장에 제출하지 않음. 해당 링크는 시험 가격을 설정한 거래임</small>'+
+    const settlementLinks=(...keys)=>'<div class="proof-links">'+settlementEvidence(...keys).map(([label,url])=>link(url,label)).join('　')+'</div>'
+    const settlementProof=second||!['loan','settle'].includes(stage)?'':`
+      <details class="mock-gates settlement-proof">
+        <summary>✓ 51b8c7d · 수수료 지급 실패부터 전액 환매까지 · 2건 통과</summary>
+        <p>2026. 12. 30　모의 USDC·WTGXX 전용 마켓 1개에서 검증함. 배포 후 Horizon에서 거래 13건을 대조함. 12건은 성공했고 수령자의 승인을 철회한 상환 1건은 예상대로 실패함</p>
+        <ol class="proof-steps" aria-label="만기 상환과 최종 환매 검증">
+          <li><h5><small>01 · #64</small>수수료 지급</h5><div class="asset-pair">
+            <div><b>승인 철회 후 상환 실패</b><p>수수료 수령자의 USDC 승인만 철회함. 실패 전후 채무 90.0000261 USDC, 잠긴 담보 100 WTGXX, 볼트 현금 10 USDC와 지분 100개가 유지됨. 네트워크 수수료 0.0025287 XLM은 부과됨</p>${settlementLinks('revoke','failedRepay')}</div>
+            <div><b>승인 복원 후 상환 성공</b><p>같은 채무를 새 거래로 상환함. 수수료 0.0000026 USDC를 한 번 지급하고 담보 잠금을 해제함. 중복 상환은 RPC 시뮬레이션에서 NoDebt로 거절됨</p>${settlementLinks('restore','repay')}</div>
+          </div></li>
+          <li><h5><small>02 · #129</small>최종 환매</h5><div class="asset-pair">
+            <div><b>차입자 담보 인출</b><p>채무와 담보 할당이 0이 된 뒤 차입자가 100 WTGXX를 인출함. CollateralVault의 WTGXX 잔액은 0임</p>${settlementLinks('withdraw')}</div>
+            <div><b>대여 지분 100개 전량 환매</b><p>예상액과 실제 지급액이 100.0000235 USDC로 일치함. 이전 계산식에서 남던 0.0000001 USDC까지 지급해 LendingVault의 SAC 잔액·장부 현금·지분 총발행량이 모두 0이 됨</p>${settlementLinks('redeem')}</div>
+          </div></li>
+        </ol>
+        <b>마켓 준비와 차입</b>
+        ${settlementLinks('setup','feePolicy','approval','collateralVault','market','deposit','open')}
+        <div class="bounds-ids"><dl>${Object.entries(settlementIds).map(([name,id])=>'<dt>'+esc(name)+'</dt><dd><code>'+esc(id)+'</code></dd>').join('')}</dl></div>
+      </details>`
+    box.innerHTML='<h4 id="testnet-proof-title">공개 Testnet · '+esc(heading)+'</h4>'+settlementProof+
+      '<small>2026. 12. 30　가격 범위 검증 · 95aa4ac · 별도 모의 배포　|　시뮬레이션에서 거절된 요청은 원장에 제출하지 않음. 해당 링크는 시험 가격을 설정한 거래임</small>'+
       '<ol class="proof-steps" aria-label="가격 범위 검증 단계">'+current.map(([name,rows],i)=>
         '<li><h5><small>0'+(i+1)+'</small>'+esc(name)+'</h5><div class="asset-pair">'+rows.map(currentCard).join('')+'</div></li>').join('')+'</ol>'+
-      '<details class="mock-gates bounds-ids"><summary>95aa4ac · 새 배포 주소와 원장 거래 61건</summary><p>WASM 업로드 14건 · 인스턴스 배포 11건 · 정책 설정 및 승인 12건 · 거래 검증 24건　'+link(boundsLink('bootstrap_factory'),'Factory 활성화')+'　'+link(boundsLink('kyc_borrower'),'차입자 모의 승인')+'　'+link(boundsLink('kyc_liquidator'),'청산인 모의 승인')+'</p>'+
+      '<details class="mock-gates bounds-ids"><summary>95aa4ac · 가격 검증 배포 주소와 원장 거래 61건</summary><p>WASM 업로드 14건 · 인스턴스 배포 11건 · 정책 설정 및 승인 12건 · 거래 검증 24건　'+link(boundsLink('bootstrap_factory'),'Factory 활성화')+'　'+link(boundsLink('kyc_borrower'),'차입자 모의 승인')+'　'+link(boundsLink('kyc_liquidator'),'청산인 모의 승인')+'</p>'+
       '<dl>'+Object.entries(boundsIds).map(([name,id])=>'<dt>'+esc(name)+'</dt><dd><code>'+esc(id)+'</code></dd>').join('')+'</dl></details>'+
       '<details class="mock-gates prior-proof"><summary>이전 검증 · 2026. 12. 30 · 1535f24 · 마켓 A·B·C · 63건</summary>'+
       '<p>배포 37건·검증 26건이 성공함. Frontend에서 개설한 세 마켓의 기록이며 위 두 마켓과 독립적임. '+link(t1Repo+'commit/'+deployedCommit,'검증 코드')+'　'+link('https://github.com/radiusxyz/repo-market-sandbox-stellar/pull/15','주소록 PR #15')+'</p>'+
@@ -7415,13 +7459,13 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
     fieldT1('.t1-policy').hidden=t1Remaining||!['loan','rules'].includes(t1Scene)
     const badges='<b style="--tone:var(--t1-ok)">확인 '+total+'건</b>'+
       '<b style="--tone:var(--t1-review)">검토 필요 '+reviews+'건</b>'+
-      '<b style="--tone:var(--t1-todo)">남은 작업 '+remaining+'건</b>'
+      '<b style="--tone:var(--t1-todo)">후속 작업 '+remaining+'건</b>'
     t1Pending.textContent=t1Remaining?'전체 항목 보기':liquidation?'실행 검증만':loan?'후속 작업만':'남은 작업만'
     const note=chain
       ? '<a href="'+t1Repo+'blob/'+t1Commit+'/tests/src/vault_connector/wasm_scenarios.rs#L20" target="_blank" rel="noopener noreferrer">재담보 3단계 개설·상환 테스트 ↗</a>　계약 설정은 변경하지 않음'
       : t1Scene==='loan'?'만기 상환을 검증함. 중도 상환 도입과 실제 NAV는 v0.0.3에서 검토함':'현재 코드와 트랜치 1 완료 기준을 대조함'
     fieldT1('.t1-metrics').innerHTML=badges+(combined
-      ? '<span class="release-total">트랜치 1 집계에 #63·#64·#75·#76·#119·#122·#127·#129 포함 · v0.0.3 복원 검증 '+releaseCount+'건</span><span>04 청산 · 05 Keeper는 별도 집계함</span>'
+      ? '<span class="release-total">v0.0.2 소속 이슈 11건 완료 · 중도 상환 검토는 v0.0.3 #66 · v0.0.3 복원 검증 '+releaseCount+'건</span><span>04 청산 · 05 Keeper는 별도 집계함</span>'
       : '<span>'+(t1Remaining?'06 · Remaining Jobs':note)+'</span>')
     if(chain){
       fieldT1('.t1-metrics').innerHTML='<span>'+note+'</span>'
@@ -7728,7 +7772,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
       '아래 12개 후보를 같은 Testnet 배포본과 시험 자산으로 구성함. 다단계 재담보는 트랜치 3으로 분리함',
       '사례마다 계약 ID·원장 번호·시각·거래 해시·전후 현금·채무·할당·이벤트와 기대 결과를 기록함',
       '원장에 제출한 독립 시나리오 10건 이상에 대해 실제 해시를 공개함. 시뮬레이션 거절은 오류와 요청 기록을 별첨하고 해시 실적에 포함하지 않음',
-      '95aa4ac에서 배포 37건과 검증 24건이 성공함. A의 만기 상환과 B의 담보 부족 청산이 포함됨. 이전 1535f24의 63건과 별도로 집계하며 독립 시나리오 10건의 공개 기준은 아직 충족하지 않음',
+      '51b8c7d의 만기 정산은 성공 12건과 의도한 실패 1건을 대조함. 가격 검증 95aa4ac의 61건, 이전 1535f24의 63건과 별도로 집계함. 독립 시나리오 10건의 공개 기준은 아직 충족하지 않음',
       '03 Testnet·보안의 시나리오 목록을 최신 기술 문서와 대조하고 거래별 탐색기 링크를 연결함',['tests/src/market_pricing/README.md']],
     ['S03','partial','최대 사용량과 네트워크 한도 비교',[84,92],
       '개설·상환·청산·두 마켓 클로백을 같은 버전으로 준비함. 최대 10개 할당 동기화도 별도로 측정함',
