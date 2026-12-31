@@ -181,7 +181,7 @@ An exhausted allocation still requires full payment. The legacy market entry poi
 
 Every contract folder uses the same source layout. `lib.rs` only declares the modules. `contract.rs` holds the contract type and all entry points. `storage.rs` holds the keys, stored types and TTL constants. `errors.rs` names the contract's error type, which is either its own codes or the shared protocol errors from [`repo_types`](packages/repo_types/src/lib.rs). `events.rs` and `dependencies.rs` hold the events and the clients of other contracts where a contract has them. Larger contracts add feature modules such as `accounting.rs`, `liquidation.rs` and `valuation.rs`. Unit tests stay in `test.rs`.
 
-The standard build produces 14 protocol WASMs. The default deployment uses 13 of them, including [`price_adapter`](contracts/price_adapter/). It omits the optional fixed-ratio adapter. The deploy scripts build the [mock price feed](mocks/integration_price/) separately.
+The standard build produces 14 protocol WASMs and the [mock price feed](mocks/integration_price/) used in integration tests. The default deployment uses 13 protocol WASMs, including [`price_adapter`](contracts/price_adapter/), and rebuilds the mock feed. It omits the optional fixed-ratio adapter.
 
 New deployments support [restricted upgrades](tests/src/upgrades.rs). Only `PermissionAdapter` and `NavOracle` can replace their code after at least 24 hours. Changes to shared adapters can affect existing markets. `MarketFactory` selects a versioned code pair for new markets. Existing markets and vaults keep their code.
 

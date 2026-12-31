@@ -380,3 +380,60 @@ fn lower_price_error_propagates_to_two_and_three_levels_but_cash_only_exit_works
     assert_eq!(second.repay(&f.b, &f.b), before.1.unwrap().due);
     assert_eq!(f.market().repay(&f.a, &f.a), before.0.unwrap().due);
 }
+
+// #86 · 다른 조건은 모두 청산 가능하게 유지하고, 담보와 현금 중 한쪽의 관측값만 손상시킴
+#[test]
+fn invalid_observations_reject_margin_execution_until_repaired() {
+    let f = F::oracle();
+    f.open();
+    let e = &f.e;
+    let router = RepoRouterClient::new(e, &f.router);
+    let req = request(&f.a, &f.third);
+    let feed = feed_of(&f);
+    let source = MockFeedClient::new(e, &feed);
+    let now = e.ledger().timestamp();
+    let data = |price, timestamp| Some(PriceData { price, timestamp });
+    observe(&f, 90_000_000, 100_000_000);
+    let quote = ready_quote(router.liquidation_precheck(&f.m, &req));
+    assert_eq!(quote.trigger, Trigger::Margin);
+    let before = snapshot::snapshot(&f);
+    let check = || {
+        assert!(f.market().try_position_health(&f.a).is_err());
+        assert_eq!(
+            router.liquidation_precheck(&f.m, &req),
+            LiquidationPreview::Rejected(LiquidationBlocker::CheckFailed)
+        );
+        assert_eq!(snapshot::snapshot(&f), before);
+        assert!(router.try_liquidate(&f.m, &req).is_err());
+        assert_eq!(snapshot::snapshot(&f), before);
+    };
+    for (asset, price) in [(&f.coll, 90_000_000), (&f.cash, 100_000_000)] {
+        let key = OracleAsset::Stellar(asset.clone());
+        for bad in [
+            None,
+            data(0, now),
+            data(-1, now),
+            data(price, 0),
+            data(price, now + 1),
+            data(price, now - 301),
+            data(49_999_999, now),
+            data(200_000_001, now),
+        ] {
+            source.set(&key, &bad);
+            check();
+        }
+        // 없는 값과 구분하기 위해 PriceData로 읽을 수 없는 원장 항목을 주입함
+        e.as_contract(&feed, || e.storage().persistent().set(&key, &false));
+        check();
+        source.set(&key, &data(price, now));
+        assert_eq!(ready_quote(router.liquidation_precheck(&f.m, &req)), quote);
+    }
+    let usd = OracleAsset::Other(Symbol::new(e, "USD"));
+    source.metadata(&usd, &7);
+    check();
+    source.metadata(&usd, &8);
+    assert_eq!(router.liquidate(&f.m, &req), quote);
+    assert_eq!(LendingClient::new(e, &f.lv).outstanding(), 0);
+    assert_eq!(CollateralClient::new(e, &f.cv).allocation(&f.m), 0);
+    assert!(router.try_liquidate(&f.m, &req).is_err());
+}

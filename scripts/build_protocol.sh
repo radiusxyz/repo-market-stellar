@@ -18,3 +18,6 @@ contracts=(
 for contract in "${contracts[@]}"; do
     stellar contract build --manifest-path "$repo_root/contracts/$contract/Cargo.toml" --out-dir "$repo_root/artifacts"
 done
+
+# 통합 테스트에서 NAV와 담보 평가에 사용하는 실제 모의 피드의 호출 비용도 포함함
+stellar contract build --manifest-path "$repo_root/mocks/integration_price/Cargo.toml" --out-dir "$repo_root/artifacts"

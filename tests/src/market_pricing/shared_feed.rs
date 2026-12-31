@@ -1,6 +1,6 @@
 //! 기본 배포와 같은 모의 SEP-40 피드를 NAV와 청산 평가에 함께 사용함
 use super::*;
-use integration_price::{IntegrationPrice, IntegrationPriceClient};
+use integration_price::IntegrationPriceClient;
 use radius_lending_vault::LendingVaultClient;
 use radius_price_adapter::{providers::OracleBackend, FeedBinding, OracleAsset, OracleConfig};
 use radius_price_feed_adapter::{FeedAsset, FeedConfig};
@@ -14,9 +14,20 @@ fn shared_market(f: &F) -> (Address, Address, Address, Address) {
 
 // 테스트용 현금 SAC에 선택한 코드의 피드를 연결하고 두 번째 SAC에는 나머지 피드를 연결함
 pub(super) fn shared_market_for(f: &F, code: &str) -> (Address, Address, Address, Address) {
+    let result = funded_market(f, code, 100_000);
+    let maturity = f.market_at(&result.0).config().params.maturity;
+    RepoRouterClient::new(&f.e, &f.router)
+        .open(&f.a, &result.0, &10_000, &10_000, &8_000, &maturity);
+    result
+}
+
+fn funded_market(f: &F, code: &str, cash: i128) -> (Address, Address, Address, Address) {
     let e = &f.e;
     let old = LendingVaultClient::new(e, &f.lv).nav_policy();
-    let feed = e.register(IntegrationPrice, (f.admin.clone(), f.coll.clone()));
+    let feed = e.register(
+        include_bytes!("../../../artifacts/integration_price.wasm").as_slice(),
+        (f.admin.clone(), f.coll.clone()),
+    );
     let other_cash = e
         .register_stellar_asset_contract_v2(f.admin.clone())
         .address();
@@ -88,8 +99,7 @@ pub(super) fn shared_market_for(f: &F, code: &str) -> (Address, Address, Address
     let market = f.market_at(&id);
     assert_eq!(lv.nav_policy().adapter, oracle);
     assert_eq!(market.config().params.adapter, adapter);
-    lv.deposit(&100_000, &f.b, &f.b, &f.b);
-    RepoRouterClient::new(e, &f.router).open(&f.a, &id, &10_000, &10_000, &8_000, &terms.maturity);
+    lv.deposit(&cash, &f.b, &f.b, &f.b);
     (id, vault, feed, other_cash)
 }
 
@@ -225,3 +235,5 @@ fn expired_shared_feed_preserves_maturity_exit() {
     assert!(lv.redeem(&lv.balance(&f.b), &f.b, &f.b, &f.b) >= 100_000);
     assert_eq!(lv.balance(&f.b), 0);
 }
+
+mod metering;

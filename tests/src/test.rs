@@ -542,3 +542,18 @@ fn check_creation_cost(e: &Env) {
     assert!(used.instructions > 0 && used.instructions <= 100_000_000);
     assert!(used.mem_bytes > 0 && used.mem_bytes <= 40 * 1024 * 1024);
 }
+
+fn check_repledge_cost(e: &Env, depth: u32, action: &str) {
+    let u = e.cost_estimate().resources();
+    // 2026-12-30 Testnet 설정으로 단일 호출의 자원 상한을 대조함.
+    std::println!(
+        "{action} depth={depth} cpu={} memory={} disk={} mem_reads={} writes={} read_bytes={} write_bytes={}",
+        u.instructions, u.mem_bytes, u.disk_read_entries, u.memory_read_entries,
+        u.write_entries, u.disk_read_bytes, u.write_bytes,
+    );
+    assert!((1..=400_000_000).contains(&u.instructions));
+    assert!((1..=40 * 1024 * 1024).contains(&u.mem_bytes));
+    assert!(u.disk_read_entries <= 200 && u.write_entries <= 200);
+    assert!(u.disk_read_bytes <= 200_000 && u.write_bytes <= 132_096);
+    assert!(u.memory_read_entries + u.disk_read_entries + u.write_entries <= 400);
+}

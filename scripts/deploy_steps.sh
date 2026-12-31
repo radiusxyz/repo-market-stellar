@@ -93,7 +93,7 @@ predict_contracts() {
 
 build_hashes() {
     local name hash
-    # 모의 가격 피드는 make build 대상이 아니므로 같은 빌드 캐시로 여기서 빌드함.
+    # 기존 빌드 디렉터리에서도 배포할 수 있도록 모의 가격 피드를 같은 캐시로 다시 빌드함
     CARGO_TARGET_DIR="$root/target/protocol" stellar contract build \
         --manifest-path mocks/integration_price/Cargo.toml --out-dir artifacts
     hashes='{}'
