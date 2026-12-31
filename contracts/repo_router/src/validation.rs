@@ -3,8 +3,8 @@ use crate::storage::{addr, Key};
 use radius_repo_types::*;
 use soroban_sdk::{Address, Env, Map};
 
-// 신규 차입과 상환·청산에서 동일한 ID, 엔진과 볼트 조합을 사용함
-fn verified_market(e: &Env, market: &Address) -> (MarketConfig, MarketRecord) {
+// 신규 차입, 담보 보충, 상환·청산에서 동일한 ID, 엔진과 볼트 조합을 사용함
+pub(crate) fn verified_market(e: &Env, market: &Address) -> (MarketConfig, MarketRecord) {
     checked_market(e, market).unwrap_or_else(|err| soroban_sdk::panic_with_error!(e, err))
 }
 

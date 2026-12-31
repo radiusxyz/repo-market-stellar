@@ -17,6 +17,11 @@ fn one_engine_separate_records_and_immutable_vault_pairs() {
     for (key, lv) in [(&f.m, &f.lv), (&id, &vault)] {
         assert!(key.executable().is_none());
         assert_eq!(factory.market_engine(key), f.engine);
+        // 담보 볼트가 쓰는 묶음 조회도 같은 담보 자산과 엔진을 돌려줌
+        assert_eq!(
+            factory.market_asset_and_engine(key),
+            Some((config.params.collateral.clone(), f.engine.clone()))
+        );
         let record = factory.market_info(key).unwrap();
         assert_eq!(record.engine, f.engine);
         assert_eq!(record.lending_vault, *lv);
@@ -35,6 +40,7 @@ fn one_engine_separate_records_and_immutable_vault_pairs() {
     assert!(engine.try_config(&unknown).is_err());
     assert!(engine.try_keep_alive(&unknown, &f.a).is_err());
     assert!(factory.try_market_engine(&unknown).is_err());
+    assert_eq!(factory.market_asset_and_engine(&unknown), None);
 }
 
 #[test]

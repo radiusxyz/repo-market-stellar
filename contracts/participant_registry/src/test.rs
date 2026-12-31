@@ -332,3 +332,28 @@ fn vault_authorization_uses_only_the_exact_sac() {
     issuer.set_authorized(&vault, &false);
     assert!(!registry.is_vault_authorized(&vault, &f.asset));
 }
+
+// 신뢰선이 없는 계정은 SAC의 승인 조회 자체가 실패함. 다시 조회해도 풀리지 않으므로 미승인으로 응답함
+#[test]
+fn account_without_a_trustline_is_unauthorized_not_a_failed_lookup() {
+    let f = F::new();
+    let r = f.client();
+    // 다른 자산의 발행 계정은 원장에 존재하지만 이 자산의 신뢰선은 없음
+    let no_trustline =
+        f.e.register_stellar_asset_contract_v2(f.admin.clone())
+            .issuer()
+            .address();
+    assert!(token::StellarAssetClient::new(&f.e, &f.asset)
+        .try_authorized(&no_trustline)
+        .is_err());
+    assert_eq!(r.sac_status(&no_trustline, &f.asset), Some(false));
+    assert_eq!(r.eligibility_status(&no_trustline, &f.asset), Some(false));
+    assert!(!r.is_lender_eligible(&no_trustline, &f.asset));
+    // 승인 여부는 그대로 구분하고 SAC가 아닌 자산만 조회 실패로 남김
+    assert_eq!(r.sac_status(&f.who, &f.asset), Some(true));
+    assert_eq!(
+        r.sac_status(&Address::generate(&f.e), &f.asset),
+        Some(false)
+    );
+    assert_eq!(r.sac_status(&f.who, &f.factory), None);
+}

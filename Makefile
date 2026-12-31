@@ -105,6 +105,8 @@ test-protocol-config:
 
 .PHONY: test-keep-alive
 # 컨트랙트의 TTL 유지 진입점 검증. 오프체인 복원·연장은 별도 운영 저장소의 Keeper가 담당함
-test-keep-alive: test-protocol-config
-	cargo test -p radius-repo-market -p radius-lending-vault --locked --offline keep_alive
+# RepoMarket의 keep_alive는 실제 WASM을 쓰는 통합 테스트(test::ttl)에서 검증함
+test-keep-alive: test-protocol-config protocol-build
+	cargo test -p radius-lending-vault --locked --offline keep_alive
+	$(INTEGRATION_TEST) --lib test::ttl::
 	cargo test -p radius-permission-adapter --locked --offline storage_retention_does_not_extend_kyc_validity

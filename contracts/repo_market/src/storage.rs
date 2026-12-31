@@ -89,10 +89,12 @@ pub(crate) fn maintain(e: &Env, id: &Address, holder: &Address) {
     let target = if remaining == 0 || matches!(row.loan, LoanState::Empty) {
         TTL_EXTEND
     } else {
-        remaining
+        // 만기와 정산 여유까지 연장하되, 만기가 가까워도 일반 조회의 기본 연장보다 짧아지지 않게 함
+        (remaining
             .saturating_add(SETTLEMENT_BUFFER)
             .div_ceil(LEDGER_SECONDS)
-            .min(u64::from(u32::MAX)) as u32
+            .min(u64::from(u32::MAX)) as u32)
+            .max(TTL_EXTEND)
     }
     .min(e.storage().max_ttl());
     p.extend_ttl(&key, TTL_THRESHOLD.min(target), target);

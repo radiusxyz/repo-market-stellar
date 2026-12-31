@@ -141,6 +141,13 @@ impl MarketFactory {
     pub fn market_asset(e: Env, market: Address) -> Option<Address> {
         Self::market_info(e, market).map(|r| r.collateral)
     }
+    // 담보 볼트가 잠금·해제·압류마다 한 번의 호출로 마켓의 담보 자산과 엔진을 함께 확인함.
+    // 엔진 주소는 market_engine과 같이 이 Factory가 기록한 코드 버전에서 계산함
+    pub fn market_asset_and_engine(e: Env, market: Address) -> Option<(Address, Address)> {
+        let code = Self::market_code(e.clone(), market.clone())?;
+        let asset = Self::market_asset(e.clone(), market)?;
+        Some((asset, engine_address(&e, &code)))
+    }
     // 시장에 등록된 대출 현금 자산을 조회한다.
     pub fn market_cash_asset(e: Env, market: Address) -> Option<Address> {
         Self::market_info(e, market).map(|r| r.cash)

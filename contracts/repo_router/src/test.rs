@@ -478,6 +478,20 @@ fn mock_missing_position_rejects_top_up() {
     assert_eq!(f.mock().balances(), (0, 0, 0));
 }
 
+// [다른 Router의 마켓 보충 거부] 보충도 차입·상환·청산과 같은 마켓 검사를 사용함
+#[test]
+fn mock_top_up_rejects_a_market_bound_to_another_router() {
+    let f = Fixture::new();
+    let mut config = f.mock().config(&f.services);
+    config.router = Address::generate(&f.e);
+    f.mock().setup(&config);
+    assert_eq!(
+        f.router().try_top_up(&f.holder, &f.services, &10, &10),
+        Err(Ok(Error::UnknownMarket.into()))
+    );
+    assert_eq!(f.mock().balances(), (0, 0, 0));
+}
+
 // 포지션은 있지만 정식 볼트 조회가 실패한 경우를 재현함
 #[test]
 fn missing_vault_rejects_top_up_and_batch_before_deposit() {

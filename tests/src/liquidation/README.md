@@ -31,6 +31,7 @@ RepoRouter.liquidate(market, request)
 | LLTV 초과 | `Ready(quote)` | `Margin`, 대여자 우선 기간과 무관하게 P2 전액 적용 |
 | 유예 종료 후 대여자 우선 기간 중 제3자 요청 | `Blocked(LenderPriority, quote)` | `Maturity`, P2와 담보 수령 상한 조회 가능 |
 | 유예 종료 후 하위 현금이 P2 이상 | 자격·한도 충족 시 `Ready(quote)` | 가격 조회 생략, `Maturity`, `lower_cash=due`, `seized=0` |
+| 납부자·수령자 계정에 해당 자산의 신뢰선이 없음 | `Blocked(PayerIneligible, quote)` 또는 `Blocked(RecipientIneligible, quote)` | 조회 장애가 아님. 신뢰선을 만들고 승인받은 뒤 다시 조회 |
 | 가격·승인 조회 장애 | `Rejected(CheckFailed)` | 견적 없음. 장애 복구 후 다시 조회 |
 
 - 거절 사유는 [LiquidationBlocker](../../../packages/repo_types/src/lib.rs)의 고정된 u32 값으로 전달함. 예를 들어 자격 미승인은 RecipientIneligible(12), 확인 실패는 CheckFailed(16)임. 실행 오류 번호와 구분함

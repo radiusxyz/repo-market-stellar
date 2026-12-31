@@ -2,7 +2,7 @@ use crate::errors::Error;
 use crate::storage::{addr, Key};
 use crate::validation::{
     assess, batch_config, can_borrow, check_draw, check_markets, collect_markets, config, engine,
-    holder_vault, owned_vault, sync_markets,
+    holder_vault, owned_vault, sync_markets, verified_market,
 };
 use radius_repo_types::*;
 use soroban_sdk::{contract, contractimpl, contracttype, Address, Env, Map, Vec};
@@ -279,17 +279,9 @@ impl RepoRouter {
     pub fn top_up(e: Env, holder: Address, market: Address, deposit_amount: i128, amount: i128) {
         holder.require_auth();
         require(&e, deposit_amount >= 0 && amount > 0, Error::InvalidAmount);
-        let f = addr(&e, Key::Factory);
-        let record = FactoryClient::new(&e, &f)
-            .market_info(&market)
-            .unwrap_or_else(|| soroban_sdk::panic_with_error!(&e, Error::UnknownMarket));
+        // 차입·상환·청산과 같은 마켓 검사를 사용함. 자격과 개설 중지는 검사하지 않음
+        let (c, record) = verified_market(&e, &market);
         let m = MarketClient::new(&e, &record.engine);
-        let c = m.config(&market);
-        require(
-            &e,
-            c.market_factory == f && c.lending_vault == record.lending_vault,
-            Error::UnknownMarket,
-        );
         let p = m
             .position(&market, &holder)
             .unwrap_or_else(|| soroban_sdk::panic_with_error!(&e, Error::NoPosition));

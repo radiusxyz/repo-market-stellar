@@ -27,11 +27,9 @@ impl Registry {
     pub fn asset_config(env: Env, asset: Address) -> Option<AssetConfig> {
         env.storage().instance().get(&asset)
     }
-    pub fn market_engine(_env: Env, market: Address) -> Address {
-        market
-    }
-    pub fn market_asset(env: Env, market: Address) -> Option<Address> {
-        env.storage().persistent().get(&market)
+    pub fn market_asset_and_engine(env: Env, market: Address) -> Option<(Address, Address)> {
+        let asset = env.storage().persistent().get(&market)?;
+        Some((asset, market))
     }
     pub fn allow_receive(env: Env, asset: Address, recipient: Address) {
         env.storage().instance().set(&(asset, recipient), &true);
@@ -606,55 +604,78 @@ fn permissionless_keeper_extends_accounting_and_instance_ttl() {
 #[test]
 fn randomized_sequences_preserve_i1_and_i2_after_each_sync() {
     // 재현 가능한 시드 1,000개마다 독립 환경을 만들고 12번의 상태 변경을 검사한다.
-    for seed in 1..=1000u64 {
-        let f = Fixture::new();
-        f.client().deposit(&1000);
-        f.lock(&f.m1, 300);
-        f.lock(&f.m5, 300);
-        let mut rng = seed;
-        for _ in 0..12 {
-            rng = rng.wrapping_mul(6364136223846793005).wrapping_add(1);
-            let n = ((rng >> 32) % 13 + 1) as i128;
-            match (rng >> 16) % 6 {
-                0 => {
-                    token::Client::new(&f.env, &f.asset).transfer(&f.owner, &f.vault, &n);
+    // 시드끼리 상태를 공유하지 않으므로 같은 시드를 여러 스레드에 나눠 실행해 소요 시간만 줄임
+    let workers = std::thread::available_parallelism().map_or(1, |n| n.get() as u64);
+    std::thread::scope(|scope| {
+        for worker in 0..workers {
+            scope.spawn(move || {
+                for seed in (1..=1000u64).filter(|seed| seed % workers == worker) {
+                    randomized_sequence(seed);
                 }
-                1 => {
-                    let n = n.min(f.client().total_assets());
-                    if n > 0 {
-                        token::StellarAssetClient::new(&f.env, &f.asset).clawback(&f.vault, &n);
-                    }
-                }
-                2 => {
-                    f.client().deposit(&n);
-                }
-                3 => {
-                    if f.client().unencumbered() >= n {
-                        f.client().withdraw(&n);
-                    }
-                }
-                4 => {
-                    if f.client().unencumbered() >= n {
-                        f.lock(&f.m1, n);
-                    }
-                }
-                _ => {
-                    // 잠금 가능 자산 조회로 입력을 제한하지 않고 실제 신규 발행량을 독립 계산함
-                    let cv = f.client();
-                    let minted = n * (cv.total_supply() + 1_000_000) / (cv.total_assets() + 1);
-                    let free = cv.free_shares();
-                    let a = cv.allocated_shares(&f.m1);
-                    let b = cv.allocated_shares(&f.m5);
-                    cv.deposit_and_lock(&f.m1, &n);
-                    assert_eq!(cv.free_shares(), free);
-                    assert_eq!(cv.allocated_shares(&f.m1), a + minted);
-                    assert_eq!(cv.allocated_shares(&f.m5), b);
+            });
+        }
+    });
+}
+
+// 실패한 시드를 출력해 단독으로 재현할 수 있게 함
+struct FailingSeed(u64);
+impl Drop for FailingSeed {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            std::eprintln!("randomized sequence failed at seed {}", self.0);
+        }
+    }
+}
+
+fn randomized_sequence(seed: u64) {
+    let _report = FailingSeed(seed);
+    let f = Fixture::new();
+    f.client().deposit(&1000);
+    f.lock(&f.m1, 300);
+    f.lock(&f.m5, 300);
+    let mut rng = seed;
+    for _ in 0..12 {
+        rng = rng.wrapping_mul(6364136223846793005).wrapping_add(1);
+        let n = ((rng >> 32) % 13 + 1) as i128;
+        match (rng >> 16) % 6 {
+            0 => {
+                token::Client::new(&f.env, &f.asset).transfer(&f.owner, &f.vault, &n);
+            }
+            1 => {
+                let n = n.min(f.client().total_assets());
+                if n > 0 {
+                    token::StellarAssetClient::new(&f.env, &f.asset).clawback(&f.vault, &n);
                 }
             }
-            f.client().sync_balance();
-            f.assert_invariants();
-            assert_eq!(f.client().sync_balance(), (0, 0));
+            2 => {
+                f.client().deposit(&n);
+            }
+            3 => {
+                if f.client().unencumbered() >= n {
+                    f.client().withdraw(&n);
+                }
+            }
+            4 => {
+                if f.client().unencumbered() >= n {
+                    f.lock(&f.m1, n);
+                }
+            }
+            _ => {
+                // 잠금 가능 자산 조회로 입력을 제한하지 않고 실제 신규 발행량을 독립 계산함
+                let cv = f.client();
+                let minted = n * (cv.total_supply() + 1_000_000) / (cv.total_assets() + 1);
+                let free = cv.free_shares();
+                let a = cv.allocated_shares(&f.m1);
+                let b = cv.allocated_shares(&f.m5);
+                cv.deposit_and_lock(&f.m1, &n);
+                assert_eq!(cv.free_shares(), free);
+                assert_eq!(cv.allocated_shares(&f.m1), a + minted);
+                assert_eq!(cv.allocated_shares(&f.m5), b);
+            }
         }
+        f.client().sync_balance();
+        f.assert_invariants();
+        assert_eq!(f.client().sync_balance(), (0, 0));
     }
 }
 

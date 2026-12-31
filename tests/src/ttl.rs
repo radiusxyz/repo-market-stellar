@@ -423,6 +423,28 @@ fn keep_alive_does_not_renew_a_sibling_market() {
     assert_eq!(row_metrics(&f, &b), sibling);
 }
 
+// 만기가 가까워 '남은 기간 + 정산 여유 7일'이 기본 연장보다 짧아도 keep_alive는 기본 연장만큼 늘림
+#[test]
+fn keep_alive_near_maturity_extends_at_least_the_default() {
+    let f = network();
+    let p = terms(&f, 20);
+    let (market, _) = start(&f, &p);
+    let m = f.market_at(&market);
+    let threshold = i64::from(radius_repo_types::TTL_THRESHOLD);
+    let default = radius_repo_types::TTL_EXTEND;
+    let now = f.e.ledger().timestamp();
+    let until = row_metrics(&f, &market).0;
+    wait_until(&f, now + (until - threshold + 1) as u64 * 5);
+    assert_eq!(row_metrics(&f, &market).0, threshold - 1);
+    let remaining = p.maturity - f.e.ledger().timestamp();
+    assert!((remaining + 7 * DAY).div_ceil(5) < u64::from(default));
+    // 대출 중에는 차입자 주소로 호출할 때만 연장함
+    m.keep_alive(&f.third);
+    assert_eq!(row_metrics(&f, &market).0, threshold - 1);
+    m.keep_alive(&f.a);
+    assert_eq!(row_metrics(&f, &market).0, i64::from(default));
+}
+
 // B가 보관된 동안에도 A를 조회할 수 있고 B만 복원해도 A 장부와 TTL은 그대로임
 #[test]
 fn archived_sibling_restores_without_rewriting_live_market() {

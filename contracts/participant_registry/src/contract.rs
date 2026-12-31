@@ -25,16 +25,17 @@ impl ParticipantRegistry {
         e.storage().instance().set(&Key::Paused, &false);
         bump(&e);
     }
-    // 기존 bool 조회는 오류 시 거절함. 청산 사전 판정에서는 조회 실패(None)를 보존함
+    // SAC가 아닌 자산만 조회 실패(None)로 구분함. 실제 SAC의 승인 조회는 신뢰선이 없는 계정에서
+    // 실패하므로 재시도할 장애가 아니라 미승인(false)으로 돌려줌
     pub fn sac_status(e: Env, who: Address, asset: Address) -> Option<bool> {
         bump(&e);
         if asset.executable() != Some(Executable::StellarAsset) {
             return None;
         }
-        token::StellarAssetClient::new(&e, &asset)
-            .try_authorized(&who)
-            .ok()?
-            .ok()
+        Some(matches!(
+            token::StellarAssetClient::new(&e, &asset).try_authorized(&who),
+            Ok(Ok(true))
+        ))
     }
 
     // 마켓의 현금 자산 등록 여부는 Factory에서 검사함. 지분 수령은 개설 중지와 별개임
