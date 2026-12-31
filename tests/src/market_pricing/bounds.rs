@@ -137,7 +137,7 @@ fn cash_bounds_block_draw_and_margin_execution_without_mutation() {
         };
         let initial = snapshot();
         price.set_price(&8_300_000);
-        let quote = router.preview_liquidation(&id, &req);
+        let quote = ready_quote(router.liquidation_precheck(&id, &req));
         assert_eq!(quote.trigger, Trigger::Margin);
         for p in [9_799_999, 10_200_001] {
             price.set_price(&USD);
@@ -148,7 +148,10 @@ fn cash_bounds_block_draw_and_margin_execution_without_mutation() {
                 .try_open(&f.a, &id, &100, &100, &10, &m.config().params.maturity)
                 .is_err());
             price.set_price(&8_300_000);
-            assert!(router.try_preview_liquidation(&id, &req).is_err());
+            assert_eq!(
+                router.liquidation_precheck(&id, &req),
+                LiquidationPreview::Rejected(LiquidationBlocker::CheckFailed)
+            );
             assert!(router.try_liquidate(&id, &req).is_err());
             assert_eq!(snapshot(), initial);
         }
@@ -214,7 +217,10 @@ fn valuation_rejection_rolls_back_first_draw_and_seizure() {
     let opened = state();
     observe(&f, 49_999_999, 100_000_000);
     let req = request(&f.a, &f.third);
-    assert!(router.try_preview_liquidation(&f.m, &req).is_err());
+    assert_eq!(
+        router.liquidation_precheck(&f.m, &req),
+        LiquidationPreview::Rejected(LiquidationBlocker::CheckFailed)
+    );
     assert!(router.try_liquidate(&f.m, &req).is_err());
     assert_eq!(state(), opened);
 }
@@ -247,13 +253,16 @@ fn maturity_waits_for_valid_seizure_price_but_repayment_never_needs_it() {
         for (coll, cash) in [(10_200_001, USD), (USD, 9_799_999), (7_999_999, USD)] {
             price.set_price(&coll);
             price.set_cash_price(&code, &cash);
-            assert!(router.try_preview_liquidation(&id, &req).is_err());
+            assert_eq!(
+                router.liquidation_precheck(&id, &req),
+                LiquidationPreview::Rejected(LiquidationBlocker::CheckFailed)
+            );
             assert!(router.try_liquidate(&id, &req).is_err());
             assert_eq!(snapshot(), before);
         }
         if recover {
             price.set_price(&USD);
-            let q = router.preview_liquidation(&id, &req);
+            let q = ready_quote(router.liquidation_precheck(&id, &req));
             assert_eq!(q.trigger, Trigger::Maturity);
             assert!(q.seized > 0);
             assert_eq!(router.liquidate(&id, &req), q);
@@ -339,7 +348,10 @@ fn lower_price_error_propagates_to_two_and_three_levels_but_cash_only_exit_works
             assert!(router
                 .try_open(holder, &market, &0, &0, &1, &terms.maturity)
                 .is_err());
-            assert!(router.try_preview_liquidation(&market, &req).is_err());
+            assert_eq!(
+                router.liquidation_precheck(&market, &req),
+                LiquidationPreview::Rejected(LiquidationBlocker::CheckFailed)
+            );
             assert!(router.try_liquidate(&market, &req).is_err());
             assert_eq!(snapshot(), active);
         }
@@ -357,7 +369,11 @@ fn lower_price_error_propagates_to_two_and_three_levels_but_cash_only_exit_works
     assert!(third.try_position_health(&f.third).is_err());
     let loans = || (f.market().position(&f.a), second.position(&f.b));
     let before = loans();
-    let q = router.liquidate(&lower, &request(&f.third, &fourth));
+    let req = request(&f.third, &fourth);
+    let preview = router.liquidation_precheck(&lower, &req);
+    assert_eq!(loans(), before);
+    let q = router.liquidate(&lower, &req);
+    assert_eq!(preview, LiquidationPreview::Ready(q.clone()));
     assert_eq!(q.trigger, Trigger::Maturity);
     assert_eq!((q.lower_cash, q.cash, q.seized), (q.due, 0, 0));
     assert!(third.position(&f.third).is_none());

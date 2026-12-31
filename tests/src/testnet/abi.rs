@@ -5,6 +5,72 @@ use super::super::{
 use super::std::{collections::BTreeMap, string::ToString, vec::Vec};
 use soroban_sdk::xdr::ScSpecEntry;
 
+// Frontend·Sandbox·외부 Keeper가 공유하는 상태별 응답 순서와 사유 번호를 WASM에서 직접 검사함
+#[test]
+fn liquidation_precheck_wire_format_is_stable() {
+    use soroban_sdk::xdr::{ScSpecTypeDef, ScSpecUdtUnionCaseV0};
+
+    let spec = soroban_spec::read::from_wasm(ROUTER).unwrap();
+    let udt = |ty: &ScSpecTypeDef| match ty {
+        ScSpecTypeDef::Udt(v) => v.name.to_string(),
+        _ => panic!("expected a named precheck type"),
+    };
+    let mut codes = BTreeMap::new();
+    let mut states = BTreeMap::new();
+    for entry in spec {
+        match entry {
+            ScSpecEntry::FunctionV0(f) if f.name.0.to_string() == "liquidation_precheck" => {
+                assert_eq!(udt(&f.outputs[0]), "LiquidationPreview");
+            }
+            ScSpecEntry::UdtEnumV0(e) if e.name.to_string() == "LiquidationBlocker" => {
+                for case in e.cases.iter() {
+                    codes.insert(case.value, case.name.to_string());
+                }
+            }
+            ScSpecEntry::UdtUnionV0(u) if u.name.to_string() == "LiquidationPreview" => {
+                for case in u.cases.iter() {
+                    let ScSpecUdtUnionCaseV0::TupleV0(t) = case else {
+                        panic!("missing precheck payload")
+                    };
+                    states.insert(
+                        t.name.to_string(),
+                        t.type_.iter().map(udt).collect::<Vec<_>>(),
+                    );
+                }
+            }
+            _ => (),
+        }
+    }
+    assert_eq!(states.len(), 3);
+    assert_eq!(states["Ready"], ["LiquidationQuote"]);
+    assert_eq!(
+        states["Blocked"],
+        ["LiquidationBlocker", "LiquidationQuote"]
+    );
+    assert_eq!(states["Rejected"], ["LiquidationBlocker"]);
+    let expected = [
+        "InvalidMarket",
+        "MissingVault",
+        "InvalidVault",
+        "InvalidAmount",
+        "SelfLiquidation",
+        "NoDebt",
+        "NotLiquidatable",
+        "LenderPriority",
+        "InvalidRecipient",
+        "PayerIneligible",
+        "LendingVaultIneligible",
+        "RecipientIneligible",
+        "CollateralVaultFrozen",
+        "CashLimitExceeded",
+        "BelowMinSeized",
+        "CheckFailed",
+    ];
+    for (i, name) in expected.iter().enumerate() {
+        assert_eq!(codes[&(i as u32 + 1)], *name);
+    }
+}
+
 #[test]
 fn deployment_and_contract_arguments_match_wasm() {
     const PERMISSION: &[u8] = include_bytes!("../../../artifacts/radius_permission_adapter.wasm");
@@ -43,6 +109,10 @@ fn deployment_and_contract_arguments_match_wasm() {
             assert_eq!(methods.get(method).map(|s|s.as_str()), Some(expected), "{name}.{method}");
         };
         check("__constructor", constructor);
+        if matches!(name, "repo_router" | "repo_market") {
+            check("liquidation_precheck", "market request");
+            assert!(!methods.contains_key("preview_liquidation"));
+        }
         match name {
             "collateral_vault_factory" => check("deploy", "owner asset"),
             "market_factory" => {
@@ -74,6 +144,7 @@ fn deployment_and_contract_arguments_match_wasm() {
                 check("can_borrow", "participant asset");
             }
             "repo_router" => {
+                check("liquidate", "market request");
                 check("open", "holder market deposit_amount collateral principal maturity");
                 check("withdraw", "holder market amount");
             }

@@ -98,7 +98,59 @@ make protocol-test
 
 ## 직접 청산
 
-- `preview_liquidation(market, request)`로 가격·자격·납부액을 조회함
+- `liquidation_precheck(market, request)`는 서명 없이 현재 청산 사유와 예상 정산액, 첫 번째 거절 사유를 조회함
+- `Ready(quote)`일 때만 실행을 검토함. `Blocked(reason, quote)`는 견적은 있지만 청산할 수 없는 상태임. `Rejected(reason)`에는 견적이 없음
+- Keeper는 `Blocked` 또는 `Rejected`를 받으면 거래를 제출하지 않음. `CheckFailed`는 가격·승인 등 조회 장애를 확인한 뒤 다시 조회함
 - `liquidate(market, request)`에서 청산자 승인을 받고 등록 주소와 납부 조건을 다시 확인함
 - 신규 차입 중지와 독립적으로 실행함. 청산은 단일 호출이며 기존 `batch`에 추가하지 않음
 - [서명 한도, 환산식 및 검증 결과](../../tests/src/liquidation/README.md)
+
+### 외부 Keeper 연결
+
+```text
+Frontend ─┐
+Sandbox ──┼── RepoRouter.liquidation_precheck(market, request)
+Keeper ───┘        ├─ Ready(quote)           → 한도·잔액·손실 확인 → 서명 → RepoRouter.liquidate
+                   ├─ Blocked(reason, quote) → 제출 보류 → 조건 변경 시 재조회
+                   └─ Rejected(reason)       → 제출 중단 → 요청·배포·조회 오류 확인
+```
+
+- 배포 주소록의 `repo_router` C 주소에서 호출함. `market`은 Factory가 반환한 마켓 ID임. 같은 엔진을 쓰는 마켓도 ID는 각각 다름
+- `holder`는 차입자, `liquidator`는 납부와 실행을 승인하는 계정, `recipient`는 담보를 받을 주소임. 조회만 하는 Keeper에 청산자의 서명 권한은 필요하지 않음
+- 아래 예시는 현금 최대 90 USDC, 대여 지분 사용량 0, 수령할 담보 최소 91 WTGXX로 설정함. 주소는 실제 배포값으로 교체함
+
+```json
+{
+  "market": "<market_id>",
+  "request": {
+    "holder": "<borrower>",
+    "liquidator": "<payer>",
+    "recipient": "<receiver>",
+    "max_cash": "900000000",
+    "max_shares": "0",
+    "min_seized": "910000000"
+  }
+}
+```
+
+| 결과 | Stellar SDK의 `tag`와 `values` | Stellar CLI의 JSON 형태 |
+|---|---|---|
+| 실행 검토 | `Ready` · `[quote]` | `{"Ready": quote}` |
+| 실행 보류 | `Blocked` · `[8, quote]` | `{"Blocked": [8, quote]}` |
+| 요청 확인 | `Rejected` · `[16]` | `{"Rejected": 16}` |
+
+- Rust에서 RPC 결과 XDR을 직접 읽으면 `ScVal::Vec`의 첫 값이 상태 심볼이고 이후 값이 위 표의 `values` 순서임. 사유 코드는 `u32`, 금액은 최소 단위 `i128`임. JSON에서는 금액을 문자열로 보존하고 JS SDK에서는 `bigint`를 사용함
+- 견적의 `trigger`는 담보 부족 시 `Margin`, 만기 미상환 시 `Maturity`임. 채무가 없거나 청산 조건 미충족 시 `Blocked`에 `None`과 0으로 채운 견적이 포함됨
+- `due = lower_cash + share_payment + cash`임. `lower_shares`는 하위 마켓 지분, `shares_burned`는 청산자가 납부하는 현재 마켓 지분임. `seized`는 실제 수령할 담보 수량임. 현금과 WTGXX는 소수점 7자리, 대여 지분과 재담보로 받는 지분은 13자리임
+- `Ready`여도 실제 잔액과 수익성이 보장되지 않음. 담보 소진 시 `seized = 0`일 수 있음. Keeper는 운영 한도를 적용한 최종 요청으로 다시 조회하고 청산자가 승인한 한도 안에서만 제출함
+- RPC 오류, 알 수 없는 상태, 응답 누락 시 서명하지 않음. 제출 후에는 거래 해시로 결과를 확인한 뒤 재시도 여부를 결정함
+
+| 사유 코드 | 확인할 조건 |
+|---|---|
+| 1–5 | 마켓 ID, 볼트 존재 및 등록, 음수 한도, 자기 청산 여부 |
+| 6–8 | 채무 없음, 청산 조건 미충족, 대여자 우선 기간 |
+| 9–13 | 수령 주소, 납부자·대여 볼트·수령자·담보 볼트의 자격 |
+| 14–15 | 현금 한도 초과, 최소 수령량 미달 |
+| 16 | 가격·승인·장부 조회 실패 등으로 판정할 수 없음 |
+
+[요청·견적과 사유 코드 정의](../../packages/repo_types/src/lib.rs) · [서명 없는 조회 및 실행 대조 테스트](../../tests/src/liquidation/precheck.rs)

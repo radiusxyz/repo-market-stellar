@@ -151,10 +151,12 @@ impl MarketFactory {
     }
     // 수령자의 자격 또는 등록된 지분 담보 볼트 여부를 확인한다.
     pub fn can_receive(e: Env, asset: Address, recipient: Address) -> bool {
-        let cfg = match Self::asset_config(e.clone(), asset.clone()) {
-            Some(c) => c,
-            None => return false,
-        };
+        Self::receive_status(e, asset, recipient).unwrap_or(false)
+    }
+
+    // 미승인(false)과 조회 실패(None)를 구분하고 기존 등록 지분 볼트 예외를 유지함
+    pub fn receive_status(e: Env, asset: Address, recipient: Address) -> Option<bool> {
+        let cfg = Self::asset_config(e.clone(), asset.clone())?;
         let r = RegistryClient::new(&e, &addr(&e, Key::Registry));
         // 고정 대여자는 담보 보유 승인 없이도 자기 시장의 현금 청구권을 받을 수 있다.
         // Market을 재호출하지 않고 등록 정보를 읽어 청산 중 재진입을 피한다.
@@ -167,24 +169,23 @@ impl MarketFactory {
                     .extend_ttl(&k, TTL_THRESHOLD, TTL_EXTEND);
                 if recipient == lender {
                     // 현금 승인이 없으면 담보 자격으로 우회할 수 없음
-                    return r.is_lender_eligible(&lender, &cash);
+                    return r.sac_status(&lender, &cash);
                 }
             } else {
-                return false;
+                return None;
             }
         }
-        if r.is_eligible(&recipient, &cfg.base_asset) {
-            return true;
-        }
-        // Only factory-created CollateralVaults of this exact share token qualify.
-        if cfg.kind != AssetKind::LendingShare {
-            return false;
+        let eligible = r.eligibility_status(&recipient, &cfg.base_asset);
+        if eligible == Some(true) || cfg.kind != AssetKind::LendingShare {
+            return eligible;
         }
         let vf = VaultFactoryClient::new(&e, &addr(&e, Key::VaultFactory));
-        match vf.vault_identity(&recipient) {
-            Some((owner, held)) => held == asset && vf.vault_of(&owner, &asset) == Some(recipient),
-            None => false,
+        if let Some((owner, held)) = vf.vault_identity(&recipient) {
+            if held == asset && vf.vault_of(&owner, &asset) == Some(recipient) {
+                return Some(true);
+            }
         }
+        eligible
     }
     // 대여자 승인과 자격을 검사하고 조건으로 주소를 계산해 시장·현금 볼트를 배포한다.
     // 재담보는 동일 Router·자산·만기·기초 담보 출처와 하위보다 낮은 LTV를 요구한다.

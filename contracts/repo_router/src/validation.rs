@@ -5,25 +5,35 @@ use soroban_sdk::{Address, Env, Map};
 
 // 신규 차입과 상환·청산에서 동일한 ID, 엔진과 볼트 조합을 사용함
 fn verified_market(e: &Env, market: &Address) -> (MarketConfig, MarketRecord) {
+    checked_market(e, market).unwrap_or_else(|err| soroban_sdk::panic_with_error!(e, err))
+}
+
+// 호출 실패와 정상 응답의 미등록·불일치를 구분함
+fn read<T, A, B>(value: Result<Result<T, A>, B>) -> Result<T, Error> {
+    match value {
+        Ok(Ok(data)) => Ok(data),
+        _ => Err(Error::CheckFailed),
+    }
+}
+
+fn checked_market(e: &Env, market: &Address) -> Result<(MarketConfig, MarketRecord), Error> {
     let f = addr(e, Key::Factory);
-    let record = FactoryClient::new(e, &f)
-        .market_info(market)
-        .unwrap_or_else(|| soroban_sdk::panic_with_error!(e, Error::UnknownMarket));
-    let c = MarketClient::new(e, &record.engine).config(market);
-    require(
-        e,
-        c.market_factory == f
-            && c.params.collateral == record.collateral
-            && c.lending_vault == record.lending_vault
-            && c.router == e.current_contract_address()
-            && c.registry == addr(e, Key::Registry)
-            && c.vault_factory == addr(e, Key::VaultFactory)
-            && c.params.asset == record.cash
-            && c.params.maturity == record.maturity
-            && c.depth == record.depth,
-        Error::UnknownMarket,
-    );
-    (c, record)
+    let record =
+        read(FactoryClient::new(e, &f).try_market_info(market))?.ok_or(Error::UnknownMarket)?;
+    let c = read(MarketClient::new(e, &record.engine).try_config(market))?;
+    if c.market_factory != f
+        || c.params.collateral != record.collateral
+        || c.lending_vault != record.lending_vault
+        || c.router != e.current_contract_address()
+        || c.registry != addr(e, Key::Registry)
+        || c.vault_factory != addr(e, Key::VaultFactory)
+        || c.params.asset != record.cash
+        || c.params.maturity != record.maturity
+        || c.depth != record.depth
+    {
+        return Err(Error::UnknownMarket);
+    }
+    Ok((c, record))
 }
 
 // 등록 시장의 출처와 담보, 신규 개시 중지 상태, 보유자 자격, 담보 볼트 존재 여부를 검사한다.
@@ -111,21 +121,38 @@ pub(crate) fn batch_config(
     market: &Address,
     holder: &Address,
 ) -> (MarketConfig, Address, Address) {
-    let (c, record) = verified_market(e, market);
-    let v = owned_vault(e, holder, &record.collateral);
-    (c, v, record.engine)
+    checked_batch_config(e, market, holder)
+        .unwrap_or_else(|err| soroban_sdk::panic_with_error!(e, err))
 }
-// 보유자·담보 조합의 정식 볼트를 팩토리에서 찾고, 볼트가 기록한 소유자와 자산이 같은지 확인한다.
+
+pub(crate) fn checked_batch_config(
+    e: &Env,
+    market: &Address,
+    holder: &Address,
+) -> Result<(MarketConfig, Address, Address), Error> {
+    let (c, record) = checked_market(e, market)?;
+    let v = checked_vault(e, holder, &record.collateral)?;
+    Ok((c, v, record.engine))
+}
+
+// 보유자·담보 조합의 정식 볼트만 인정함
 pub(crate) fn owned_vault(e: &Env, holder: &Address, collateral: &Address) -> Address {
-    let v = holder_vault(e, holder, collateral);
-    let vc = CollateralClient::new(e, &v);
-    require(
-        e,
-        vc.owner() == *holder && vc.asset() == *collateral,
-        Error::InvalidConfig,
-    );
-    v
+    checked_vault(e, holder, collateral)
+        .unwrap_or_else(|err| soroban_sdk::panic_with_error!(e, err))
 }
+
+fn checked_vault(e: &Env, holder: &Address, collateral: &Address) -> Result<Address, Error> {
+    let v = read(
+        VaultFactoryClient::new(e, &addr(e, Key::VaultFactory)).try_vault_of(holder, collateral),
+    )?
+    .ok_or(Error::NoCollateral)?;
+    let vc = CollateralClient::new(e, &v);
+    if read(vc.try_owner())? != *holder || read(vc.try_asset())? != *collateral {
+        return Err(Error::InvalidConfig);
+    }
+    Ok(v)
+}
+
 // 볼트 호출이 모두 끝난 뒤 잔고를 동기화하고, 동기화 후 배정 마켓도 검사 대상에 더한다.
 // 사용자가 지정하지 않은 마켓의 배정도 동기화의 영향을 받는다.
 pub(crate) fn sync_markets(

@@ -147,7 +147,7 @@ fn liquidating_one_id_preserves_the_other_under_the_same_engine() {
         max_shares: 0,
         min_seized: 9000,
     };
-    let quote = router.preview_liquidation(&f.m, &request);
+    let quote = ready_quote(router.liquidation_precheck(&f.m, &request));
     // 올바른 엔진이라도 다른 ID의 볼트로 청산 대금을 보낼 수 없음
     let lv = LendingVaultClient::new(&f.e, &vault);
     assert_eq!(

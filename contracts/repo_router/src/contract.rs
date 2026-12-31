@@ -52,15 +52,30 @@ impl RepoRouter {
             .set(&Key::VaultFactory, &vault_factory);
         bump(&e);
     }
-    // 청산과 상환은 신규 차입 중지와 분리하여 마켓·볼트 연결만 검사함
-    pub fn preview_liquidation(
+    // 서명 없는 조회 전용. 하위 호출이 실패하면 실행 가능한 견적을 만들지 않음
+    pub fn liquidation_precheck(
         e: Env,
         market: Address,
         request: LiquidationRequest,
-    ) -> LiquidationQuote {
-        let (_, _, book) = batch_config(&e, &market, &request.holder);
-        MarketClient::new(&e, &book).preview_liquidation(&market, &request)
+    ) -> LiquidationPreview {
+        use LiquidationBlocker as Blocker;
+        let book = match crate::validation::checked_batch_config(&e, &market, &request.holder) {
+            Ok((_, _, book)) => book,
+            Err(err) => {
+                return LiquidationPreview::Rejected(match err {
+                    Error::UnknownMarket => Blocker::InvalidMarket,
+                    Error::NoCollateral => Blocker::MissingVault,
+                    Error::InvalidConfig => Blocker::InvalidVault,
+                    _ => Blocker::CheckFailed,
+                })
+            }
+        };
+        match MarketClient::new(&e, &book).try_liquidation_precheck(&market, &request) {
+            Ok(Ok(preview)) => preview,
+            _ => LiquidationPreview::Rejected(Blocker::CheckFailed),
+        }
     }
+
     pub fn router_links(e: Env) -> RouterLinks {
         RouterLinks {
             market_factory: addr(&e, Key::Factory),

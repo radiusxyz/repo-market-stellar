@@ -354,6 +354,7 @@ pub enum Error {
     UpgradeNotReady = 130,
     UpgradeMismatch = 131,
     BorrowWindowClosed = 132,
+    CheckFailed = 133,
 }
 // 조건이 거짓이면 지정된 프로토콜 오류로 호출을 중단한다.
 pub fn require(e: &Env, ok: bool, err: Error) {
@@ -461,6 +462,8 @@ pub trait Registry {
     fn market_factory(e: Env) -> Address;
     // 대여자는 현금 SAC, 차입자는 기초 담보 SAC와 별도 승인을 검사함
     fn can_lend(e: Env, lender: Address, cash: Address) -> Result<(), Error>;
+    fn sac_status(e: Env, who: Address, asset: Address) -> Option<bool>;
+    fn eligibility_status(e: Env, who: Address, asset: Address) -> Option<bool>;
     fn is_lender_eligible(e: Env, lender: Address, cash: Address) -> bool;
     fn is_vault_authorized(e: Env, vault: Address, collateral: Address) -> bool;
     fn can_borrow(e: Env, participant: Address, asset: Address) -> Result<(), Error>;
@@ -513,6 +516,7 @@ pub trait Factory {
     // 등록된 시장이 받는 담보 자산 주소를 조회한다.
     fn market_asset(e: Env, market: Address) -> Option<Address>;
     // 수령자의 자격 또는 등록된 지분 담보 볼트 여부를 확인한다.
+    fn receive_status(e: Env, asset: Address, recipient: Address) -> Option<bool>;
     fn can_receive(e: Env, asset: Address, recipient: Address) -> bool;
 }
 #[contractclient(name = "VaultFactoryClient")]
@@ -613,6 +617,7 @@ pub struct LiquidationRequest {
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Trigger {
+    None,
     Margin,
     Maturity,
 }
@@ -630,16 +635,49 @@ pub struct LiquidationQuote {
     pub fee: i128,
 }
 
+// 한 번에 첫 번째 거절 사유만 전달함. 기존 실행 오류 번호와 구분함
+#[contracttype]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u32)]
+pub enum LiquidationBlocker {
+    InvalidMarket = 1,
+    MissingVault = 2,
+    InvalidVault = 3,
+    InvalidAmount = 4,
+    SelfLiquidation = 5,
+    NoDebt = 6,
+    NotLiquidatable = 7,
+    LenderPriority = 8,
+    InvalidRecipient = 9,
+    PayerIneligible = 10,
+    LendingVaultIneligible = 11,
+    RecipientIneligible = 12,
+    CollateralVaultFrozen = 13,
+    CashLimitExceeded = 14,
+    BelowMinSeized = 15,
+    CheckFailed = 16,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum LiquidationPreview {
+    Ready(LiquidationQuote),
+    // 정상 조회 후 청산 사유가 없으면 0 견적을 포함함
+    Blocked(LiquidationBlocker, LiquidationQuote),
+    // 조회 실패나 잘못된 요청은 견적을 제공하지 않음
+    Rejected(LiquidationBlocker),
+}
+
 #[contractclient(name = "MarketClient")]
 pub trait Market {
     fn factory(e: Env) -> Address;
     fn create(e: Env, market: Address, config: MarketConfig);
     fn settle_direct(e: Env, market: Address, request: LiquidationRequest) -> LiquidationQuote;
-    fn preview_liquidation(
+    fn liquidation_precheck(
         e: Env,
         market: Address,
         request: LiquidationRequest,
-    ) -> LiquidationQuote;
+    ) -> LiquidationPreview;
     fn borrower(e: Env, market: Address) -> Option<Address>;
     // 배포 시 고정한 설정을 조회한다.
     fn config(e: Env, market: Address) -> MarketConfig;

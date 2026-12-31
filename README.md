@@ -156,11 +156,11 @@ A wallet marked Approved in WisdomTree Connect does not establish either on-chai
 
 **Direct liquidation runs through the router.** The administrator can set a base collateral LLTV cap. The lender chooses a fixed threshold within that cap and the discount limit. New re-pledge markets must inherit the threshold and meet the current cap. Existing markets retain their terms.
 
-1. Read `RepoMarket.position_health(market_id, holder)` for both limits and health factors. Use `RepoRouter.preview_liquidation(market, request)` to estimate payment and seizure.
+1. Read `RepoMarket.position_health(market_id, holder)` for both limits and health factors. Call `RepoRouter.liquidation_precheck(market, request)` before requesting a signature. Only `Ready(quote)` can proceed. `Blocked(reason, quote)` includes a quote for diagnosis. `Rejected(reason)` has no quote. If the reason is `CheckFailed`, check the data sources before retrying.
 2. The liquidator authorizes `RepoRouter.liquidate(market, request)` with a recipient, maximum cash, maximum shares and minimum collateral receipt. The router verifies the market and the market recalculates the quote. Margin breaches bypass lender priority. For nonpayment, the lender can act after the grace period and eligible third parties after the priority period.
 3. Withdraw available lower-vault cash first. Cover the balance with current-market shares and cash. Transfer collateral only up to the allocation, pay any protocol fee, release the remainder and close the position atomically.
 
-An exhausted allocation still requires full payment. The legacy market entry points `liquidate` and `settle_exhausted` remain disabled. See the [local settlement tests and accounting examples](tests/src/liquidation/README.md). These changes require a fresh deployment.
+An exhausted allocation still requires full payment. The legacy market entry points `liquidate` and `settle_exhausted` remain disabled. See the [local settlement tests and accounting examples](tests/src/liquidation/README.md). These changes require a fresh deployment. See the [external Keeper integration guide](contracts/repo_router/README.md#외부-keeper-연결) for the request, response and reason codes.
 
 ## Contracts
 

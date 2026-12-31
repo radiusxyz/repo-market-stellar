@@ -20,7 +20,8 @@ P1·P2, 현재 발생 채무와 만기 이후 전액 상환을 관리합니다. 
 - `check_position(market, holder)`
 - `check_account_status(market, holder)` — 채무가 없으면 가격 조회 없이 통과
 - `check_margin(market, holder)`
-- `position_health(market, holder)`, `preview_liquidation(market, request)`, `settle_direct(market, request)`
+- `position_health(market, holder)`, `settle_direct(market, request)`
+- `liquidation_precheck(market, request)`는 엔진에서 견적과 거절 사유를 계산함. 앱에서는 마켓 등록·볼트 검증과 조회 실패 처리를 포함한 [RepoRouter](../repo_router/README.md#직접-청산)를 호출함
 - `debtOf(market, account), position(market, account)`
 - `isMatured(market)` — 현재 시각이 만기 이상인지 조회
 - `navAboveFloor(market)` — 저장된 기초 NAV 정책의 현재 충족 여부 조회

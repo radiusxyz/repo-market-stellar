@@ -274,7 +274,7 @@ fn simultaneous_impairment_requotes_each_leg_in_both_orders() {
         let payer = f.b.clone();
         let req_a = liquidation_request(&f.a, &payer);
         let req_c = liquidation_request(&f.third, &payer);
-        let before = r.preview_liquidation(&c.id, &req_c);
+        let before = ready_quote(r.liquidation_precheck(&c.id, &req_c));
         assert_eq!(before.lower_cash, 3000);
         assert_eq!(before.lower_cash + before.share_payment + before.cash, 7070);
         assert!(f.market().liquidation_status(&f.a).liquidatable);
@@ -340,7 +340,7 @@ fn only_released_shares_can_fund_liquidation_and_exact_cap_is_enforced() {
     // B에 잠긴 A 지분 10,000개만 남기고 환매하면 A의 가용 현금은 1,000임.
     radius_lending_vault::LendingVaultClient::new(e, &f.lv).withdraw(&90_000, &f.b, &f.b, &f.b);
     e.ledger().set_timestamp(f.market().liquidation_opens_at());
-    let locked = r.preview_liquidation(&b.id, &req);
+    let locked = ready_quote(r.liquidation_precheck(&b.id, &req));
     assert_eq!(
         (
             locked.lower_cash,
@@ -361,7 +361,7 @@ fn only_released_shares_can_fund_liquidation_and_exact_cap_is_enforced() {
     ];
     r.batch(&f.third, &actions);
     assert_eq!(lv.balance(&f.third), 2 * LOCK);
-    let q = r.preview_liquidation(&b.id, &req);
+    let q = ready_quote(r.liquidation_precheck(&b.id, &req));
     assert_eq!(q.lower_cash + q.share_payment + q.cash, q.due);
     assert_eq!((q.lower_cash, q.share_payment, q.cash), (1000, 6070, 0));
     req.max_shares = q.shares_burned - 1;

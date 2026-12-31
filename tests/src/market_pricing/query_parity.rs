@@ -199,12 +199,15 @@ fn settle(late: bool) {
             e.ledger().set_timestamp(at);
             unpaid();
             if at < start {
-                assert_eq!(
-                    r.try_preview_liquidation(&f.m, &req),
-                    Err(Ok(Error::NotLiquidatable.into()))
-                );
+                assert!(matches!(
+                    r.liquidation_precheck(&f.m, &req),
+                    LiquidationPreview::Blocked(LiquidationBlocker::NotLiquidatable, _)
+                ));
             } else {
-                assert_eq!(r.preview_liquidation(&f.m, &req).trigger, Trigger::Maturity);
+                assert_eq!(
+                    ready_quote(r.liquidation_precheck(&f.m, &req)).trigger,
+                    Trigger::Maturity
+                );
             }
             assert!(r.try_withdraw(&f.a, &f.m, &1).is_err());
             assert!(lv.try_redeem(&shares, &f.b, &f.b, &f.b).is_err());

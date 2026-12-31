@@ -33,40 +33,46 @@ fn deadlines_priority_and_exact_payment_limits() {
     };
     let before = state();
     f.e.ledger().set_timestamp(opens - 1);
-    assert_eq!(
-        r.try_preview_liquidation(&f.m, &lender),
-        Err(Ok(Error::NotLiquidatable.into()))
-    );
+    assert!(matches!(
+        r.liquidation_precheck(&f.m, &lender),
+        LiquidationPreview::Blocked(LiquidationBlocker::NotLiquidatable, _)
+    ));
     for time in [opens, opens + 1, public - 1] {
         f.e.ledger().set_timestamp(time);
-        let q = r.preview_liquidation(&f.m, &lender);
+        let q = ready_quote(r.liquidation_precheck(&f.m, &lender));
         assert_eq!(
             (q.trigger, q.due, q.cash, q.seized),
             (Trigger::Maturity, 9090, 9090, 9275)
         );
-        assert_eq!(
-            r.try_preview_liquidation(&f.m, &third),
-            Err(Ok(Error::Priority.into()))
-        );
+        assert!(matches!(
+            r.liquidation_precheck(&f.m, &third),
+            LiquidationPreview::Blocked(LiquidationBlocker::LenderPriority, _)
+        ));
     }
     f.e.ledger().set_timestamp(public);
     assert_eq!(
-        r.preview_liquidation(&f.m, &third).trigger,
+        ready_quote(r.liquidation_precheck(&f.m, &third)).trigger,
         Trigger::Maturity
     );
     f.e.ledger().set_timestamp(public + 1);
     assert_eq!(
-        r.preview_liquidation(&f.m, &third).trigger,
+        ready_quote(r.liquidation_precheck(&f.m, &third)).trigger,
         Trigger::Maturity
     );
     lender.max_cash = 9089;
-    assert!(r.try_preview_liquidation(&f.m, &lender).is_err());
+    assert!(matches!(
+        r.liquidation_precheck(&f.m, &lender),
+        LiquidationPreview::Blocked(LiquidationBlocker::CashLimitExceeded, _)
+    ));
     lender.max_cash = 9090;
     lender.min_seized = 9276;
-    assert!(r.try_preview_liquidation(&f.m, &lender).is_err());
+    assert!(matches!(
+        r.liquidation_precheck(&f.m, &lender),
+        LiquidationPreview::Blocked(LiquidationBlocker::BelowMinSeized, _)
+    ));
     lender.min_seized = 9275;
     lender.max_shares = 1000 * SHARE_SCALE;
-    let mixed = r.preview_liquidation(&f.m, &lender);
+    let mixed = ready_quote(r.liquidation_precheck(&f.m, &lender));
     assert_eq!(mixed.shares_burned, lender.max_shares);
     assert_eq!(mixed.cash + mixed.share_payment, 9090);
     assert_eq!(mixed.share_payment, 1000);
@@ -83,15 +89,24 @@ fn margin_precedes_maturity_and_rechecks_recipient() {
     ParticipantRegistryClient::new(&f.e, &f.registry).pause_openings(&true);
     for at in [1001, f.market().liquidation_opens_at()] {
         f.e.ledger().set_timestamp(at);
-        let q = r.preview_liquidation(&f.m, &req);
+        let q = ready_quote(r.liquidation_precheck(&f.m, &req));
         assert_eq!((q.trigger, q.seized), (Trigger::Margin, 9000));
     }
-    assert!(r.try_preview_liquidation(&f.m, &request(&f, &f.a)).is_err());
+    assert!(matches!(
+        r.liquidation_precheck(&f.m, &request(&f, &f.a)),
+        LiquidationPreview::Rejected(LiquidationBlocker::SelfLiquidation)
+    ));
     req.recipient = f.cv.clone();
-    assert!(r.try_preview_liquidation(&f.m, &req).is_err());
+    assert!(matches!(
+        r.liquidation_precheck(&f.m, &req),
+        LiquidationPreview::Blocked(LiquidationBlocker::InvalidRecipient, _)
+    ));
     req.recipient = f.third.clone();
     issuer.set_authorized(&f.third, &false);
-    assert!(r.try_preview_liquidation(&f.m, &req).is_err());
+    assert!(matches!(
+        r.liquidation_precheck(&f.m, &req),
+        LiquidationPreview::Blocked(LiquidationBlocker::RecipientIneligible, _)
+    ));
     assert_eq!(f.market().position(&f.a).unwrap().due, 9090);
 }
 #[test]
@@ -101,10 +116,13 @@ fn zero_allocation_still_requires_full_payment() {
     token::StellarAssetClient::new(&f.e, &f.coll).clawback(&f.cv, &10000);
     let r = RepoRouterClient::new(&f.e, &f.router);
     let mut req = request(&f, &f.third);
-    let q = r.preview_liquidation(&f.m, &req);
+    let q = ready_quote(r.liquidation_precheck(&f.m, &req));
     assert_eq!((q.cash, q.seized), (9090, 0));
     req.min_seized = 1;
-    assert!(r.try_preview_liquidation(&f.m, &req).is_err());
+    assert!(matches!(
+        r.liquidation_precheck(&f.m, &req),
+        LiquidationPreview::Blocked(LiquidationBlocker::BelowMinSeized, _)
+    ));
     assert_eq!(f.market().position(&f.a).unwrap().due, 9090);
 }
 
@@ -122,7 +140,7 @@ fn local_margin_cash_settlement_and_no_replay() {
     let cv = CollateralClient::new(&f.e, &f.cv);
     let before = cash.balance(&f.third);
     ParticipantRegistryClient::new(&f.e, &f.registry).pause_openings(&true);
-    let preview = r.preview_liquidation(&f.m, &req);
+    let preview = ready_quote(r.liquidation_precheck(&f.m, &req));
     f.e.mock_auths(&[]);
     assert!(r.try_liquidate(&f.m, &req).is_err());
     assert!(f.market().try_settle_direct(&req).is_err());
@@ -192,7 +210,7 @@ fn local_rechecks_price_and_payment_after_preview() {
     let cv = CollateralClient::new(&f.e, &f.cv);
     f.e.ledger()
         .set_timestamp(f.market().public_liquidation_opens_at());
-    req.min_seized = r.preview_liquidation(&f.m, &req).seized;
+    req.min_seized = ready_quote(r.liquidation_precheck(&f.m, &req)).seized;
     let issuer = token::StellarAssetClient::new(&f.e, &f.coll);
     issuer.set_authorized(&req.recipient, &false);
     assert!(r.try_liquidate(&f.m, &req).is_err());
@@ -290,7 +308,7 @@ fn local_partial_lower_cash_is_not_discounted_or_collected_twice() {
     req.holder = f.b.clone();
     f.e.ledger()
         .set_timestamp(f.market().liquidation_opens_at());
-    let pre = r.preview_liquidation(&m, &req);
+    let pre = ready_quote(r.liquidation_precheck(&m, &req));
     assert_eq!(pre.lower_cash, 1000);
     assert_eq!(pre.cash, 7080);
     let expected = 7080 * (shares + SHARE_SCALE - pre.lower_shares) * 10000 / (9091 * 9800);
@@ -387,12 +405,18 @@ fn unavailable_quote_keeps_debt_and_maturity_repayment_open() {
         }),
     ] {
         feed.set(&key, &data);
-        assert!(r.try_preview_liquidation(&f.m, &req).is_err());
+        assert_eq!(
+            r.liquidation_precheck(&f.m, &req),
+            LiquidationPreview::Rejected(LiquidationBlocker::CheckFailed)
+        );
         assert_eq!(f.market().position(&f.a).unwrap().due, 9090);
     }
     f.e.ledger()
         .set_timestamp(f.market().liquidation_opens_at());
-    assert!(r.try_preview_liquidation(&f.m, &req).is_err());
+    assert_eq!(
+        r.liquidation_precheck(&f.m, &req),
+        LiquidationPreview::Rejected(LiquidationBlocker::CheckFailed)
+    );
     assert_eq!(f.market().repay(&f.a, &f.a), 9090);
 }
 
@@ -569,7 +593,7 @@ fn share_only_and_repayment_first_never_charge_twice() {
         req.max_cash = 0;
         f.e.ledger()
             .set_timestamp(f.market().liquidation_opens_at());
-        let q = r.preview_liquidation(&f.m, &req);
+        let q = ready_quote(r.liquidation_precheck(&f.m, &req));
         assert_eq!((q.cash, q.share_payment), (0, 9090));
         let burn = (9090i128 * 100001 * SHARE_SCALE + 100090) / 100091;
         assert_eq!(q.shares_burned, burn);
@@ -627,6 +651,7 @@ fn zero_lower_cash_transfers_only_pledged_shares() {
 }
 
 mod nav_shock;
+mod precheck;
 
 // 현금 납부가 없는 청산도 이자 수수료는 현금으로 지급함.
 // 수령 자격이 없으면 소각한 지분과 압류한 담보도 되돌아와야 함.
@@ -651,7 +676,7 @@ fn share_only_fee_failure_restores_burned_shares_and_collateral() {
     req.max_shares = v.balance(&f.b);
     let issuer = token::StellarAssetClient::new(&f.e, &f.cash);
     issuer.set_authorized(&f.third, &false);
-    let q = r.preview_liquidation(&id, &req);
+    let q = ready_quote(r.liquidation_precheck(&id, &req));
     assert_eq!((q.cash, q.share_payment, q.fee), (0, 9090, 9));
     assert!(q.shares_burned > 0);
     let before = (
@@ -700,7 +725,7 @@ fn full_share_offset_leaves_no_orphan_cash() {
     req.max_cash = 0;
     f.e.ledger()
         .set_timestamp(f.market().liquidation_opens_at());
-    let q = r.preview_liquidation(&f.m, &req);
+    let q = ready_quote(r.liquidation_precheck(&f.m, &req));
     assert_eq!(
         (q.shares_burned, q.share_payment, q.cash),
         (req.max_shares, 9090, 0)
@@ -737,7 +762,7 @@ fn exhausted_collateral_and_no_idle_cash_settle_net_shares_and_cash_fee() {
     let mut req = request(&f, &f.b);
     req.max_shares = shares;
     req.max_cash = 9;
-    let q = r.preview_liquidation(&id, &req);
+    let q = ready_quote(r.liquidation_precheck(&id, &req));
     assert_eq!(
         (
             q.due,
@@ -773,7 +798,7 @@ fn exhausted_collateral_and_no_idle_cash_settle_net_shares_and_cash_fee() {
     let mut limited = req.clone();
     limited.max_shares = 0;
     limited.max_cash = 9090;
-    let cash_only = r.preview_liquidation(&id, &limited);
+    let cash_only = ready_quote(r.liquidation_precheck(&id, &limited));
     assert_eq!((cash_only.shares_burned, cash_only.cash), (0, 9090));
     limited = req.clone();
     limited.max_shares -= 1;

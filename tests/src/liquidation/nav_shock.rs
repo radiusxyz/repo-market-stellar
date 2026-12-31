@@ -77,10 +77,10 @@ fn compare(f: &F, dynamic: bool, set_nav: impl Fn(i128)) {
         );
         assert_eq!(status.liquidatable, dynamic && price == 8_300_000);
         if !status.liquidatable {
-            assert_eq!(
-                router.try_preview_liquidation(&market, &req),
-                Err(Ok(Error::NotLiquidatable.into()))
-            );
+            assert!(matches!(
+                router.liquidation_precheck(&market, &req),
+                LiquidationPreview::Blocked(LiquidationBlocker::NotLiquidatable, _)
+            ));
         }
         if price < 9_500_000 {
             assert!(lv.try_deposit(&10, &f.b, &f.b, &f.b).is_err());
@@ -94,7 +94,7 @@ fn compare(f: &F, dynamic: bool, set_nav: impl Fn(i128)) {
     // 가격 변경만으로 정산되지는 않음. 동적 평가에서 청산을 별도로 실행함
     assert_eq!(m.position(&f.a).unwrap().due, DUE);
     if dynamic {
-        let quote = router.preview_liquidation(&market, &req);
+        let quote = ready_quote(router.liquidation_precheck(&market, &req));
         assert_eq!(quote.trigger, Trigger::Margin);
         assert_eq!((quote.cash, quote.seized), (DUE, 98_366_251));
         assert_eq!(router.liquidate(&market, &req), quote);
@@ -171,12 +171,15 @@ fn missing_nav_and_missing_valuation_have_different_effects() {
         }),
     );
     assert_eq!(
-        router.preview_liquidation(&f.m, &req).trigger,
+        ready_quote(router.liquidation_precheck(&f.m, &req)).trigger,
         Trigger::Margin
     );
     // 현재 조합에서는 담보 가격까지 사라지면 청산에 필요한 수량을 계산할 수 없음
     feed.set(&key, &None);
-    assert!(router.try_preview_liquidation(&f.m, &req).is_err());
+    assert_eq!(
+        router.liquidation_precheck(&f.m, &req),
+        LiquidationPreview::Rejected(LiquidationBlocker::CheckFailed)
+    );
     assert!(router.try_liquidate(&f.m, &req).is_err());
     assert_eq!(m.position(&f.a).unwrap().due, 9090);
     router.top_up(&f.a, &f.m, &100, &100);

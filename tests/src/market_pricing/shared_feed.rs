@@ -166,9 +166,12 @@ fn shared_feed_reprices_liquidation_and_settles_once() {
     };
     price.set_price(&9_400_000);
     assert!(!market.navAboveFloor());
-    assert!(router.try_preview_liquidation(&id, &req).is_err());
+    assert!(matches!(
+        router.liquidation_precheck(&id, &req),
+        LiquidationPreview::Blocked(LiquidationBlocker::NotLiquidatable, _)
+    ));
     price.set_price(&8_300_000);
-    let quote = router.preview_liquidation(&id, &req);
+    let quote = ready_quote(router.liquidation_precheck(&id, &req));
     assert_eq!(quote.trigger, Trigger::Margin);
     assert_eq!(quote.cash, due);
     assert_eq!(quote.seized, due * 100 * 100 / (83 * 98));

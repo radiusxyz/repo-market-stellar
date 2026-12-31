@@ -281,7 +281,7 @@ impl RepoMarket {
         let c = &row.config;
         c.router.require_auth();
         request.liquidator.require_auth();
-        let q = liquidation::quote(&e, &market, &row, &request);
+        let q = liquidation::execution_quote(&e, &market, &row, &request);
         let cv = CollateralClient::new(&e, &vault(&e, c, &request.holder));
 
         let before = soroban_sdk::token::Client::new(&e, &c.params.asset).balance(&c.lending_vault);
@@ -397,13 +397,13 @@ impl RepoMarket {
             .public_liquidation_opens_at()
             .unwrap()
     }
-    // 청산 사유와 납부 한도를 자산 이동 없이 조회함
-    pub fn preview_liquidation(
+    // Router가 이 호출의 조회 오류를 CheckFailed로 구분함
+    pub fn liquidation_precheck(
         e: Env,
         market: Address,
         request: LiquidationRequest,
-    ) -> LiquidationQuote {
-        liquidation::quote(&e, &market, &load(&e, &market), &request)
+    ) -> LiquidationPreview {
+        liquidation::precheck(&e, &market, &load(&e, &market), &request)
     }
 
     pub fn liquidation_threshold(e: Env, market: Address, holder: Address) -> u32 {

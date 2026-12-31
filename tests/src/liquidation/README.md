@@ -7,10 +7,10 @@
 ## 실행 순서
 
 ```text
-RepoRouter.preview_liquidation(market, request) → 지급액·수령량 조회
+RepoRouter.liquidation_precheck(market, request) → 사유·지급액·수령량·거절 조건 확인
 RepoRouter.liquidate(market, request)
   ├─ 청산자 승인 및 등록된 Market·Vault·Registry 연결 확인
-  └─ RepoMarket.settle_direct(request)
+  └─ RepoMarket.settle_direct(market, request)
        ├─ 채무·사유·우선권·가격·수령 자격·서명 한도 재검사
        ├─ CollateralVault.collect_lower → 하위 LendingVault.withdraw
        ├─ LendingVault.settle_direct → 현재 마켓 지분 소각 및 현금 수납
@@ -19,6 +19,40 @@ RepoRouter.liquidate(market, request)
 ```
 
 각 호출이 반환된 뒤 다음 호출을 수행함. 하위 담보는 상위 마켓이 하위 마켓에 직접 조회함. 가격 어댑터가 마켓에 다시 진입하지 않음. 수수료 지급을 포함한 정산 단계가 실패하면 청산인의 현금 납부와 담보 이전도 모두 원복함
+
+## #87 청산 사전 판정
+
+[WASM 회귀 테스트](precheck.rs)에서 만기, 유예 종료, 대여자 우선 기간 종료를 각각 1초 전·정각·1초 후에 조회함. 조회 시 서명 요청과 정산 이벤트가 없고 현금·담보·지분·채무가 그대로인지 확인함
+
+| 판정 예시 | 반환값 | 장부 해석 |
+| --- | --- | --- |
+| 상환 완료 | `Blocked(NoDebt, quote)` | `trigger=None`, 청산액 0 |
+| 담보가 충분하고 유예 기간이 끝나지 않음 | `Blocked(NotLiquidatable, quote)` | `trigger=None`, 청산액 0, 기존 채무 유지 |
+| LLTV 초과 | `Ready(quote)` | `Margin`, 대여자 우선 기간과 무관하게 P2 전액 적용 |
+| 유예 종료 후 대여자 우선 기간 중 제3자 요청 | `Blocked(LenderPriority, quote)` | `Maturity`, P2와 담보 수령 상한 조회 가능 |
+| 유예 종료 후 하위 현금이 P2 이상 | 자격·한도 충족 시 `Ready(quote)` | 가격 조회 생략, `Maturity`, `lower_cash=due`, `seized=0` |
+| 가격·승인 조회 장애 | `Rejected(CheckFailed)` | 견적 없음. 장애 복구 후 다시 조회 |
+
+- 거절 사유는 [LiquidationBlocker](../../../packages/repo_types/src/lib.rs)의 고정된 u32 값으로 전달함. 예를 들어 자격 미승인은 RecipientIneligible(12), 확인 실패는 CheckFailed(16)임. 실행 오류 번호와 구분함
+- 마켓·볼트 연결 → 음수 입력·자기 청산 → 채무·청산 사유 → 대여자 우선권 → 수령 주소 → 납부자·대여 볼트 현금 승인 → 담보 수령·전송 자격 → 현금 상한 → 최소 수령량 순으로 최초 거절 사유를 반환함
+- 청산 사유가 있으면 `due = lower_cash + share_payment + cash`임. `seized`는 하위 현금 회수 후 넘길 담보의 상한임
+- 사전 판정은 실행 권한을 부여하지 않음. 실행 시 조건을 다시 계산하고 실제 서명, 현금 잔액, 수수료 지급 등 전송 요건을 확인함. 실패하면 전체 거래가 원복됨
+- 외부 호출자는 `RepoRouter.liquidation_precheck(market, request)`로만 사전 판정함. `Ready(quote)`일 때만 서명을 요청함. `Blocked`에 포함된 견적은 거절 사유를 설명하는 용도임
+- 신규 조회에는 해당 버전의 RepoRouter·RepoMarket·MarketFactory·ParticipantRegistry가 함께 필요함
+
+### Standalone 연동 결과
+
+동일한 Quickstart 원장에서 Frontend 모듈은 RPC로 판정만 조회하고 Sandbox 데모 계정으로 거래를 제출함. 실행 시각에 따라 이자가 달라지므로 아래 수량은 해당 실행의 예시임
+
+| Sandbox 시나리오 | 청산자 납부 | 받은 WTGXX | 정산 후 채무·할당 |
+|---|---|---|---|
+| `test liquidate` · 만기 미상환 | 90.0001721 USDC | 91.8369103 | 모두 0 |
+| `test liquidate` · 지분과 현금 혼합 | 40 지분과 50.0001034 USDC | 91.8369104 | 모두 0 |
+| `test margin` · WTGXX 가격 0.94 USD | 90.0001721 USDC | 97.6988407 | 모두 0 |
+
+- 두 시나리오 모두 Frontend에서 조건 미충족 시 `Blocked`, 자기 청산 시 `Rejected`, 실행 조건 충족 시 `Ready`를 확인함
+- Sandbox에서 최소 수령량을 견적보다 1단위 높이면 `Blocked(15, quote)`가 반환됨. 최종 한도로 다시 조회한 `Ready` 견적은 실제 정산 결과와 일치함
+- [외부 Keeper의 요청과 응답](../../../contracts/repo_router/README.md#외부-keeper-연결) · [WASM 응답 규격 검사](../testnet/abi.rs)
 
 ## 검사 조건
 

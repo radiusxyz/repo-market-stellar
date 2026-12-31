@@ -6,14 +6,6 @@ use radius_repo_types::{
 };
 use soroban_sdk::{contract, contractimpl, token, Address, Env, Executable};
 
-pub(crate) fn sac_authorized(e: &Env, who: &Address, asset: &Address) -> bool {
-    asset.executable() == Some(Executable::StellarAsset)
-        && matches!(
-            token::StellarAssetClient::new(e, asset).try_authorized(who),
-            Ok(Ok(true))
-        )
-}
-
 #[contract]
 pub struct ParticipantRegistry;
 #[contractimpl]
@@ -35,15 +27,25 @@ impl ParticipantRegistry {
         e.storage().instance().set(&Key::Paused, &false);
         bump(&e);
     }
+    // 기존 bool 조회는 오류 시 거절함. 청산 사전 판정에서는 조회 실패(None)를 보존함
+    pub fn sac_status(e: Env, who: Address, asset: Address) -> Option<bool> {
+        bump(&e);
+        if asset.executable() != Some(Executable::StellarAsset) {
+            return None;
+        }
+        token::StellarAssetClient::new(&e, &asset)
+            .try_authorized(&who)
+            .ok()?
+            .ok()
+    }
+
     // 마켓의 현금 자산 등록 여부는 Factory에서 검사함. 지분 수령은 개설 중지와 별개임
     pub fn is_lender_eligible(e: Env, lender: Address, cash: Address) -> bool {
-        bump(&e);
-        sac_authorized(&e, &lender, &cash)
+        Self::sac_status(e, lender, cash).unwrap_or(false)
     }
     // 정식 볼트 주소는 호출자가 Factory에서 조회함. 볼트에는 차입자 KYC를 적용하지 않음
     pub fn is_vault_authorized(e: Env, vault: Address, collateral: Address) -> bool {
-        bump(&e);
-        sac_authorized(&e, &vault, &collateral)
+        Self::sac_status(e, vault, collateral).unwrap_or(false)
     }
     // 신규 마켓 생성 시 대여자의 현금 SAC만 확인하며 PermissionAdapter를 호출하지 않음
     pub fn can_lend(e: Env, lender: Address, cash: Address) -> Result<(), Error> {
@@ -71,25 +73,24 @@ impl ParticipantRegistry {
     }
     // 해당 자산 또는 지분의 기초 SAC에서 보유 승인 상태를 조회한다.
     pub fn is_eligible(e: Env, who: Address, asset: Address) -> bool {
-        bump(&e);
+        Self::eligibility_status(e, who, asset).unwrap_or(false)
+    }
+
+    pub fn eligibility_status(e: Env, who: Address, asset: Address) -> Option<bool> {
         let base = if asset.executable() == Some(Executable::StellarAsset) {
             asset
         } else {
             let f: Address = e.storage().instance().get(&Key::Factory).unwrap();
-            match FactoryClient::new(&e, &f).asset_config(&asset) {
-                Some(c) => c.base_asset,
-                None => return false,
-            }
+            FactoryClient::new(&e, &f).asset_config(&asset)?.base_asset
         };
-        if !sac_authorized(&e, &who, &base) {
-            return false;
+        if !Self::sac_status(e.clone(), who.clone(), base.clone())? {
+            return Some(false);
         }
         let adapter = Self::permission_adapter(e.clone());
-        // 공급자 오류·미구현·거절은 모두 자격 없음으로 처리한다.
-        matches!(
-            PermissionAdapterClient::new(&e, &adapter).try_is_address_whitelisted(&who, &base),
-            Ok(Ok(true))
-        )
+        PermissionAdapterClient::new(&e, &adapter)
+            .try_is_address_whitelisted(&who, &base)
+            .ok()?
+            .ok()
     }
     pub fn market_factory(e: Env) -> Address {
         bump(&e);

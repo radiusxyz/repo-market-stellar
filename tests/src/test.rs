@@ -9,7 +9,10 @@ use radius_price_adapter::{
     AdapterConfig, FixedPrice, PriceAdapter, PriceAdapterClient, PriceMode,
 };
 use radius_repo_router::{RepoRouter, RepoRouterClient};
-use radius_repo_types::{CollateralClient, LendingClient, MarketTerms};
+use radius_repo_types::{
+    CollateralClient, LendingClient, LiquidationBlocker, LiquidationPreview, LiquidationQuote,
+    MarketTerms,
+};
 use soroban_sdk::{
     testutils::{Address as _, Events as _, IssuerFlags, Ledger, MockAuth, MockAuthInvoke},
     token, Address, BytesN, Env, IntoVal, Vec,
@@ -496,6 +499,15 @@ impl NavFeedMock {
         e.storage().instance().set(&"price", &price);
         e.storage().instance().set(&"time", &time);
         e.storage().instance().set(&"missing", &missing);
+    }
+}
+
+// Blocked에도 견적이 들어 있으므로 실행 가능한 결과만 추출함
+#[track_caller]
+fn ready_quote(preview: LiquidationPreview) -> LiquidationQuote {
+    match preview {
+        LiquidationPreview::Ready(q) => q,
+        other => panic!("expected Ready, got {other:?}"),
     }
 }
 
