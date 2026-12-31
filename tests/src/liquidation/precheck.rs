@@ -264,3 +264,40 @@ fn permission_provider_failure_is_not_a_recipient_denial() {
     assert_eq!(f.market().position(&f.a).unwrap().due, 9090);
     assert_eq!(CollateralClient::new(&f.e, &f.cv).allocation(&f.m), 10000);
 }
+
+// 신뢰선을 만들지 않은 계정은 다시 조회해도 풀리지 않으므로 조회 장애가 아니라 자격 미달로 안내함
+#[test]
+fn missing_trustline_is_reported_as_ineligible_not_as_a_failed_check() {
+    let f = F::wasm();
+    f.open();
+    let r = RepoRouterClient::new(&f.e, &f.router);
+    f.e.ledger()
+        .set_timestamp(f.market().public_liquidation_opens_at());
+    let quote = ready_quote(r.liquidation_precheck(&f.m, &request(&f, &f.third)));
+    // 다른 자산의 발행 계정은 원장에 존재하지만 현금과 담보의 신뢰선이 없음
+    let stranger =
+        f.e.register_stellar_asset_contract_v2(f.admin.clone())
+            .issuer()
+            .address();
+    let payer = request(&f, &stranger);
+    assert_eq!(
+        r.liquidation_precheck(&f.m, &payer),
+        Preview::Blocked(B::PayerIneligible, quote.clone())
+    );
+    assert_eq!(
+        r.try_liquidate(&f.m, &payer),
+        Err(Ok(Error::Ineligible.into()))
+    );
+    let mut receiver = request(&f, &f.third);
+    receiver.recipient = stranger;
+    assert_eq!(
+        r.liquidation_precheck(&f.m, &receiver),
+        Preview::Blocked(B::RecipientIneligible, quote)
+    );
+    assert_eq!(
+        r.try_liquidate(&f.m, &receiver),
+        Err(Ok(Error::InvalidRecipient.into()))
+    );
+    assert_eq!(f.market().position(&f.a).unwrap().due, 9090);
+    assert_eq!(CollateralClient::new(&f.e, &f.cv).allocation(&f.m), 10000);
+}
