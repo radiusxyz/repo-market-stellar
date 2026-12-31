@@ -187,9 +187,12 @@ fn profiles_and_depth_ltv_are_explicit_and_delisting_clears_ltv() {
 fn fee_configuration_requires_recipient_and_can_be_disabled() {
     let f = F::new();
     let c = f.client();
+    assert!(c.try_set_fee(&200, &Some(f.admin.clone())).is_err());
+    c.set_lending_asset(&f.asset, &f.lending());
     c.set_fee(&200, &Some(f.admin.clone()));
     assert_eq!(c.policy().fee_bps, 200);
     c.set_fee(&0, &None);
+    assert_eq!(c.policy().fee_bps, 0);
     assert_eq!(c.policy().fee_recipient, None);
 }
 // [유형: TTL] 읽은 자산 정책 키는 임계값 아래에서 연장되어 미사용 키와 독립적으로 관리된다.

@@ -484,7 +484,7 @@ fn debt_query_tracks_elapsed_interest_and_stops_at_maturity() {
     }
 }
 
-// [수수료 정산] 이자에만 bps를 적용해 내림하며, 생성 당시 수령자·요율을 유지한다.
+// [수수료 정산] 생성 후 기본값이 바뀌어도 원래 요율과 지급 주소를 사용함.
 #[test]
 fn maturity_fee_is_floored_paid_immediately_and_snapshotted() {
     use soroban_sdk::events::Event;
@@ -505,10 +505,21 @@ fn maturity_fee_is_floored_paid_immediately_and_snapshotted() {
             &terms.maturity,
         );
         pc.set_fee(&5000, &Some(f.b.clone()));
+        assert_eq!(m.config().protocol_policy.fee_bps, bps);
+        assert_eq!(
+            m.config().protocol_policy.fee_recipient,
+            Some(f.third.clone())
+        );
+        let (new_market, _) = f.create(&terms);
+        assert_ne!(market, new_market);
+        let new_policy = f.market_at(&new_market).config().protocol_policy;
+        assert_eq!(new_policy.fee_bps, 5000);
+        assert_eq!(new_policy.fee_recipient, Some(f.b.clone()));
         f.e.ledger().set_timestamp(terms.maturity);
         let cash = token::Client::new(&f.e, &f.cash);
         let payer_before = cash.balance(&f.a);
-        let recipient_before = cash.balance(&f.third);
+        let original_before = cash.balance(&f.third);
+        let new_wallet_before = cash.balance(&f.b);
         let fee = 90i128 * bps as i128 / 10000;
         if fee == 0 {
             // 수수료가 내림으로 0이 되면 수령자 동결과 무관하게 정산함
@@ -531,7 +542,8 @@ fn maturity_fee_is_floored_paid_immediately_and_snapshotted() {
             assert_eq!(events.events().len(), 2);
         }
         assert_eq!(cash.balance(&f.a), payer_before - 9090);
-        assert_eq!(cash.balance(&f.third), recipient_before + fee);
+        assert_eq!(cash.balance(&f.third), original_before + fee);
+        assert_eq!(cash.balance(&f.b), new_wallet_before);
         assert_eq!(cash.balance(&lv), 20090 - fee);
         assert_eq!(
             radius_lending_vault::LendingVaultClient::new(&f.e, &lv).position_due(&f.a),

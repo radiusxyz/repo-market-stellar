@@ -342,7 +342,8 @@ impl MarketFactory {
                 .unwrap_or_else(|| panic_with_error!(&e, Error::InvalidConfig));
             require(
                 &e,
-                r.is_lender_eligible(&recipient, &params.asset),
+                r.is_lender_eligible(&recipient, &params.asset)
+                    && excludes_cash_issuer(&e, &params.asset, &recipient),
                 Error::InvalidRecipient,
             );
         }

@@ -122,11 +122,17 @@ fn field<'a>(v: &'a Value, key: &str) -> Result<&'a str> {
 }
 
 fn parse_assets(book: &Value) -> Result<Value> {
+    if book["issuers"]["cash"] == book["issuers"]["collateral"] {
+        return Err("Stellar Testnet 외부 자산 주소록이 필요함".into());
+    }
+    testnet_assets(book)
+}
+
+fn testnet_assets(book: &Value) -> Result<Value> {
     if book["network"] != "testnet"
         || book["networkId"] != "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472"
-        || book["issuers"]["cash"] == book["issuers"]["collateral"]
     {
-        return Err("Stellar Testnet 외부 자산 주소록이 필요함".into());
+        return Err("Stellar Testnet 주소록이 필요함".into());
     }
     let mut assets = json!({});
     for (key, code) in ASSETS {
@@ -227,6 +233,73 @@ fn approved(line: Option<&Value>, sac: Option<bool>) -> &'static str {
 
 fn matches_asset(row: &Value, asset: &Value) -> bool {
     row["asset_code"] == asset["stellar_code"] && row["asset_issuer"] == asset["issuer"]
+}
+
+// Horizon의 7자리 소수 문자열을 SAC 최소 단위로 변환함. 반올림이나 누락값 대체는 하지 않음.
+fn units(s: &str) -> Result<i64> {
+    let (whole, frac) = s.split_once('.').unwrap_or((s, ""));
+    if whole.is_empty()
+        || frac.len() > 7
+        || !whole
+            .bytes()
+            .chain(frac.bytes())
+            .all(|b| b.is_ascii_digit())
+    {
+        return Err("7자리 이내의 음이 아닌 금액이 필요함".into());
+    }
+    Ok(format!("{whole}{frac:0<7}").parse()?)
+}
+
+fn capacity(line: &Value) -> Result<i64> {
+    let available = units(field(line, "limit")?)? - units(field(line, "balance")?)?;
+    let buying = units(field(line, "buying_liabilities")?)?;
+    if buying > available {
+        return Err("신뢰선 한도와 잔액·매수 부채 불일치".into());
+    }
+    Ok(available - buying)
+}
+
+fn check_fee_capacity(profile: &Value, args: &[String]) -> Result<()> {
+    let [code, who, amount] = args else {
+        return Err("--fee-capacity USDC|USDM1 G주소 예상수수료".into());
+    };
+    let key = match code.as_str() {
+        "USDC" => "cash",
+        "USDM1" => "usdm1",
+        _ => return Err("현금 자산은 USDC 또는 USDM1이어야 함".into()),
+    };
+    let fee = units(amount)?;
+    let asset = &profile[key];
+    if fee == 0
+        || !matches!(who.parse::<Strkey>(), Ok(Strkey::PublicKeyEd25519(_)))
+        || asset["issuer"] == *who
+    {
+        return Err("양수 수수료와 발행자가 아닌 G 주소가 필요함".into());
+    }
+    let client = Client::builder().timeout(Duration::from_secs(12)).build()?;
+    let data = get(&client, &format!("/accounts/{who}"))?;
+    let line = data["balances"]
+        .as_array()
+        .and_then(|rows| rows.iter().find(|r| matches_asset(r, asset)))
+        .ok_or("수령자의 해당 현금 신뢰선이 없음")?;
+    let sac = read(
+        who,
+        field(asset, "sac_address")?,
+        "authorized",
+        &["--id", who],
+    )?;
+    let approval = approved(Some(line), sac.as_bool());
+    let room = capacity(line)?;
+    let ready = approval == "YES" && room >= fee;
+    println!(
+        "{}",
+        json!({"address":who, "asset":code, "issuer":asset["issuer"], "approval":approval,
+        "available_units":room.to_string(), "fee_units":fee.to_string(), "ready":ready})
+    );
+    if !ready {
+        return Err("수령 승인 또는 신뢰선 여유 한도 확인 필요".into());
+    }
+    Ok(())
 }
 
 fn inspect(
@@ -330,6 +403,12 @@ fn main() -> Result<()> {
             path.display()
         )
     })?)?;
+    // 지정한 주소록의 현금 SAC만 점검함. 별도 Registry의 KYC 결과와 결합하지 않음.
+    if args.first().is_some_and(|arg| arg == "--fee-capacity") {
+        let profile = testnet_assets(&book)?;
+        verify_assets(&profile)?;
+        return check_fee_capacity(&profile, &args[1..]);
+    }
     let profile = parse_assets(&book)?;
     verify_assets(&profile)?;
     if args == ["--check-assets"] {
@@ -385,6 +464,22 @@ fn main() -> Result<()> {
 mod tests {
     use super::*;
     const G: &str = "GCJUX3D3R52KDWHMHBNSDBCQXLBQJEJ7N2W4ARZ34PQVALGRDHBHMFKV";
+    #[test]
+    fn fee_capacity_includes_buying_liabilities_at_seven_decimals() {
+        let mut line =
+            json!({"balance":"99.0000000","limit":"100.0000000","buying_liabilities":"0.9999999"});
+        assert_eq!(capacity(&line).unwrap(), 1);
+        assert_eq!(units("0.0000001").unwrap(), 1);
+        assert_eq!(units("9").unwrap(), 90_000_000);
+        assert_eq!(units("922337203685.4775807").unwrap(), i64::MAX);
+        for bad in ["-1", "0.00000001", "922337203685.4775808", ""] {
+            assert!(units(bad).is_err());
+        }
+        line["buying_liabilities"] = json!("1");
+        assert_eq!(capacity(&line).unwrap(), 0);
+        line["buying_liabilities"] = Value::Null;
+        assert!(capacity(&line).is_err());
+    }
     #[test]
     fn only_public_accounts() {
         assert!(accounts(vec![G.into()]).is_ok());

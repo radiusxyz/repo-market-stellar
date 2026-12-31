@@ -5,7 +5,25 @@ use radius_repo_types::{
     bump, CollateralProfile, LendingPolicy, NavClient, NavPolicy, ProtocolPolicy,
     GRACE_PERIOD_FLOOR, MAX_LIQUIDATION_DISCOUNT_BPS, MAX_PERIOD, TTL_EXTEND, TTL_THRESHOLD,
 };
-use soroban_sdk::{contract, contractimpl, panic_with_error, Address, Env, Executable};
+use soroban_sdk::{contract, contractimpl, panic_with_error, token, Address, Env, Executable, Vec};
+
+// 신규 마켓의 기본 수령자 설정 시 검사할 현금 SAC 목록. 자산별 상세 정책은 기존 영속 키에 둠.
+fn lending_assets(e: &Env) -> Vec<Address> {
+    e.storage()
+        .instance()
+        .get(&Key::LendingAssets)
+        .unwrap_or_else(|| Vec::new(e))
+}
+
+fn check_recipient(e: &Env, cash: &Address, recipient: &Address) {
+    valid(
+        e,
+        matches!(
+            token::StellarAssetClient::new(e, cash).try_authorized(recipient),
+            Ok(Ok(true))
+        ) && radius_repo_types::excludes_cash_issuer(e, cash, recipient),
+    );
+}
 
 #[contract]
 pub struct ProtocolConfig;
@@ -84,7 +102,7 @@ impl ProtocolConfig {
         bump(&e);
         e.storage().instance().get(&Key::Policy).unwrap()
     }
-    // 수수료 정책을 저장한다. 생성 시 고정한 정책으로 Market·LendingVault가 상환 시 정산한다.
+    // 이후 생성될 마켓의 기본값만 설정함. 기존 마켓은 저장한 수령자와 요율을 유지함.
     pub fn set_fee(e: Env, fee_bps: u32, recipient: Option<Address>) {
         admin(&e);
         valid(
@@ -92,6 +110,13 @@ impl ProtocolConfig {
             fee_bps <= 10_000 && (fee_bps == 0 || recipient.is_some()),
         );
         let mut p = Self::policy(e.clone());
+        if let Some(next) = &recipient {
+            let assets = lending_assets(&e);
+            valid(&e, !assets.is_empty());
+            for cash in assets {
+                check_recipient(&e, &cash, next);
+            }
+        }
         p.fee_bps = fee_bps;
         p.fee_recipient = recipient;
         e.storage().instance().set(&Key::Policy, &p);
@@ -153,6 +178,16 @@ impl ProtocolConfig {
             &e,
             policy.min_debt > 0 && matches!(policy.day_count_basis, 360 | 365),
         );
+        let mut assets = lending_assets(&e);
+        if !assets.contains(&asset) {
+            // 수령자 변경 한 번에 필요한 SAC 조회 수를 제한함.
+            valid(&e, assets.len() < 16);
+            if let Some(recipient) = Self::policy(e.clone()).fee_recipient {
+                check_recipient(&e, &asset, &recipient);
+            }
+            assets.push_back(asset.clone());
+            e.storage().instance().set(&Key::LendingAssets, &assets);
+        }
         let k = Key::Lending(asset);
         e.storage().persistent().set(&k, &policy);
         e.storage()
@@ -165,11 +200,16 @@ impl ProtocolConfig {
     }
     pub fn remove_lending_asset(e: Env, asset: Address) {
         admin(&e);
-        let k = Key::Lending(asset);
+        let k = Key::Lending(asset.clone());
         if !e.storage().persistent().has(&k) {
             panic_with_error!(&e, Error::NotListed);
         }
         e.storage().persistent().remove(&k);
+        let mut assets = lending_assets(&e);
+        if let Some(index) = assets.first_index_of(&asset) {
+            assets.remove(index);
+            e.storage().instance().set(&Key::LendingAssets, &assets);
+        }
         changed(&e);
     }
     // 주소가 WASM 계약인지 검사한다. Factory 연결은 시장 생성 때, 가격 페어는 실제 대출 평가 때 검증한다.

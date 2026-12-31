@@ -1544,7 +1544,32 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
             <span>지분과 마켓 할당이 없으면 소유자가 기존 withdraw 또는 withdraw_free로 잔액을 회수함. 다시 잠그려면 인출 후 예치해야 함</span>
             <em>WASM에서 승인 철회·중복 인출 거절과 재예치 확인 · 공개 Testnet에서는 배포와 볼트 생성 시뮬레이션 확인 <a href="../../tests/src/vault_connector/residual.rs">회수 테스트 ↗</a></em></li>
         </ol>
-        <p class="pr-parallel"><b>병행할 정책 결정</b>　수수료 수령 주소가 영구 동결되면 상환도 계속 실패할 수 있음. 기존 마켓의 수령자 변경 가능 여부와 대응 절차를 먼저 결정함 <a href="https://github.com/radiusxyz/repo-market-stellar/issues/81" target="_blank" rel="noopener">#81 ↗</a></p>
+        <p class="pr-parallel"><b>마켓별 수수료 약정</b>　생성 시 요율과 수령 주소를 함께 고정함. 기본값 변경은 신규 마켓에만 적용함 <a href="https://github.com/radiusxyz/repo-market-stellar/issues/81" target="_blank" rel="noopener">#81 ↗</a></p>
+        <details id="fee-comparison" open>
+          <summary><b>수수료 정산</b><span>같은 이자 90 USDC에 두 마켓이 각각 얼마를 지급할까?</span></summary>
+          <div class="fee-example">
+            <div class="fee-steps">
+              <div><small>01 · 마켓 1 생성</small><strong>지갑 A · 이자의 10%</strong>마켓 1에 요율과 주소를 기록함</div>
+              <div><small>02 · 신규 마켓 기본값 설정</small><strong>지갑 B · 이자의 20%</strong>마켓 1의 약정은 그대로 유지됨</div>
+              <div><small>03 · 마켓 2 생성</small><strong>지갑 B · 이자의 20%</strong>마켓 2에 새 요율과 주소를 기록함</div>
+            </div>
+            <label><input type="checkbox"> 지갑 A의 USDC 승인 철회</label>
+            <div class="fee-paths" aria-live="polite">
+              <div>
+                <strong>마켓 1 · 수수료 9 USDC</strong>
+                <b>LendingVault 1 → 지갑 A</b>
+                <div class="fee-frozen">상환 취소 · 지급 0<br>채무와 담보 잠금 유지 · A 승인 복원 후 재시도</div>
+                <div class="fee-active">상환 성공 · A가 9 수령<br>대여자 순이자 81 · 담보 잠금 해제</div>
+              </div>
+              <div>
+                <strong>마켓 2 · 수수료 18 USDC</strong>
+                <b>LendingVault 2 → 지갑 B</b>
+                <div class="fee-success">상환 성공 · B가 18 수령<br>대여자 순이자 72 · 담보 잠금 해제</div>
+              </div>
+            </div>
+            <p>두 마켓은 별도 거래로 상환하며 B의 수령 자격과 한도는 충분하다고 가정함. 청산도 각 마켓에 기록한 주소로 지급함. 한 거래로 묶으면 한 건의 지급 실패로 전체가 취소됨</p>
+          </div>
+        </details>
         <details class="pr-criteria">
           <summary><b>트랜치 1</b><span>현행 MVP에서 확인한 범위와 원안의 차이</span></summary>
           <ul>
@@ -1558,7 +1583,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
         <details class="pr-rest">
           <summary><b>그 외 13건</b><span>정책 결정 4 · 외부 협의 5 · 운영 검증 2 · 종료 후보 2</span></summary>
           <ul>
-            <li><strong>정책 결정</strong>　<a href="https://github.com/radiusxyz/repo-market-stellar/issues/81" target="_blank" rel="noopener">#81 ↗</a> 수령자 장기 동결 대응, <a href="https://github.com/radiusxyz/repo-market-stellar/issues/68" target="_blank" rel="noopener">#68 ↗</a> APR 정밀도, <a href="https://github.com/radiusxyz/repo-market-stellar/issues/72" target="_blank" rel="noopener">#72 ↗</a> 대리인 실행 권한, <a href="https://github.com/radiusxyz/repo-market-stellar/issues/80" target="_blank" rel="noopener">#80 ↗</a> 대여자 자격·예치 NAV·마켓 한도를 결정함. 현재 수수료 지급 실패 시 상환 전체가 취소됨</li>
+            <li><strong>정책 결정</strong>　<a href="https://github.com/radiusxyz/repo-market-stellar/issues/68" target="_blank" rel="noopener">#68 ↗</a> APR 정밀도, <a href="https://github.com/radiusxyz/repo-market-stellar/issues/72" target="_blank" rel="noopener">#72 ↗</a> 대리인 실행 권한, <a href="https://github.com/radiusxyz/repo-market-stellar/issues/80" target="_blank" rel="noopener">#80 ↗</a> 대여자 자격·예치 NAV·마켓 한도를 결정함. 현재 수수료 지급 실패 시 상환 전체가 취소됨</li>
             <li><strong>외부 협의</strong>　<a href="https://github.com/radiusxyz/repo-market-stellar/issues/65" target="_blank" rel="noopener">#65 ↗</a> WisdomTree의 볼트 C 주소 승인 가능 여부와 <a href="https://github.com/radiusxyz/repo-market-stellar/issues/106" target="_blank" rel="noopener">#106 ↗</a> KYC/KYB API 접근 권한을 먼저 확인함. 이후 <a href="https://github.com/radiusxyz/repo-market-stellar/issues/97" target="_blank" rel="noopener">#97 ↗</a> 실제 승인 대조, <a href="https://github.com/radiusxyz/repo-market-stellar/issues/96" target="_blank" rel="noopener">#96 ↗</a> 수령한 WTGXX의 최초 주문 증빙, <a href="https://github.com/radiusxyz/repo-market-stellar/issues/47" target="_blank" rel="noopener">#47 ↗</a> 공식 NAV와 가격 장애를 검증함</li>
             <li><strong>운영 검증</strong>　<a href="https://github.com/radiusxyz/repo-market-stellar/issues/69" target="_blank" rel="noopener">#69 ↗</a> 실제 지갑 서명 1회와 개설 거래 1건 대조, <a href="https://github.com/radiusxyz/repo-market-stellar/issues/16" target="_blank" rel="noopener">#16 ↗</a> 최신 공개 Testnet 배포본의 보관 상태 복원 후 상환·환매를 운영 검증으로 분리할 것을 권장함</li>
             <li><strong>종료 후보</strong>　<a href="https://github.com/radiusxyz/repo-market-stellar/issues/66" target="_blank" rel="noopener">#66 ↗</a> 만기 전액 상환 유지 결정과 <a href="https://github.com/radiusxyz/repo-market-stellar/issues/95" target="_blank" rel="noopener">#95 ↗</a> 지갑 WTGXX 보유 승인 확인은 이슈의 체크리스트가 충족됨. 두 이슈 모두 GitHub에서 열려 있음</li>
@@ -3651,6 +3676,21 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
   #status-priorities .pr-list strong:before{content:counter(pr,decimal-leading-zero);color:var(--rs-accent);margin-right:8px;font-variant-numeric:tabular-nums}
   #status-priorities em{margin-top:auto;font-style:normal;font-weight:600;font-size:12px;color:var(--rs-accent)}
   #status-priorities .pr-parallel{margin:0 0 6px;background:var(--rs-row);padding:10px 12px;border-radius:6px}
+  #fee-comparison .fee-example{padding:6px 0 10px;font-size:13px}
+  #fee-comparison .fee-steps,#fee-comparison .fee-paths{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  #fee-comparison .fee-paths{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #fee-comparison .fee-steps>div,#fee-comparison .fee-paths>div{display:flex;flex-direction:column;gap:4px;padding:12px;border-radius:8px;background:var(--rs-faint)}
+  #fee-comparison small{color:var(--rs-accent);font-weight:650;font-size:12px}
+  #fee-comparison strong{font-size:15px}
+  #fee-comparison label{display:inline-flex;gap:8px;align-items:center;cursor:pointer;padding:12px 2px;font-weight:600}
+  #fee-comparison input{width:16px;height:16px;margin:0;accent-color:var(--rs-accent)}
+  #fee-comparison .fee-paths>div{border:1px solid var(--rs-border);background:var(--background)}
+  #fee-comparison .fee-paths b{margin-top:auto;padding:8px 0;color:var(--rs-accent)}
+  #fee-comparison :is(.fee-frozen,.fee-active,.fee-success){--state:var(--t1-ok);padding:9px 11px;font-weight:600;border-inline-start:3px solid var(--state);background:color-mix(in srgb,var(--state) 9%,var(--background))}
+  #fee-comparison .fee-frozen{--state:var(--t1-todo)}
+  #fee-comparison:has(input:checked) .fee-active,#fee-comparison:has(input:not(:checked)) .fee-frozen{display:none}
+  #fee-comparison .fee-example p{margin:8px 0 0;font-size:12px}
+  @container rs (max-width:660px){#fee-comparison .fee-paths,#fee-comparison .fee-steps{grid-template-columns:1fr}}
   #status-priorities summary{grid-template-columns:76px minmax(0,1fr) 9px;--tone:var(--rs-accent)}
   #status-priorities ul{padding:0 10px 10px 24px;margin:0;color:var(--rs-detail)}
   #status-priorities ul li+li{margin-top:7px}
@@ -4333,7 +4373,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
       'ParticipantRegistry는 대여자의 보유 승인을 마켓의 현금 SAC(USDC 또는 USDM1)에서 확인함. 차입자는 WTGXX SAC의 보유 승인과 PermissionAdapter의 유효한 KYC/KYB 기록이 필요함. 예치와 차입에는 유효한 순자산가치와 하한을 적용함. 차입과 인출의 최종 검사에는 별도의 담보 가치 평가를 사용함'],
     liquidation:['청산 · 담보 부족과 만기 미상환',[],'청산 견적, P2 전액 납부, 담보 이전과 잔여 할당 해제'],
     settle: ['만기 전액 상환과 수수료 처리', ['call','cash','hold'],
-      '통합 테스트 예시에서 납부자는 원금 9,000과 이자 90을 지급함. 대여자 현금 장부는 9,081 증가함. 수수료 9를 지급하지 못하면 상환 전체가 취소되고 채무와 담보 잠금이 유지됨. 수령 자격을 복원한 뒤 상환을 다시 요청함. 실제 담보 인출은 Router에서 별도로 요청함'],
+      '통합 테스트 예시에서 납부자는 원금 9,000과 이자 90을 지급함. 대여자 현금 장부는 9,081 증가함. 수수료 9를 지급하지 못하면 상환 전체가 취소되고 채무와 담보 잠금이 유지됨. 원래 수령자의 자격을 복원한 뒤 상환을 다시 요청함. 실제 담보 인출은 Router에서 별도로 요청함'],
     chain: ['대여 지분을 담보로 연결한 세 마켓', ['call','share'],
       '기초 토큰은 첫 번째 담보 볼트에 남음. 지윤은 마켓 A의 대여 지분을 마켓 B에, 현우는 마켓 B의 대여 지분을 마켓 C에 맡김. 같은 만기와 현금 자산, 더 낮은 차입 LTV, 최하단 NAV 정책을 적용함']
   }
@@ -6273,7 +6313,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
       ['저장 수명과 만기','거래 만기, 위임 기한과 원장 데이터 수명을 구분함','stellar']
     ]],
     status:['어디까지 검증했고 무엇이 남았을까?',[
-      ['완료 범위와 우선순위','v0.0.2와 재담보 검증을 마침. 차입 마감, 만기 후 미상환 장부와 담보 볼트의 사후 입금 회수를 검증함. 수수료 수령자가 동결될 때의 대응 정책은 #81에서 검토함','scope'],
+      ['완료 범위와 우선순위','v0.0.2와 재담보 검증을 마침. 차입 마감, 만기 후 미상환 장부와 담보 볼트의 사후 입금 회수를 검증함. 수수료율과 수령 주소는 마켓별로 고정함. #81의 공개 Testnet 검증은 남아 있음','scope'],
       ['트랜치 1 · 만기','USDC 마켓 A에서 가격 범위를 벗어난 상태로 상환함. Archive 복원 후 정산은 #16에서 별도로 추적함','t1'],
       ['트랜치 2 · 청산','USDM1 마켓 B에서 가격 오류로 인한 청산 거절과 담보 부족으로 인한 청산 실행을 구분해 확인함','t2']
     ]],
@@ -7654,7 +7694,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
 
   // T2의 상태는 각 검증 기준에만 적용함. GitHub 이슈의 상태와 별도로 관리함
   const t2Milestones={
-    3:{47:'공식 NAV',65:'볼트 승인',69:'지갑 서명·정산',93:'신뢰선',94:'자격 배포',95:'지갑 승인',96:'WTGXX 수령',97:'승인 대조',106:'KYC/KYB API',66:'만기 전액 상환',68:'금리 정밀도',72:'대리인 권한',79:'차입 마감',80:'NAV와 자격 정책',81:'장기 지급 실패·수령자 변경',82:'담보 볼트의 사후 입금 회수',84:'만기 조회·검증'},
+    3:{47:'공식 NAV',65:'볼트 승인',69:'지갑 서명·정산',93:'신뢰선',94:'자격 배포',95:'지갑 승인',96:'WTGXX 수령',97:'승인 대조',106:'KYC/KYB API',66:'만기 전액 상환',68:'금리 정밀도',72:'대리인 권한',79:'차입 마감',80:'NAV와 자격 정책',81:'고정 수령자의 지급 장애 대응',82:'담보 볼트의 사후 입금 회수',84:'만기 조회·검증'},
     4:{67:'청산 계획',85:'LLTV·기한',86:'가격·청구권',87:'실행 권한',88:'현금 정산',89:'재담보 정산',91:'손실·수수료',92:'Testnet 청산'}
   }
   const t2Labels={ok:'확인',partial:'부분 확인',diff:'설계 차이',todo:'남은 작업'}

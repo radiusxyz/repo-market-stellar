@@ -114,6 +114,7 @@ pub struct ProtocolPolicy {
     // 생성 시점부터 만기까지 허용하는 최대 초. 0이면 신규 시장 생성 불가.
     pub max_term: u64,
     pub fee_bps: u32,
+    // 마켓 생성 시 요율과 수령 주소를 함께 고정함. 상환·청산은 이 값을 사용함.
     pub fee_recipient: Option<Address>,
     pub max_rehypothecation_depth: u32,
     pub revision: u64,
@@ -484,6 +485,24 @@ pub fn require_vault_authorized(e: &Env, registry: &Address, vault: &Address, as
         Error::Ineligible,
     );
 }
+// 실제 SAC임을 확인한 뒤 호출함. 발행자에게 보내면 소각되며 SAC 관리자는
+// 변경할 수 있으므로 admin() 대신 SAC가 생성한 SEP-11 이름의 발행자를 대조함.
+pub fn excludes_cash_issuer(e: &Env, cash: &Address, recipient: &Address) -> bool {
+    let name = soroban_sdk::token::StellarAssetClient::new(e, cash).name();
+    if name == soroban_sdk::String::from_str(e, "native") {
+        return true;
+    }
+    let bytes = name.to_bytes();
+    const STRKEY_LEN: u32 = 56;
+    if bytes.len() <= STRKEY_LEN + 1 {
+        return false;
+    }
+    let start = bytes.len() - STRKEY_LEN;
+    bytes.get(start - 1) == Some(b':')
+        && bytes.get(start) == Some(b'G')
+        && bytes.slice(start..) != recipient.to_string().to_bytes()
+}
+
 #[contractclient(name = "FactoryClient")]
 pub trait Factory {
     fn market_links(e: Env) -> MarketLinks;

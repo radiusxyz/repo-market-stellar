@@ -79,7 +79,7 @@ For a draw with new collateral, `CollateralVault.lock` has already returned when
 - **Repay.** At the exact maturity timestamp, deposits close, interest stops and full repayment opens. Any payer can authorize `RepoMarket.repay(market_id, account, payer)`. Early and partial repayment are unsupported.
 - **Exit.** Repayment clears the position and unlocks that market's collateral. The borrower can then withdraw the released assets. The lender can redeem vault shares for available cash, including interest net of protocol fees.
 
-Repayment and liquidation pay any nonzero protocol fee to the recipient fixed at market creation. If the transfer fails, the entire transaction reverts. The debt and collateral lock remain in place. Restore the recipient’s ability to receive the cash asset before resubmitting the original transaction. A zero fee skips the transfer.
+Each market fixes its protocol fee rate and recipient at creation. Changes to `ProtocolConfig.set_fee` apply only to future markets. Repayment and liquidation pay any nonzero fee to the original recipient. If the transfer fails, the entire transaction reverts. The debt and collateral lock remain in place. Restore the recipient’s ability to receive the cash asset before resubmitting the original transaction. A zero fee skips the transfer. [Recipient checks and recovery](contracts/protocol_config/README.md#수수료-지급과-장애-대응) · [Testnet trustline checks](tests/src/wallet_check/README.md)
 
 ### Market terms
 

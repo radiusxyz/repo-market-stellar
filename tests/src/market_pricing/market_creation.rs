@@ -157,7 +157,7 @@ fn protocol_config_allows_fee_settings_but_rejects_incompatible_profiles() {
 
 // [유형: 수수료 수령자 사전 확인]
 // 수수료 전송이 실패하면 상환·청산 전체가 취소되므로, 수수료가 있으면 수령자가 현금 SAC를 받을 수 있어야 마켓을 만들 수 있다.
-// 현금 신뢰선이 없는 계정과 발행자 승인이 없는 주소는 거부한다. 승인을 받으면 생성되고, 수수료가 0이면 수령자를 검사하지 않는다.
+// 설정 단계부터 거절하고, 설정 이후에 승인이 철회되면 Factory가 다시 거절한다.
 #[test]
 fn positive_fee_requires_a_recipient_that_can_receive_the_cash_asset() {
     let f = F::wasm();
@@ -175,20 +175,27 @@ fn positive_fee_requires_a_recipient_that_can_receive_the_cash_asset() {
     let unauthorized = Address::generate(&f.e);
     for recipient in [&no_trustline, &unauthorized] {
         assert!(cash.try_transfer(&f.b, recipient, &1).is_err());
-        pc.set_fee(&100, &Some(recipient.clone()));
-        assert_eq!(
-            factory.try_create_market(&request),
-            Err(Ok(radius_repo_types::Error::InvalidRecipient.into()))
-        );
+        let policy = pc.policy();
+        assert!(pc.try_set_fee(&100, &Some(recipient.clone())).is_err());
+        assert_eq!(pc.policy(), policy);
     }
-    token::StellarAssetClient::new(&f.e, &f.cash).set_authorized(&unauthorized, &true);
+    let sac = token::StellarAssetClient::new(&f.e, &f.cash);
+    sac.set_authorized(&unauthorized, &true);
+    pc.set_fee(&100, &Some(unauthorized.clone()));
+    sac.set_authorized(&unauthorized, &false);
+    assert_eq!(
+        factory.try_create_market(&request),
+        Err(Ok(radius_repo_types::Error::InvalidRecipient.into()))
+    );
+    sac.set_authorized(&unauthorized, &true);
     let (market, _) = factory.create_market(&request);
     assert_eq!(
         f.market_at(&market).config().protocol_policy.fee_recipient,
-        Some(unauthorized)
+        Some(unauthorized.clone())
     );
     // 수수료가 0이면 전송이 없으므로 받을 수 없는 수령자가 남아 있어도 생성됨
-    pc.set_fee(&0, &Some(no_trustline));
+    sac.set_authorized(&unauthorized, &false);
+    pc.set_fee(&0, &None);
     request.maturity += 1;
     factory.create_market(&request);
 }

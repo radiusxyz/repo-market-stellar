@@ -7,6 +7,7 @@ use soroban_sdk::{contracttype, Address, Env};
 pub(crate) enum Key {
     Admin,
     Policy,
+    LendingAssets,
     Lending(Address),
     Collateral(Address),
     Ltv(Address, u32),

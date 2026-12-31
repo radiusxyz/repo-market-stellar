@@ -115,6 +115,7 @@ Ethereum [repo-market v0.0.2](https://github.com/radiusxyz/repo-market/blob/v0.0
 
 ## 수수료 정산
 
+- 수수료율과 수령 주소는 같은 마켓의 생성 시점 설정을 사용함. 정산 시 Factory나 ProtocolConfig에서 지급처를 조회하지 않음
 - 상환·청산에서 이자 × `fee_bps` ÷ 10,000을 내림해 수수료를 계산함. 0이면 전송을 생략함
 - 양수이면 마켓 생성 때 고정한 `fee_recipient`에게 즉시 지급하고 `FeePaid`를 발행함. 대여 볼트 자체를 수령자로 지정한 경우 정산을 거절함
 - 수수료 전송이나 후속 배치가 실패하면 정산 거래 전체가 취소됨. 채무와 담보 잠금이 유지되며 지급 이벤트도 남지 않음

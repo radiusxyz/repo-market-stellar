@@ -2,6 +2,7 @@ use super::*;
 
 mod borrow_window;
 mod bounds;
+mod fee_recipient;
 mod market_creation;
 mod maturity_matrix;
 mod nav_governance;
