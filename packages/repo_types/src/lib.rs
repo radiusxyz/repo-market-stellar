@@ -470,8 +470,6 @@ pub trait Registry {
     fn is_eligible(e: Env, who: Address, asset: Address) -> bool;
     // 신규 시장 생성·대출 개시 중지 상태를 조회한다.
     fn openings_paused(e: Env) -> bool;
-    // 참여자가 해당 주소를 대리인으로 등록했는지 조회한다.
-    fn is_delegate(e: Env, participant: Address, agent: Address) -> bool;
 }
 
 // 기초 SAC 담보에만 사용함. Registry 조회 실패나 잘못된 응답도 지급을 거절함

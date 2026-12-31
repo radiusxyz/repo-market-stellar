@@ -1,4 +1,4 @@
-use soroban_sdk::{contracttype, Address};
+use soroban_sdk::contracttype;
 
 #[contracttype]
 #[derive(Clone)]
@@ -7,5 +7,4 @@ pub(crate) enum Key {
     Factory,
     PermissionAdapter,
     Paused,
-    Delegate(Address, Address),
 }

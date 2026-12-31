@@ -95,6 +95,9 @@ fn deployment_and_contract_arguments_match_wasm() {
         for entry in soroban_spec::read::from_wasm(wasm).unwrap() {
             if let ScSpecEntry::EventV0(event) = &entry {
                 assert_ne!(event.name.to_string(), "FeeDeferred");
+                if name == "participant_registry" {
+                    assert_ne!(event.name.to_string(), "DelegateSet");
+                }
             }
             if let ScSpecEntry::FunctionV0(f) = entry {
                 if name == "lending_vault" && f.name.0.to_string() == "pay_fee" {
@@ -145,6 +148,9 @@ fn deployment_and_contract_arguments_match_wasm() {
                 check("is_lender_eligible", "lender cash");
                 check("can_lend", "lender cash");
                 check("can_borrow", "participant asset");
+                for retired in ["set_delegate", "is_delegate"] {
+                    assert!(!methods.contains_key(retired));
+                }
             }
             "repo_router" => {
                 check("liquidate", "market request");

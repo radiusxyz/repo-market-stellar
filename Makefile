@@ -78,8 +78,7 @@ test-wasm: protocol-build
 
 # WASM 권한 거부와 기존 정확한 보유자 승인 트리 성공 검증을 함께 실행한다.
 test-auth: protocol-build
-	cargo test --manifest-path tests/Cargo.toml --locked --offline wasm_scenarios::authority
-	cargo test --manifest-path tests/Cargo.toml --locked --offline exact_borrower_tree_and_router_bypass_rejection
+	$(INTEGRATION_TEST) -- wasm_scenarios::authority test::repo_router::permissions:: deployment_and_contract_arguments_match_wasm
 
 # 업무 회계: 현금·채권·지분·담보 할당의 전후 정합성.
 test-accounting: protocol-build

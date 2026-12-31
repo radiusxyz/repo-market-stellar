@@ -33,7 +33,7 @@ make protocol-test
 공용 계약까지 WASM으로 연결한 경로도 실행합니다. 네트워크 배포·외부 감사는 별도입니다.
 공통 오류 코드는 [repo_types](../../packages/repo_types/src/lib.rs)를 참고하세요.
 
-고정 설정은 instance storage, 포지션·등록 항목·대리인은 persistent storage를 사용합니다.
+고정 설정과 기초 자산은 인스턴스에 저장함. 배포한 코드 버전과 대여 지분의 자산·대여자 정보는 영속 키에 저장함
 각 공개 조회·변경 경로는 접근 항목 TTL을 연장합니다. Factory 자체의 코드는 고정됨
 
 ProtocolConfig에서 가격 어댑터·차입 LTV·이자 기준 일수(360/365)·최소 채무를 읽어 시장 생성 시 고정합니다. [설정·연동 범위](../protocol_config/README.md)를 참고하세요.

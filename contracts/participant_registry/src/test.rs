@@ -1,7 +1,6 @@
 //! [유형: Registry 단위] 실제 SAC 승인과 참여자·관리자 권한을 검증한다.
 //! 실행: cargo test --manifest-path participant_registry/Cargo.toml --locked --offline
 use crate::contract::{ParticipantRegistry, ParticipantRegistryClient};
-use crate::storage::Key;
 use radius_repo_types::Error;
 use radius_repo_types::{AssetConfig, AssetKind};
 use soroban_sdk::token;
@@ -136,49 +135,20 @@ fn only_admin_can_pause_with_exact_authorization() {
     assert!(f.client().is_eligible(&f.who, &f.asset));
 }
 
-// [유형: 참여자 권한]
-// 검증 대상: 대리인 등록은 참여자 자신이 승인해야 하며 부여·철회가 분리된다.
-// 사전 조건: 참여자와 대리인 주소를 준비한다.
-// 실행: 무승인 등록, 승인된 등록, 반대 방향 조회, 위임 철회를 실행한다.
-// 기대 결과: 등록·철회는 참여자의 승인이 필요하고 위임 방향이 뒤집히지 않는다.
+// 자격 정책 조회는 참여자 승인 없이 레지스트리 인스턴스의 TTL을 연장함
 #[test]
-fn delegate_grant_and_revoke_require_participant_consent() {
+fn policy_lookup_extends_instance_ttl_without_auth() {
+    use soroban_sdk::testutils::storage::Instance;
     let f = F::new();
-    let agent = Address::generate(&f.e);
-    f.e.mock_auths(&[]);
-    assert!(f.client().try_set_delegate(&f.who, &agent, &true).is_err());
-    assert!(!f.client().is_delegate(&f.who, &agent));
-    f.e.mock_all_auths();
-    f.client().set_delegate(&f.who, &agent, &true);
-    assert!(f.client().is_delegate(&f.who, &agent));
-    assert!(!f.client().is_delegate(&agent, &f.who));
-    f.client().set_delegate(&f.who, &agent, &false);
-    assert!(!f.client().is_delegate(&f.who, &agent));
-}
-
-// [유형: TTL]
-// 검증 대상: 대리인 조회는 관리자 승인 없이 해당 키와 인스턴스 TTL을 연장한다.
-// 사전 조건: 위임을 등록하고 원장을 420,000개 진행한다.
-// 실행: 승인 대역을 제거한 뒤 is_delegate를 조회한다.
-// 기대 결과: 기존 위임은 유지되고 해당 키와 인스턴스 TTL이 각각 500,000원장으로 연장된다.
-#[test]
-fn delegate_lookup_extends_entry_and_instance_ttl_without_auth() {
-    use soroban_sdk::testutils::storage::{Instance, Persistent};
-    let f = F::new();
-    let agent = Address::generate(&f.e);
-    f.client().set_delegate(&f.who, &agent, &true);
     f.e.ledger()
-        .set_sequence_number(f.e.ledger().sequence() + 420000);
+        .set_sequence_number(f.e.ledger().sequence() + 420_000);
     f.e.mock_auths(&[]);
-    assert!(f.client().is_delegate(&f.who, &agent));
+    assert!(!f.client().openings_paused());
     f.e.as_contract(&f.registry, || {
         assert_eq!(
-            f.e.storage()
-                .persistent()
-                .get_ttl(&Key::Delegate(f.who.clone(), agent)),
-            500000
+            f.e.storage().instance().get_ttl(),
+            radius_repo_types::TTL_EXTEND
         );
-        assert_eq!(f.e.storage().instance().get_ttl(), 500000);
     });
 }
 

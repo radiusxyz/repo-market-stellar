@@ -5,10 +5,10 @@
 
 | 번호 | 완료 기준 | 대표 테스트 | 확인 범위와 남은 작업 |
 | --- | --- | --- | --- |
-| 01 | 한 거래에 보유자 승인 1회 | [`exact_borrower_tree_and_router_bypass_rejection`](permissions.rs#L45)<br>[`unsigned_open_and_factory_creation_are_rejected`](wasm_scenarios.rs#L74) | 전체 WASM에서 보유자 승인 1개와 무승인·원금 변경 요청 거절을 확인함. 실제 지갑 검증은 10번에서 진행함 |
+| 01 | 한 거래에 보유자 승인 1회 | [`exact_borrower_tree_and_router_bypass_rejection`](permissions.rs#L45)<br>[`unsigned_open_and_factory_creation_are_rejected`](wasm_scenarios.rs#L74) | 전체 WASM에서 보유자 승인 1개와 무승인·다른 지갑 승인·원금 변경 요청 거절을 확인함. 실제 지갑 검증은 10번에서 진행함 |
 | 02 | 개설 순서와 최종 LTV 검사 | 단위 · [`mock_open_records_required_checks_and_call_order`](../../../contracts/repo_router/src/test.rs#L281)<br>[`final_check_failure_reverts_collateral_cash_and_position`](opening.rs#L11) | 예치·잠금·개설·최종 검사 순서와 검사 실패 시 복원을 확인함 |
 | 03 | 개설 실패 시 전체 복원 | [`each_open_stage_restores_balances_shares_debt_and_allocation`](wasm_scenarios.rs#L18) | 자격·만기·예치·잠금·현금 지급·최종 LTV에서 실패시킨 뒤 잔액, 지분, 채무와 할당을 비교함 |
-| 04 | 대여자와 차입자의 자격 분리 | [역할별 WASM 테스트 4건](eligibility.rs) · [차입자 철회 후 상환](permissions.rs#L420) · [단위 테스트](../../../contracts/participant_registry/src/test.rs#L292) | 로컬 검증 완료. 대여자는 현금 SAC 승인만 필요함. 차입자는 기초 담보 SAC 승인 및 유효한 KYC/KYB 기록이 필요함. 현금 승인 철회·복원과 재담보 차입 시 역할 전환도 검증함 |
+| 04 | 대여자와 차입자의 자격 분리 | [역할별 WASM 테스트 4건](eligibility.rs) · [차입자 철회 후 상환](permissions.rs#L491) · [단위 테스트](../../../contracts/participant_registry/src/test.rs#L262) | 로컬 검증 완료. 대여자는 현금 SAC 승인만 필요함. 차입자는 기초 담보 SAC 승인 및 유효한 KYC/KYB 기록이 필요함. 현금 승인 철회·복원과 재담보 차입 시 역할 전환도 검증함 |
 | 05 | 개설 중지 중 상환과 인출 | [`pause_blocks_opening_but_not_repayment_withdrawal`](permissions.rs#L8)<br>단위 · [`mock_pause_and_ineligibility_reject_opening`](../../../contracts/repo_router/src/test.rs#L356) | 만기 전에 최초·추가 차입이 중지 중 거절되고 재개 후 동일한 입력으로 성공함. 다시 중지해도 상환과 인출이 가능함 |
 | 06 | Router 우회·만기 경과 차단 | [`exact_borrower_tree_and_router_bypass_rejection`](permissions.rs#L45)<br>단위 · [`maturity_rejects_first_and_additional_draws`](../../../contracts/repo_market/src/test.rs#L320) | 직접 개설과 만기 도달 이후 최초·추가 차입을 거절함 |
 | 07 | 승인 철회 후 상환·잠금 해제·담보 회수 | [WASM 종료 테스트 4건](exits.rs) | 보유자만 동결, 볼트만 동결, 동시 동결 및 개설 중지, KYC/KYB 기록 철회를 구분해 검증함 |
@@ -101,3 +101,12 @@ cargo test --locked -p radius-integration-tests --lib wasm_mock_kyc_and_nav_gate
 - 원장 6,414,347에서 확인한 모의 배포의 WASM 14종은 직접 WASM 해시를 사용함. 실행 코드 교체용 호스트 함수 `l.6` 및 `l.j`를 가져오는 모듈이 없음
 - [Stellar SDK의 코드 교체 기능](https://docs.rs/soroban-sdk/latest/soroban_sdk/deploy/struct.Deployer.html#method.update_current_contract_wasm)은 해당 컨트랙트에서 호출해야 함. 위 원장에서 확인한 구형 배포에는 코드 교체 경로가 없음
 - 이후 #63에서 사용한 새 배포의 [코드 변경 권한](../upgrades.rs)은 별도로 검증함. PermissionAdapter와 NavOracle에만 교체 기능이 있으며 신규 마켓의 코드 쌍은 Factory 버전으로 선택함
+
+## 거래 당사자의 지갑 승인 · [#72](https://github.com/radiusxyz/repo-market-stellar/issues/72)
+
+`make test-auth`로 빌드한 WASM의 공개 함수와 SDK의 모의 승인 트리를 검사함
+
+- [마켓 생성](permissions.rs#L151)에서 지정 차입자가 대여자 대신 승인하면 거절함. 같은 요청을 대여자 승인으로 실행할 수 있음
+- [차입](permissions.rs#L45)에서 동일한 호출 전체를 제3자가 승인하면 현금·담보·채무·할당이 바뀌지 않음
+- [담보 보충과 인출](permissions.rs#L178)에서 제3자 승인을 거절함. [제3자가 자기 자금으로 상환](permissions.rs#L579)한 후에도 담보는 소유자 지갑으로만 인출됨
+- [공개 인터페이스](../testnet/abi.rs)에서 Registry의 대리인 등록·조회 및 이벤트가 제거됐는지 검사함

@@ -32,5 +32,5 @@ make protocol-test
 9개 전체 WASM 경로도 실행합니다. 네트워크 배포·외부 감사는 별도입니다.
 공통 오류 코드는 [repo_types](../../packages/repo_types/src/lib.rs)를 참고하세요.
 
-고정 설정은 instance storage, 포지션·등록 항목·대리인은 persistent storage를 사용합니다.
+고정 설정은 인스턴스에 저장함. 소유자·담보 자산에서 볼트 주소를 찾는 기록과 역방향 조회 기록은 영속 키에 저장함
 각 공개 조회·변경 경로는 접근 항목 TTL을 연장합니다. 업그레이드 함수는 없습니다.

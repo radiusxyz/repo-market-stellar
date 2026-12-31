@@ -79,6 +79,15 @@ fn exact_borrower_tree_and_router_bypass_rejection() {
     }];
     // 서명한 원금과 다른 금액으로 개설할 수 없으며 이후 원래 요청은 한 번의 승인으로 성공함
     let before = snapshot(&f);
+    // #72 · 같은 호출 트리 전체를 다른 지갑이 승인해도 차입자 자금을 쓸 수 없음
+    f.e.mock_auths(&[MockAuth {
+        address: &f.third,
+        invoke: &root,
+    }]);
+    assert!(RepoRouterClient::new(&f.e, &f.router)
+        .try_open(&f.a, &f.m, &10000, &10000, &9000, &(1000 + 30 * DAY))
+        .is_err());
+    assert_eq!(snapshot(&f), before);
     f.e.mock_auths(&approved);
     assert!(RepoRouterClient::new(&f.e, &f.router)
         .try_open(&f.a, &f.m, &10000, &10000, &8999, &(1000 + 30 * DAY))
@@ -137,23 +146,92 @@ fn lender_without_collateral_approval_can_create_fund_and_redeem() {
     assert!(!collateral.authorized(&f.b));
 }
 
-// [유형: 실제 계약 혼합 통합 · 권한]
-// 검증 대상: 관리자·대리인 권한, SAC 승인 철회, 팩토리 출처에 따른 지분 수령 정책을 검사한다.
-// 사전 조건: Registry 관리자·참여자·대리인과 정식 팩토리 지분 볼트를 준비한다.
-// 실행: 무권한 설정, 위임 부여·철회, 기초 승인 철회와 지분 수령 정책을 검사한다.
-// 기대 결과: 권한 없는 설정은 막고 일반 주소와 정식 지분 담보 볼트의 수령 정책을 구분한다.
+// #72 · 마켓 생성은 요청서의 대여자가 승인하며 지정 차입자의 동의로 대체할 수 없음
 #[test]
-fn registry_authority_revocation_delegates_and_canonical_vault_policy() {
+fn market_creation_requires_the_lenders_wallet() {
+    let f = F::wasm();
+    let mut terms = f.market().config().params;
+    terms.designated_borrower = Some(f.a.clone());
+    terms.maturity += 1;
+    let request = radius_repo_types::MarketRequest::from(&terms);
+    let factory = MarketFactoryClient::new(&f.e, &f.factory);
+    f.e.mock_auths(&[MockAuth {
+        address: &f.a,
+        invoke: &MockAuthInvoke {
+            contract: &f.factory,
+            fn_name: "create_market",
+            args: (&request,).into_val(&f.e),
+            sub_invokes: &[],
+        },
+    }]);
+    assert!(factory.try_create_market(&request).is_err());
+    f.e.mock_all_auths();
+    let (market, _) = factory.create_market(&request);
+    let auths = f.e.auths();
+    assert_eq!(auths.len(), 1);
+    assert_eq!(auths[0].0, f.b);
+    assert_eq!(f.market_at(&market).config().params.lender, f.b);
+}
+
+// #72 · 담보 보충과 상환 후 인출 모두 소유자가 직접 승인해야 함
+#[test]
+fn collateral_top_up_and_withdraw_require_the_owners_wallet() {
+    let f = F::wasm();
+    let router = RepoRouterClient::new(&f.e, &f.router);
+    let collateral = token::Client::new(&f.e, &f.coll);
+    let initial = collateral.balance(&f.a);
+    f.open();
+    let before = snapshot(&f);
+    f.e.mock_auths(&[MockAuth {
+        address: &f.third,
+        invoke: &MockAuthInvoke {
+            contract: &f.router,
+            fn_name: "top_up",
+            args: (&f.a, &f.m, 100_i128, 100_i128).into_val(&f.e),
+            sub_invokes: &[],
+        },
+    }]);
+    assert!(router.try_top_up(&f.a, &f.m, &100, &100).is_err());
+    assert_eq!(snapshot(&f), before);
+    f.e.mock_all_auths();
+    router.top_up(&f.a, &f.m, &100, &100);
+    assert_eq!(f.e.auths().len(), 1);
+    assert_eq!(f.e.auths()[0].0, f.a);
+    assert_eq!(collateral.balance(&f.a), initial - 10_100);
+
+    // 타인이 자기 현금으로 상환해도 해제된 담보의 인출 권한은 소유자에게 남음
+    f.e.ledger()
+        .set_timestamp(f.market().config().params.maturity);
+    f.market().repay(&f.a, &f.third);
+    let released = snapshot(&f);
+    f.e.mock_auths(&[MockAuth {
+        address: &f.third,
+        invoke: &MockAuthInvoke {
+            contract: &f.router,
+            fn_name: "withdraw",
+            args: (&f.a, &f.m, 10_100_i128).into_val(&f.e),
+            sub_invokes: &[],
+        },
+    }]);
+    assert!(router.try_withdraw(&f.a, &f.m, &10_100).is_err());
+    assert_eq!(snapshot(&f), released);
+    f.e.mock_all_auths();
+    router.withdraw(&f.a, &f.m, &10_100);
+    assert_eq!(f.e.auths().len(), 1);
+    assert_eq!(f.e.auths()[0].0, f.a);
+    assert_eq!(collateral.balance(&f.a), initial);
+    assert_eq!(collateral.balance(&f.cv), 0);
+}
+
+// [유형: 실제 계약 혼합 통합 · 권한]
+// 관리자 승인과 기초 SAC 승인 철회, 정식 지분 담보 볼트의 수령 정책을 구분함
+#[test]
+fn registry_authority_revocation_and_canonical_vault_policy() {
     let f = F::new();
     let r = ParticipantRegistryClient::new(&f.e, &f.registry);
     f.e.mock_auths(&[]);
     assert!(r.try_pause_openings(&true).is_err());
-    assert!(r.try_set_delegate(&f.b, &f.third, &true).is_err());
     f.e.mock_all_auths();
-    r.set_delegate(&f.b, &f.third, &true);
-    assert!(r.is_delegate(&f.b, &f.third));
-    r.set_delegate(&f.b, &f.third, &false);
-    assert!(!r.is_delegate(&f.b, &f.third));
     token::StellarAssetClient::new(&f.e, &f.coll).set_authorized(&f.third, &false);
     assert!(!r.is_eligible(&f.third, &f.coll));
     let cv = f.share_vault(&f.third, &f.lv);

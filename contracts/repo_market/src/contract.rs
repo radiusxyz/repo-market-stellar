@@ -114,7 +114,7 @@ impl RepoMarket {
         let c = &row.config;
         c.router.require_auth();
         holder.require_auth();
-        // 지정 차입자가 있으면 해당 주소만 개시한다. 대리인은 기존 승인 트리를 사용한다.
+        // 지정 차입자가 있으면 해당 주소의 승인으로만 개시함
         require(
             &e,
             row.borrower().as_ref().is_none_or(|who| who == &holder),

@@ -1,9 +1,7 @@
 use crate::errors::Error;
-use crate::events::{DelegateSet, OpeningsPaused};
+use crate::events::OpeningsPaused;
 use crate::storage::Key;
-use radius_repo_types::{
-    bump, require, FactoryClient, PermissionAdapterClient, TTL_EXTEND, TTL_THRESHOLD,
-};
+use radius_repo_types::{bump, require, FactoryClient, PermissionAdapterClient};
 use soroban_sdk::{contract, contractimpl, token, Address, Env, Executable};
 
 #[contract]
@@ -113,32 +111,5 @@ impl ParticipantRegistry {
         e.storage().instance().set(&Key::Paused, &paused);
         bump(&e);
         OpeningsPaused { paused }.publish(&e);
-    }
-    // 참여자 자신의 승인으로 대리인 권한을 부여하거나 철회하고 이벤트를 남긴다.
-    pub fn set_delegate(e: Env, participant: Address, agent: Address, allowed: bool) {
-        participant.require_auth();
-        let k = Key::Delegate(participant.clone(), agent.clone());
-        e.storage().persistent().set(&k, &allowed);
-        e.storage()
-            .persistent()
-            .extend_ttl(&k, TTL_THRESHOLD, TTL_EXTEND);
-        bump(&e);
-        DelegateSet {
-            participant,
-            agent,
-            allowed,
-        }
-        .publish(&e);
-    }
-    // 참여자가 해당 주소를 대리인으로 등록했는지 조회한다.
-    pub fn is_delegate(e: Env, participant: Address, agent: Address) -> bool {
-        let k = Key::Delegate(participant, agent);
-        if e.storage().persistent().has(&k) {
-            e.storage()
-                .persistent()
-                .extend_ttl(&k, TTL_THRESHOLD, TTL_EXTEND);
-        }
-        bump(&e);
-        e.storage().persistent().get(&k).unwrap_or(false)
     }
 }
