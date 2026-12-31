@@ -24,15 +24,12 @@ pub struct AssetConfig {
     // 재담보 깊이: 기초 자산은 0, 첫 시장·지분은 1
     pub depth: u32,
 }
-// 시장 생성 입력 12개. 어댑터·일수 기준·우선 기간·청산 할인율은 ProtocolConfig에서 공급한다.
+// 시장 생성 입력 11개. 청산 LTV·어댑터·일수 기준·우선 기간·청산 할인율은 ProtocolConfig에서 공급한다.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MarketParams {
     // ProtocolConfig의 담보·단계별 상한 이하로 선택하는 차입 LTV(bps).
     pub borrow_ltv: u32,
-    // 고정 청산 임계값(bps). 기초 마켓은 차입 LTV보다 크고 할인과의 합이 10,000 이하인 값을 고르고,
-    // 재담보 마켓은 0을 넘겨 하위 마켓의 값을 물려받는다.
-    pub liquidation_ltv: u32,
     // 첫 차입 시 지급 직전 현금 잔고 대비 최소 원금 비율(1~10,000bps).
     pub min_first_draw_bps: u32,
     pub lender: Address,
@@ -50,7 +47,7 @@ pub struct MarketParams {
     // 재담보 마켓은 0을 넘겨 하위 마켓의 값을 물려받는다.
     pub grace_period: u64,
 }
-// 기존 Rust 호출부의 타입 별칭. 생성 요청은 위 12개 필드만 사용한다.
+// 기존 Rust 호출부의 타입 별칭. 생성 요청은 위 11개 필드만 사용한다.
 pub type MarketRequest = MarketParams;
 
 // LendingVault가 Market 역호출 없이 현재 채권과 수수료를 계산하는 배포 고정 조건.
@@ -68,6 +65,8 @@ pub struct CollateralProfile {
     pub collateral_vault_factory: Address,
     pub price_adapter: Address,
     pub participants: Address,
+    // 신규 기초 마켓에 고정할 청산 임계값(bps). 재담보는 하위 마켓의 값을 상속함
+    pub liquidation_ltv: u32,
     // 청산인이 만기 채무를 넘어 받을 수 있는 담보 할인(bps). 1~MAX_LIQUIDATION_DISCOUNT_BPS
     pub liquidation_discount_bps: u32,
     // NAV 진입 정책은 동일 기초 담보의 nav_policy에서 별도 관리한다.
@@ -132,7 +131,6 @@ pub const GRACE_PERIOD_FLOOR: u64 = 600;
 pub const MAX_PERIOD: u64 = 30 * 86_400;
 #[contractclient(name = "ProtocolConfigClient")]
 pub trait ProtocolConfiguration {
-    fn liquidation_ltv_cap(e: Env, asset: Address) -> Option<u32>;
     fn nav_policy(e: Env, collateral: Address) -> Option<NavPolicy>;
     fn policy(e: Env) -> ProtocolPolicy;
     fn lending_policy(e: Env, asset: Address) -> Option<LendingPolicy>;
@@ -248,7 +246,6 @@ impl From<&MarketTerms> for MarketRequest {
     fn from(p: &MarketTerms) -> Self {
         Self {
             borrow_ltv: p.borrow_ltv,
-            liquidation_ltv: p.liquidation_ltv,
             min_first_draw_bps: p.min_first_draw_bps,
             lender: p.lender.clone(),
             collateral: p.collateral.clone(),

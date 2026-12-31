@@ -21,8 +21,15 @@ Sandbox
 ## 거래 제출 없이 확인하기
 
 - `make test-deployment`로 WASM을 빌드하고 함수 인자와 테스트용 발행자에 대한 SAC 주소 검사를 확인함
-- `bash scripts/DEPLOY_LOCAL.sh --check`와 `bash scripts/DEPLOY_TESTNET.sh --check`로 필수 도구와 배포에 필요한 WASM 파일을 확인함
+- `bash scripts/DEPLOY_LOCAL.sh --check`와 `bash scripts/DEPLOY_TESTNET.sh --check`로 필수 도구와 WASM 파일을 확인함. ProtocolConfig의 담보 프로필에 LLTV가 없거나 MarketFactory의 생성 요청에 LLTV가 남아 있으면 배포 전에 중단함
 - 기본 배포는 프로토콜 13종과 별도 빌드하는 모의 가격 피드 `mocks/integration_price`를 사용함. `fixed_price_adapter`는 기본 배포에서 제외함
+
+## 담보별 청산 기준
+
+- 신규 Local·Testnet 배포에서 WTGXX 담보 프로필에 LLTV 95%와 할인율 2%를 등록함. 단계별 차입 한도는 92%·85%·78%임
+- Sandbox와 Frontend는 신규 배포의 `create_market` 요청에서 `liquidation_ltv`를 제외함. 기초 마켓의 예상값은 `collateral_profile`, 재담보는 하위 마켓의 `config`에서 조회함
+- 구형 요청의 추가 LLTV 필드는 WASM에서 무시되므로 클라이언트가 표시한 값과 달라질 수 있음. 생성 후 해당 마켓의 `params.liquidation_ltv`로 확정값을 확인함
+- 구형 배포는 해당 버전의 호출 형식을 유지함. 새 배포에 구형 주소록이나 배포 기록을 재사용하지 않음
 
 ## NAV 가격
 

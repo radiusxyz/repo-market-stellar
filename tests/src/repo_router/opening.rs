@@ -51,7 +51,6 @@ fn three_actual_open_positions_keep_original_tokens_at_the_bottom() {
     p.collateral_market = MarketFactoryClient::new(&f.e, &f.factory).share_market(&p.collateral);
     p.borrow_window = 0;
     p.grace_period = 0;
-    p.liquidation_ltv = 0;
     p.lender = f.third.clone();
     p.borrow_ltv -= 100;
     p.apr = 1;
@@ -75,7 +74,6 @@ fn three_actual_open_positions_keep_original_tokens_at_the_bottom() {
     p.collateral_market = MarketFactoryClient::new(&f.e, &f.factory).share_market(&p.collateral);
     p.borrow_window = 0;
     p.grace_period = 0;
-    p.liquidation_ltv = 0;
     p.lender = d.clone();
     p.borrow_ltv -= 100;
     let (m3, lv3) = f.create(&p);
@@ -109,7 +107,6 @@ fn expired_markets_and_unregistered_sources_cannot_open_or_create() {
     p.collateral_market = MarketFactoryClient::new(&f.e, &f.factory).share_market(&p.collateral);
     p.borrow_window = 0;
     p.grace_period = 0;
-    p.liquidation_ltv = 0;
     assert!(MarketFactoryClient::new(&f.e, &f.factory)
         .try_create_market(&radius_repo_types::MarketRequest::from(&p))
         .is_err());

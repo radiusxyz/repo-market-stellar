@@ -195,6 +195,7 @@ impl F {
                 collateral_vault_factory: vf.clone(),
                 price_adapter: adapter.clone(),
                 participants: registry.clone(),
+                liquidation_ltv: 9500,
                 liquidation_discount_bps: 200,
             },
         );

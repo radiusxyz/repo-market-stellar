@@ -31,7 +31,6 @@ impl Level {
         t.collateral_market = Some(lower.clone());
         t.lender = lender.clone();
         t.borrow_ltv = ltv;
-        t.liquidation_ltv = 0;
         t.borrow_window = 0;
         t.grace_period = 0;
         let (id, lv) = f.create(&t);

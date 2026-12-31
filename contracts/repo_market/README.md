@@ -71,7 +71,7 @@ make protocol-test
 - 판정은 `P2 × 10,000 > 담보 가치 × liquidation_ltv`를 사용함. 동률은 초과에 포함하지 않으며 표시용 LTV만 1bp 단위로 올림함
 - 채무가 없으면 대상에서 제외함. 채무가 있는데 할당량이 0이면 LTV는 정의되지 않고 청산 대상이 됨. 양수 할당의 가격을 확인할 수 없으면 판정을 보류함
 - [직접 청산](../../tests/src/liquidation/README.md)은 Router 승인과 청산자 승인을 함께 검사함. 기존 `liquidate` 및 `settle_exhausted` 호출은 계속 거절함
-- MarketParams에 `liquidation_ltv`·`grace_period`, MarketTerms에 `lender_priority_period`·`liquidation_discount_bps` 추가, MarketConfig.controller와 Position.default_at 제거로 ABI·저장 구조가 변경되었습니다. 기존 배포를 자동 업그레이드하지 않고 새 계약을 배포해야 합니다.
+- `MarketParams`에서 `liquidation_ltv`를 제외함. 청산 기준은 생성 시 `MarketTerms.liquidation_ltv`에 고정함. 신규 Factory와 ProtocolConfig는 새로 배포해야 하며 기존 배포의 약정과 잔액은 유지됨
 
 ## 공개 마켓의 차입자 고정
 

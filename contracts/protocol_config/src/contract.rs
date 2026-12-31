@@ -53,15 +53,6 @@ pub(crate) fn changed(e: &Env) {
     }
     .publish(e);
 }
-// 상한 변경으로 기존 단계의 차입 LTV에 허용 가능한 청산 임계값이 없어지면 저장하지 않음
-pub(crate) fn check_cap(e: &Env, asset: &Address, cap: u32, discount: u32) {
-    valid(e, cap > 1 && cap <= 10_000 - discount);
-    for depth in 1..=3 {
-        if let Some(ltv) = ProtocolConfig::borrow_ltv(e.clone(), asset.clone(), depth) {
-            valid(e, ltv < cap);
-        }
-    }
-}
 #[contractimpl]
 impl ProtocolConfig {
     // 누구나 등록 자산의 정책·모든 단계 LTV를 연장할 수 있다. 값·버전·권한은 변경하지 않음
@@ -71,7 +62,6 @@ impl ProtocolConfig {
         if lending.is_none() && collateral.is_none() {
             panic_with_error!(&e, Error::NotListed);
         }
-        let _: Option<u32> = read(&e, &Key::LltvCap(asset.clone()));
         let _: Option<NavPolicy> = read(&e, &Key::Nav(asset.clone()));
         for depth in 1..=3 {
             let _: Option<u32> = read(&e, &Key::Ltv(asset.clone(), depth));
@@ -222,11 +212,16 @@ impl ProtocolConfig {
         valid(
             &e,
             profile.liquidation_discount_bps > 0
-                && profile.liquidation_discount_bps <= MAX_LIQUIDATION_DISCOUNT_BPS,
+                && profile.liquidation_discount_bps <= MAX_LIQUIDATION_DISCOUNT_BPS
+                && profile.liquidation_ltv > 0
+                && profile.liquidation_ltv <= 10_000 - profile.liquidation_discount_bps,
         );
-        let cap = read::<u32>(&e, &Key::LltvCap(asset.clone()))
-            .unwrap_or(10_000 - profile.liquidation_discount_bps);
-        check_cap(&e, &asset, cap, profile.liquidation_discount_bps);
+        // 현재 비활성인 단계까지 확인해 깊이를 다시 늘려도 잘못된 상한이 살아나지 않게 함
+        for depth in 1..=3 {
+            if let Some(ltv) = Self::borrow_ltv(e.clone(), asset.clone(), depth) {
+                valid(&e, ltv < profile.liquidation_ltv);
+            }
+        }
         let k = Key::Collateral(asset);
         e.storage().persistent().set(&k, &profile);
         e.storage()
@@ -237,31 +232,6 @@ impl ProtocolConfig {
     pub fn collateral_profile(e: Env, asset: Address) -> Option<CollateralProfile> {
         read(&e, &Key::Collateral(asset))
     }
-    // 관리자 지정 상한이 없으면 기존 정책과 같은 100% − 청산 할인율을 사용함
-    pub fn liquidation_ltv_cap(e: Env, asset: Address) -> Option<u32> {
-        let profile = Self::collateral_profile(e.clone(), asset.clone())?;
-        Some(
-            read::<u32>(&e, &Key::LltvCap(asset))
-                .unwrap_or(10_000 - profile.liquidation_discount_bps),
-        )
-    }
-    pub fn set_liquidation_ltv_cap(e: Env, asset: Address, cap: Option<u32>) {
-        admin(&e);
-        let profile = Self::collateral_profile(e.clone(), asset.clone())
-            .unwrap_or_else(|| panic_with_error!(&e, Error::NotListed));
-        let discount = profile.liquidation_discount_bps;
-        check_cap(&e, &asset, cap.unwrap_or(10_000 - discount), discount);
-        let key = Key::LltvCap(asset);
-        if let Some(value) = cap {
-            e.storage().persistent().set(&key, &value);
-            e.storage()
-                .persistent()
-                .extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND);
-        } else {
-            e.storage().persistent().remove(&key);
-        }
-        changed(&e);
-    }
     pub fn remove_collateral(e: Env, asset: Address) {
         admin(&e);
         let k = Key::Collateral(asset.clone());
@@ -269,9 +239,6 @@ impl ProtocolConfig {
             panic_with_error!(&e, Error::NotListed);
         }
         e.storage().persistent().remove(&k);
-        e.storage()
-            .persistent()
-            .remove(&Key::LltvCap(asset.clone()));
         e.storage().persistent().remove(&Key::Nav(asset.clone()));
         // 재등록 시 이전 담보 정책이 부활하지 않도록 단계별 LTV도 지운다.
         for depth in 1..=3 {
@@ -309,9 +276,9 @@ impl ProtocolConfig {
             &e,
             depth > 0 && depth <= 3 && ltv_bps > 0 && ltv_bps <= 10_000,
         );
-        let cap = Self::liquidation_ltv_cap(e.clone(), asset.clone())
+        let profile = Self::collateral_profile(e.clone(), asset.clone())
             .unwrap_or_else(|| panic_with_error!(&e, Error::NotListed));
-        valid(&e, ltv_bps < cap);
+        valid(&e, ltv_bps < profile.liquidation_ltv);
         let k = Key::Ltv(asset, depth);
         e.storage().persistent().set(&k, &ltv_bps);
         e.storage()

@@ -295,7 +295,6 @@ fn lower_price_error_propagates_to_two_and_three_levels_but_cash_only_exit_works
     let mut terms = f.market().config().params;
     terms.borrow_window = 0;
     terms.grace_period = 0;
-    terms.liquidation_ltv = 0;
     let mut lower = f.m.clone();
     let mut shares = f.lv.clone();
     let pledged = 10_000 * SHARE_SCALE;

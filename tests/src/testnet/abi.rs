@@ -137,6 +137,9 @@ fn deployment_and_contract_arguments_match_wasm() {
             "protocol_config" => {
                 check("set_nav_policy", "asset policy");
                 check("set_collateral", "asset profile");
+                check("collateral_profile", "asset");
+                assert!(!methods.contains_key("liquidation_ltv_cap"));
+                assert!(!methods.contains_key("set_liquidation_ltv_cap"));
             }
             "participant_registry" => {
                 check("is_lender_eligible", "lender cash");
@@ -162,5 +165,29 @@ fn deployment_and_contract_arguments_match_wasm() {
             }
             _ => (),
         }
+    }
+}
+
+// 클라이언트가 읽는 WASM 명세에서 LLTV의 입력 위치와 약정 조회 필드를 확인함
+#[test]
+fn lltv_is_in_the_collateral_profile_and_market_terms_only() {
+    use soroban_sdk::xdr::ScSpecTypeDef;
+    for (wasm, name, expected) in [
+        (PC, "CollateralProfile", Some(ScSpecTypeDef::U32)),
+        (MF, "MarketParams", None),
+        (MARKET, "MarketTerms", Some(ScSpecTypeDef::U32)),
+    ] {
+        let fields = soroban_spec::read::from_wasm(wasm)
+            .unwrap()
+            .into_iter()
+            .find_map(|entry| match entry {
+                ScSpecEntry::UdtStructV0(s) if s.name.to_string() == name => Some(s.fields),
+                _ => None,
+            })
+            .expect("missing ABI struct");
+        let field = fields
+            .iter()
+            .find(|f| f.name.to_string() == "liquidation_ltv");
+        assert_eq!(field.map(|f| &f.type_), expected.as_ref(), "{name}");
     }
 }

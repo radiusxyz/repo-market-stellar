@@ -392,7 +392,6 @@ fn onchain_nav_feed_gates_all_rungs_and_preserves_repayment() {
     params.collateral_market = Some(f.m.clone());
     params.borrow_window = 0;
     params.grace_period = 0;
-    params.liquidation_ltv = 0;
     params.borrow_ltv = 9100;
     let (_, upper_lv) = f.create(&params);
     let upper = radius_lending_vault::LendingVaultClient::new(&f.e, &upper_lv);
@@ -443,7 +442,6 @@ fn nav_policy_snapshot_and_missing_configuration() {
     params.collateral_market = Some(f.m.clone());
     params.borrow_window = 0;
     params.grace_period = 0;
-    params.liquidation_ltv = 0;
     params.borrow_ltv = 9100;
     let (_, upper) = f.create(&params);
     assert_eq!(
@@ -509,7 +507,6 @@ fn pledged_shares_limit_receivables_to_lower_collateral() {
     terms.collateral_market = Some(f.m.clone());
     terms.borrow_window = 0;
     terms.grace_period = 0;
-    terms.liquidation_ltv = 0;
     terms.lender = f.third.clone();
     terms.borrow_ltv = 9100;
     let (market, vault) = f.create(&terms);

@@ -136,6 +136,8 @@ deploy_protocol
         config["policy-collateral"]["price_adapter"],
         "price_adapter"
     );
+    assert_eq!(config["policy-collateral"]["liquidation_ltv"], 9500);
+    assert_eq!(config["policy-collateral"]["liquidation_discount_bps"], 200);
     assert_eq!(
         config["policy-nav"],
         json!({"adapter":"nav_oracle","floor":"9500000","ceiling":"10200000"})

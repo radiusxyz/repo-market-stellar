@@ -55,6 +55,7 @@ impl F {
             collateral_vault_factory: self.dependency.clone(),
             price_adapter: self.dependency.clone(),
             participants: self.dependency.clone(),
+            liquidation_ltv: 9500,
             liquidation_discount_bps: 200,
         }
     }
@@ -436,6 +437,7 @@ fn collateral_discount_is_between_one_and_fifteen_hundred_bps() {
         );
     }
     assert_eq!(c.collateral_profile(&f.asset), None);
+    profile.liquidation_ltv = 8500;
     for bps in [1, MAX_LIQUIDATION_DISCOUNT_BPS] {
         profile.liquidation_discount_bps = bps;
         c.set_collateral(&f.asset, &profile);
@@ -443,26 +445,27 @@ fn collateral_discount_is_between_one_and_fifteen_hundred_bps() {
     }
 }
 
-// 기존 정책에서 LLTV를 하나도 선택할 수 없는 조합을 양방향으로 차단함
+// 담보 LLTV와 차입 상한의 검사 순서를 바꿔도 모든 단계에서 엄격한 부등호를 적용함
 #[test]
-fn collateral_discount_leaves_room_for_each_depth() {
+fn collateral_lltv_must_exceed_each_configured_borrow_cap() {
     let f = F::new();
     let c = f.client();
     let mut p = f.profile();
     c.set_collateral(&f.asset, &p);
     for depth in 1..=3 {
-        c.set_borrow_ltv(&f.asset, &depth, &9799);
+        c.set_borrow_ltv(&f.asset, &depth, &9499);
         let old = c.policy();
-        assert!(c.try_set_borrow_ltv(&f.asset, &depth, &9800).is_err());
-        p.liquidation_discount_bps = 201;
+        assert!(c.try_set_borrow_ltv(&f.asset, &depth, &9500).is_err());
+        p.liquidation_ltv = 9499;
         assert!(c.try_set_collateral(&f.asset, &p).is_err());
         assert_eq!(c.policy(), old);
         assert_eq!(c.collateral_profile(&f.asset), Some(f.profile()));
-        assert_eq!(c.borrow_ltv(&f.asset, &depth), Some(9799));
+        assert_eq!(c.borrow_ltv(&f.asset, &depth), Some(9499));
         c.set_borrow_ltv(&f.asset, &depth, &9200);
     }
     use soroban_sdk::{events::Event, testutils::Events as _};
     let revision = c.policy().revision + 1;
+    p.liquidation_ltv = 9201;
     p.liquidation_discount_bps = 799;
     c.set_collateral(&f.asset, &p);
     assert_eq!(

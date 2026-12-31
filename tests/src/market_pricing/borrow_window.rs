@@ -46,7 +46,6 @@ fn later_repledges_inherit_duration_and_cap_their_own_cutoff() {
     req.collateral_market = Some(f.m.clone());
     req.collateral = f.lv.clone();
     req.borrow_ltv = 8800;
-    req.liquidation_ltv = 0;
     req.grace_period = 0;
     assert_eq!(
         factory.try_create_market(&req),

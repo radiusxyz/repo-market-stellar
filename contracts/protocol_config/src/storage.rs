@@ -11,7 +11,6 @@ pub(crate) enum Key {
     Lending(Address),
     Collateral(Address),
     Ltv(Address, u32),
-    LltvCap(Address),
     Nav(Address),
 }
 pub(crate) fn read<T: soroban_sdk::TryFromVal<Env, soroban_sdk::Val>>(

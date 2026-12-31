@@ -139,7 +139,6 @@ fn registry_and_engine_agree_on_each_parent_and_depth() {
             terms.collateral_market = Some(id);
             terms.borrow_window = 0;
             terms.grace_period = 0;
-            terms.liquidation_ltv = 0;
             terms.borrow_ltv -= 400;
             (id, vault) = f.create(&terms);
         }

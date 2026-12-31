@@ -57,7 +57,10 @@ fn sync_and_assess_splits_only_excess_and_flags_only_b() {
     let f = F::wasm();
     let mut terms = f.market().config().params;
     terms.lender = f.third.clone();
-    terms.liquidation_ltv = 9_230;
+    let pc = radius_protocol_config::ProtocolConfigClient::new(&f.e, &f.protocol_config);
+    let mut profile = pc.collateral_profile(&f.coll).unwrap();
+    profile.liquidation_ltv = 9_230;
+    pc.set_collateral(&f.coll, &profile);
     let (b, lv) = f.create(&terms);
     LendingClient::new(&f.e, &lv).deposit(&1_000, &f.third, &f.third, &f.third);
     let cv = CollateralVaultClient::new(&f.e, &f.cv);

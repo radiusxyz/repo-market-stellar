@@ -2341,7 +2341,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
           <p><b>RepoMarket</b>　공통 Instance에는 Factory 주소를 저장함. 마켓별 Persistent 키 <code>Market(id)</code>에 설정과 차입자 지정, 활성 장부 <code>Loan</code>을 함께 저장함. 장부에는 포지션, 원금·차입 시각 가중합과 마지막 차입 시각이 포함됨. 기존 배포본은 영속 키 3개를 별도 관리함</p>
           <p><b>LendingVault</b>　Cash·Debt·Accrual을 유지하고 미상환 시 Position·HolderAccrual을 함께 관리함. 발행된 지분의 총공급량과 보유자별 13자리 잔액도 조회함</p>
           <p><b>CollateralVault</b>　Accounting 키 하나에 자유 지분·총량·마켓별 할당이 함께 저장됨. 한 마켓의 상환이 다른 마켓의 점검을 끝내지 않음</p>
-          <p><b>ProtocolConfig · PermissionAdapter</b>　상한을 직접 설정한 LLTV와 NAV 정책, 참여자별 승인 기록을 관리함. TTL 연장으로 KYC 만료 시각이 갱신되지는 않음</p>
+          <p><b>ProtocolConfig · PermissionAdapter</b>　담보별 LLTV·할인율과 NAV 정책, 참여자별 승인 기록을 관리함. TTL 연장으로 KYC 만료 시각이 갱신되지는 않음</p>
           <p><b>Temporary 제외</b>　대리인이 지분을 쓸 수 있는 한도인 Allowance는 자동 연장하지 않음</p>
         </details>
         <p>영속 데이터는 보관 후에도 복원할 수 있음. 활성 상태로 계속 유지하려면 수명이 짧아질 때마다 연장 거래가 필요함. Keeper를 한 번 실행해도 만료 원장 번호는 유한함</p>
@@ -5855,7 +5855,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
   }
   // 청산은 v0.0.4 진행 항목으로 관리함. 기존 트랜치와 이슈별 완료 건수를 중복 합산하지 않음
   const liquidationTasks=[
-    [85,'할인율과 LLTV를 마켓 생성 시 고정',
+    [85,'담보 프로필에서 LLTV와 할인율을 가져와 마켓 생성 시 고정',
      '담보 할인율 1~1,500bps를 적용하고 차입 LTV < LLTV, LLTV + 할인율 ≤ 10,000bps를 검사함',
      '할인율 2%에서 LLTV 98%는 허용하고 98.01%는 거절함. 정책을 바꿔도 기존 마켓의 조건은 유지됨',
      'contracts/market_factory/src/test.rs#L493','tests/src/market_pricing/market_creation.rs#L543'],
@@ -5864,8 +5864,8 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
      '유예 기간은 600초~30일, 우선 기간은 0~30일임. 관리자 권한과 시각 오버플로를 검사함. 별도 통지 발송은 포함하지 않음. 권한은 #87에서 검증함',
      'contracts/protocol_config/src/test.rs#L352','contracts/repo_market/src/test.rs#L457'],
     [85,'3단계 재담보 마켓의 청산 조건 상속',
-     '상위 마켓에 borrow_window, grace_period, liquidation_ltv를 모두 0으로 전달함. 하위 마켓 생성 후 관리자 정책을 변경하고 2·3단계 마켓을 생성함',
-     '각 단계가 원래 LLTV·유예 기간·우선 기간·할인율과 두 기준 시각을 유지함. 직접 지정한 재담보 LLTV는 거절됨',
+     '상위 마켓에는 borrow_window와 grace_period를 0으로 전달함. 생성 요청에서 liquidation_ltv를 제외함. 하위 마켓 생성 후 관리자 정책을 변경하고 2·3단계 마켓을 생성함',
+     '각 단계가 원래 LLTV·유예 기간·우선 기간·할인율과 두 기준 시각을 유지함. 현재 단계별 차입 한도도 검사함',
      'contracts/market_factory/src/test.rs#L616'],
     [86,'차입 한도와 담보 부족 판정 분리',
      '차입은 만기 채무 P2가 차입 한도보다 작아야 함. 담보 부족은 P2가 청산 한도를 초과할 때만 표시함',
@@ -5877,9 +5877,9 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
      'contracts/protocol_config/src/test.rs#L439','tests/src/liquidation/mod.rs#L487']
   ]
   const liquidationWork=[
-    [85,'담보별 LLTV 상한과 마켓별 고정 조건',
-     '기초 마켓은 차입 LTV < LLTV ≤ min(담보 상한, 100% − 할인율)을 적용함. 상한 미지정 시 할인율 기준을 사용함. 재담보는 하위 LLTV를 상속하고 새 상한도 충족해야 함',
-     '상한 96%에서 96.01%를 거절함. 상한을 94%로 변경해도 기존 95%·96%는 유지함. 96%를 상속할 신규 재담보 마켓은 거절함'],
+    [85,'담보별 LLTV와 기존 마켓의 청산 조건',
+     '관리자가 ProtocolConfig에서 WTGXX의 LLTV와 할인율을 설정함. 대여자는 단계별 상한 안에서 차입 LTV를 선택함. 기초 마켓은 담보 프로필, 재담보는 하위 마켓의 LLTV와 할인율을 사용함',
+     '로컬 WASM에서 프로필을 LLTV 96%·할인율 2%에서 94%·6%로 변경함. 새 기초 마켓은 94%·6%, 기존 마켓과 그 지분으로 생성한 2·3단계 마켓은 96%·2%를 유지함'],
     [86,'담보와 대여 자산의 가격 환산',
      '7자리 담보와 현금은 동일 기준의 가격 비율로, 13자리 지분은 하위 현금과 회수 가능한 채권으로 환산함. position_health에서 두 한도와 판정을 함께 조회함',
      '최소 단위 기준 P2 9,090, LLTV 95%에서 담보 가치 9,568.5는 정상이고 9,568.4는 청산 대상임. 가격 누락·오래된 값은 거절함. 3단계 손실 전파와 복구를 확인함'],
@@ -5906,6 +5906,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
         <li><b>03 · LendingVault</b>하위 현금을 먼저 적용함. 남은 P2는 승인된 현재 마켓 지분과 현금으로 정산함</li>
         <li><b>04 · CollateralVault</b>할인율을 반영해 해당 마켓의 할당까지만 이전함. 나머지 잠금을 해제하고 수수료와 채무를 대조함</li>
       </ol>
+      <p><strong>담보별 청산 기준 · 로컬 WASM</strong>　기본 배포 설정에서 WTGXX의 LLTV는 95%, 할인율은 2%임. 대여자는 단계별 상한(92% → 85% → 78%) 안에서 차입 LTV를 정함. 정책 변경 뒤에도 기존 마켓과 그 지분에서 이어지는 재담보는 원래 청산 기준을 유지함. <a href="../../tests/src/liquidation/mod.rs" target="_blank" rel="noopener">상속 테스트 ↗</a></p>
       <p><strong>재담보 평가</strong>　잠근 지분 × [하위 현금 + min(수수료를 뺀 발생 채권, 하위 담보 가치) + 1] ÷ (총지분 + 1,000,000). 가상 자산과 지분은 각각 최소 단위 기준임</p>
       <p><strong>환산 예시</strong>　담보 100개 × 1.02 USD ÷ 현금 토큰당 0.99 USD = 103.0303030개. LLTV 판정에는 표시용으로 내리기 전의 비율을 사용함</p>
       <p><strong>Standalone 연동 검증</strong>　Frontend에서 세 가지 판정을 확인함. Sandbox에서 만기 미상환 50개 검사와 담보 가격 하락 32개 검사를 통과함. 세 건의 청산 모두 정산 후 채무와 잠긴 담보가 0이 됨. <a href="../../tests/src/liquidation/README.md#standalone-연동-결과" target="_blank" rel="noopener">정산 내역 ↗</a></p>

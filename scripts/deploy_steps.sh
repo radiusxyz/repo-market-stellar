@@ -44,6 +44,15 @@ check_tools() {
             fail "Missing $(wasm_path "$name"). Run make build in radius-stellar."
         fi
     done
+    # 구형 WASM은 프로필의 추가 필드를 무시하거나 마켓 요청에서 LLTV를 요구할 수 있음
+    stellar contract info interface --quiet --wasm "$(wasm_path protocol_config)" --output json |
+        jq -e 'any(.[].udt_struct_v0; .name == "CollateralProfile" and
+            any(.fields[]; .name == "liquidation_ltv" and .type == "u32"))' >/dev/null ||
+        fail "Expected an LLTV in CollateralProfile. Run make build."
+    stellar contract info interface --quiet --wasm "$(wasm_path market_factory)" --output json |
+        jq -e 'any(.[].udt_struct_v0; .name == "MarketParams" and
+            all(.fields[]; .name != "liquidation_ltv"))' >/dev/null ||
+        fail "Expected MarketParams without an LLTV. Run make build."
 }
 
 rpc() {
@@ -208,7 +217,7 @@ deploy_protocol() {
             --policy '{"min_debt":"1000000","day_count_basis":360}'
     done
     profile=$(jq -cn --arg collateral_vault_factory "$vault" --arg price_adapter "$(contract_id price_adapter)" \
-        --arg participants "$participants" '{$collateral_vault_factory,$price_adapter,$participants,liquidation_discount_bps:200}')
+        --arg participants "$participants" '{$collateral_vault_factory,$price_adapter,$participants,liquidation_ltv:9500,liquidation_discount_bps:200}')
     invoke policy-collateral protocol_config set_collateral --asset "$collateral" --profile "$profile"
     nav=$(jq -cn --arg adapter "$(contract_id nav_oracle)" '{$adapter,floor:"9500000",ceiling:"10200000"}')
     invoke policy-nav protocol_config set_nav_policy --asset "$collateral" --policy "$nav"

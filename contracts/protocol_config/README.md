@@ -4,7 +4,7 @@
 
 - 공통: `max_term`(초), `max_apr`(bps), `fee_bps`, `fee_recipient`, `max_rehypothecation_depth`(1~3), `min_grace_period`·`max_grace_period`(초), `lender_priority_period`(초), 설정 `revision`
 - 대출 SAC별: `min_debt`(토큰 최소 단위), `day_count_basis`(360 또는 365: ACT/365 Fixed)
-- 기초 담보 SAC별: `CollateralProfile { collateral_vault_factory, price_adapter, participants, liquidation_discount_bps }`. 할인은 1~1,500bps
+- 기초 담보 SAC별: `CollateralProfile { collateral_vault_factory, price_adapter, participants, liquidation_ltv, liquidation_discount_bps }`. 할인은 1~1,500bps
 - 기초 담보·깊이별: `borrow_ltv` 상한(bps). 운영값은 관리자가 명시적으로 등록합니다.
 - 기초 담보별: `NavPolicy { adapter, floor, ceiling }`. 온체인 NAV 어댑터 주소와 USD 7자리 범위를 저장함. 등록 시 `0 < floor < ceiling`을 요구함
 
@@ -16,9 +16,9 @@
 4. MarketFactory 생성자에 ProtocolConfig 주소를 전달합니다. 기존 `adapter`, `max_depth` 인자는 제거했습니다.
 5. `create_market(MarketParams)`가 Config를 조회해 Market과 LendingVault를 배포합니다.
 
-마켓 생성 시 `MarketParams`에 다음 12개 필드를 지정함
+마켓 생성 시 `MarketParams`에 다음 11개 필드를 지정함
 
-- `lender`, `collateral`, `asset`, `maturity`, `apr`, `collateral_market`, `designated_borrower`, `borrow_ltv`, `liquidation_ltv`, `min_first_draw_bps`, `borrow_window`, `grace_period`
+- `lender`, `collateral`, `asset`, `maturity`, `apr`, `collateral_market`, `designated_borrower`, `borrow_ltv`, `min_first_draw_bps`, `borrow_window`, `grace_period`
 - [차입 기간과 상속 규칙](../market_factory/README.md#차입-마감-계산)은 마켓 생성 시 고정함
 - `MarketRequest`는 Rust 타입 별칭임
 
@@ -77,12 +77,14 @@ make protocol-test
 
 Factory는 `현재 시각 < maturity <= 현재 시각 + max_term`을 검사합니다. 상한 변경은 이후 생성에만 적용하며 기존 만기에는 소급하지 않습니다. 만기 여부는 유예 기간과 관계없이 RepoMarket.isMatured()와 LendingVault의 저장된 maturity를 기준으로 검사합니다.
 
-## 담보별 LLTV 상한
+## 담보별 청산 기준 LLTV
 
-- 관리자만 `set_liquidation_ltv_cap(asset, Some(bps))`로 기초 담보 상한을 지정함
-- 모든 등록 단계의 차입 LTV보다 크고 10,000bps에서 할인율을 뺀 값 이하여야 함
-- `None`으로 해제하면 할인율 기준 상한을 사용함. 미등록 담보의 `liquidation_ltv_cap(asset)`은 `None`을 반환함
-- 신규 마켓에만 적용함. 변경할 때 정책 버전이 증가하며 `ConfigChanged`를 발행함
+- 관리자가 `set_collateral(asset, profile)`로 담보별 `liquidation_ltv`와 할인율을 함께 설정함
+- LLTV는 양수이며 1~3단계에 등록된 모든 차입 상한보다 커야 함. 할인율은 1~1,500bps이며 LLTV와의 합은 10,000bps 이하여야 함
+- `set_borrow_ltv`로 단계별 차입 상한을 변경할 때도 LLTV 미만인지 검사함
+- 성공하면 정책 버전이 증가하고 `ConfigChanged`를 발행함. 잘못된 입력은 기존 설정과 버전을 유지함
+- 신규 기초 마켓은 생성 시점의 프로필을 사용함. 기존 마켓과 그 지분으로 만드는 재담보 마켓은 원래 LLTV와 할인율을 유지함
+- 신규 배포에서는 `collateral_profile(asset)`로 LLTV를 조회함. 별도 상한 조회·설정 함수는 제거함. 필드가 누락된 구형 프로필은 거절함
 
 ## 청산 기한
 

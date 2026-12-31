@@ -83,7 +83,7 @@ Each market fixes its protocol fee rate and recipient at creation. Changes to `P
 
 ### Market terms
 
-The [creation request](packages/repo_types/src/lib.rs) has twelve fields. `MarketFactory.create_market` returns `(market_id, lending_vault)`. The ID has the Stellar address format and serves as a storage key. Resolve the callable address with `MarketFactory.market_engine(market_id)` or `market_info(market_id).engine` before invoking the engine. Pass the same ID as the first argument to market operations and use it to filter events.
+The [creation request](packages/repo_types/src/lib.rs) has eleven fields. `MarketFactory.create_market` returns `(market_id, lending_vault)`. The ID has the Stellar address format and serves as a storage key. Resolve the callable address with `MarketFactory.market_engine(market_id)` or `market_info(market_id).engine` before invoking the engine. Pass the same ID as the first argument to market operations and use it to filter events.
 
 **Deployment compatibility.** This ABI requires a fresh deployment of the connected contracts and updated client bindings. Existing deployments keep their original ABI and balances. New code versions leave earlier markets on their original engine. The [isolation tests](tests/src/singleton.rs) cover cross-market authorization and the [TTL tests](tests/src/ttl.rs) cover independent renewal and restoration.
 
@@ -93,13 +93,14 @@ The [creation request](packages/repo_types/src/lib.rs) has twelve fields. `Marke
 | `asset`, `collateral`, `collateral_market` | Choose a listed cash SAC and collateral. For a base asset, leave the lower market unset. For lending shares, name their issuing market. |
 | `maturity`, `apr` | Use a future Unix timestamp in seconds and a positive annual rate in basis points. Both must fit the configured limits. |
 | `borrow_ltv`, `min_first_draw_bps` | Use 1–10,000 basis points. The borrow LTV must fit the limit for this asset and depth and stay below the LLTV. |
-| `liquidation_ltv` | On a base market, set the fixed liquidation threshold in basis points. It must exceed `borrow_ltv`, and its sum with the collateral's liquidation discount must not exceed 10,000. On a re-pledge market, pass 0 to inherit the lower market's value. |
 | `borrow_window` | For a base market, specify 1 to `maturity - grace_period - creation_time` seconds, inclusive. For a re-pledge, pass 0 to inherit the original duration. |
 | `grace_period` | On a base market, set the seconds between maturity and the opening of liquidation for nonpayment, within the configured bounds. On a re-pledge market, pass 0 to inherit the lower market's value. |
 
 The factory uses the creation ledger timestamp to set `borrow_closes_at = min(creation_time + borrow_window, maturity - grace_period)`. Each re-pledge starts its own clock. Creation fails if no time remains. Funding or drawing later never extends the cutoff. Collateral top-ups stay available after it. The same grace period (600 to 2,592,000 seconds, subject to policy) sets the minimum gap before maturity and the delay before nonpayment liquidation. Legacy deployments retain their original maturity cutoff.
 
-`ProtocolConfig` supplies the lender priority period and the collateral's liquidation discount. A re-pledge market copies both from its lower market, so a collateral chain keeps one set of liquidation terms. `liquidation_opens_at()` returns maturity plus the grace period, and `public_liquidation_opens_at()` adds the lender priority period. Repayment still opens at maturity.
+The administrator sets `liquidation_ltv` and `liquidation_discount_bps` together in `ProtocolConfig.set_collateral`. The LLTV must exceed every configured borrow limit for the collateral. The LLTV plus the discount cannot exceed 10,000 bps. Omit `liquidation_ltv` from market creation requests.
+
+Each base market fixes the profile's LLTV and discount plus the protocol's lender priority period at creation. A re-pledge inherits these terms from the lower market even after a policy change. The current depth-specific borrow limit still applies. `liquidation_opens_at()` returns maturity plus the grace period, and `public_liquidation_opens_at()` adds the lender priority period. Repayment still opens at maturity.
 
 ### Borrow limit and NAV
 
@@ -154,7 +155,7 @@ A wallet marked Approved in WisdomTree Connect does not establish either on-chai
 - A failed market evaluation returns an unavailable entry in the router report. Retry with `assess_vault` after prices recover or if the vault was already synced. An empty report from `sync_and_assess` means no new allocation loss triggered a check.
 - The [two-market test](tests/src/vault_connector/clawback.rs) covers separate thresholds, debt preservation and full collateral loss.
 
-**Direct liquidation runs through the router.** The administrator can set a base collateral LLTV cap. The lender chooses a fixed threshold within that cap and the discount limit. New re-pledge markets must inherit the threshold and meet the current cap. Existing markets retain their terms.
+**Direct liquidation runs through the router.** Read the fixed threshold from `MarketConfig.params.liquidation_ltv` for the market being assessed. For example, after a profile change from 95% to 94%, a new base market uses 94% while a new re-pledge of the original market’s shares inherits 95%.
 
 1. Read `RepoMarket.position_health(market_id, holder)` for both limits and health factors. Call `RepoRouter.liquidation_precheck(market, request)` before requesting a signature. Only `Ready(quote)` can proceed. `Blocked(reason, quote)` includes a quote for diagnosis. `Rejected(reason)` has no quote. If the reason is `CheckFailed`, check the data sources before retrying.
 2. The liquidator authorizes `RepoRouter.liquidate(market, request)` with a recipient, maximum cash, maximum shares and minimum collateral receipt. The router verifies the market and the market recalculates the quote. Margin breaches bypass lender priority. For nonpayment, the lender can act after the grace period and eligible third parties after the priority period.

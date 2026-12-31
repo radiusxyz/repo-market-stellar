@@ -258,7 +258,7 @@ impl MarketFactory {
                 && lending.min_debt > 0,
             Error::InvalidConfig,
         );
-        // 청산 LTV·기한·할인율. 기초 마켓은 요청한 청산 LTV·유예 기간과 Config의 우선 기간·담보 할인을 쓰고,
+        // 청산 LTV·기한·할인율. 기초 마켓은 요청한 유예 기간과 Config의 청산 LTV·우선 기간·담보 할인을 쓰고,
         // 재담보 마켓은 하위 마켓 값을 그대로 물려받아 한 담보 체인이 같은 청산 조건을 유지한다.
         let inherited = request.collateral_market.as_ref().map(|lower| {
             MarketClient::new(&e, &Self::market_engine(e.clone(), lower.clone())).config(lower)
@@ -274,7 +274,7 @@ impl MarketFactory {
                         Error::InvalidConfig,
                     );
                     (
-                        request.liquidation_ltv,
+                        profile.liquidation_ltv,
                         request.grace_period,
                         policy.lender_priority_period,
                         profile.liquidation_discount_bps,
@@ -283,9 +283,7 @@ impl MarketFactory {
                 Some(lower) => {
                     require(
                         &e,
-                        request.borrow_window == 0
-                            && request.grace_period == 0
-                            && request.liquidation_ltv == 0,
+                        request.borrow_window == 0 && request.grace_period == 0,
                         Error::InvalidConfig,
                     );
                     let l = &lower.params;
@@ -367,9 +365,6 @@ impl MarketFactory {
                 && params.valid_ltv()
                 && params.valid_liquidation_terms()
                 && params.borrow_ltv <= ltv
-                && config_client
-                    .liquidation_ltv_cap(&collateral.base_asset)
-                    .is_some_and(|cap| params.liquidation_ltv <= cap)
                 && params.min_first_draw_bps > 0
                 && params.min_first_draw_bps <= 10000
                 && params.apr > 0

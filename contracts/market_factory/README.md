@@ -43,13 +43,13 @@ ProtocolConfig에서 가격 어댑터·차입 LTV·이자 기준 일수(360/365)
 | 조건 | 기초 마켓 | 재담보 마켓 |
 |---|---|---|
 | `borrow_window` | 1초 이상, `maturity - grace_period - 생성 시각` 이하 | 0을 입력해 하위 마켓의 원래 기간 상속 |
-| `liquidation_ltv` | 요청값. `borrow_ltv`보다 크고 할인과의 합이 10,000bps 이하 | 0을 넘겨 하위 마켓 값 상속 |
+| `liquidation_ltv` | 담보 프로필 값. `borrow_ltv`보다 크고 할인과의 합이 10,000bps 이하 | 하위 마켓 값 상속 |
 | `grace_period` | 요청값. ProtocolConfig의 유예 기간 범위 이내 | 0을 넘겨 하위 마켓 값 상속 |
 | `lender_priority_period` | ProtocolConfig 값 | 하위 마켓 값 상속 |
 | `liquidation_discount_bps` | 담보 프로필 값 | 하위 마켓 값 상속 |
 
-- 모든 신규 마켓은 상속 후의 LLTV가 기초 담보의 현재 상한 이하여야 함. 기존 마켓의 LLTV는 변경되지 않음
-- 재담보 마켓에서 `borrow_window`, `liquidation_ltv`, `grace_period` 중 하나라도 0이 아니면 `InvalidConfig`로 거부함
+- 기초 마켓을 만든 뒤 담보 정책이 바뀌어도 해당 마켓과 그 지분에서 이어지는 재담보의 LLTV·할인율은 유지함. 새 재담보의 차입 LTV에는 현재 단계별 상한과 하위 마켓보다 낮아야 한다는 조건을 함께 적용함
+- 재담보 마켓에서 `borrow_window`와 `grace_period` 중 하나라도 0이 아니면 `InvalidConfig`로 거부함
 - 유예 기간 범위가 설정되지 않으면 기초 마켓을 생성할 수 없음
 
 ### 차입 마감 계산
@@ -60,7 +60,7 @@ ProtocolConfig에서 가격 어댑터·차입 LTV·이자 기준 일수(360/365)
 - `MarketTerms.borrow_window`는 마켓 ID 계산에 포함함. 원장 시각에 따라 달라지는 `MarketConfig.borrow_closes_at`은 ID 계산에서 제외하고 같은 마켓 영속 키에 저장함
 - 신규 배포 시 생성 요청에 기간을 명시해야 함. 기존 배포는 최초·추가 차입을 만기까지 허용하던 기존 조건을 유지함
 
-생성 입력 12개는 `lender`, `collateral`, `asset`, `maturity`, `apr`, `collateral_market`, `designated_borrower`, `borrow_ltv`, `liquidation_ltv`, `min_first_draw_bps`, `borrow_window`, `grace_period`입니다. `apr`·비율은 bps, `maturity`는 Unix 초, `grace_period`는 초 단위 기간입니다. 기초 SAC 담보의 `collateral_market`은 None이며 LV 지분은 실제 발행 하위 마켓을 지정해야 합니다.
+생성 입력 11개는 `lender`, `collateral`, `asset`, `maturity`, `apr`, `collateral_market`, `designated_borrower`, `borrow_ltv`, `min_first_draw_bps`, `borrow_window`, `grace_period`입니다. `apr`·비율은 bps, `maturity`는 Unix 초, `grace_period`는 초 단위 기간입니다. 기초 SAC 담보의 `collateral_market`은 None이며 LV 지분은 실제 발행 하위 마켓을 지정해야 합니다.
 
 ProtocolConfig.max_term이 명시적으로 설정되어야 생성할 수 있습니다. 미래 만기와 최대 기간을 확인하고 RepoMarket·LendingVault에 같은 만기를 전달합니다. Factory 승인 확인 → 조건 검사 → 버전별 엔진 조회 또는 최초 배포 → 마켓 장부 생성 → LV 배포 → MarketRegistry.register 순서입니다. 등록 시 Factory 승인을 재확인하고 전체 거래 실패 시 배포도 취소합니다. Registry는 최초 bootstrap 이후 Factory 추가 승인에 제안·대기를 요구하고 승인 취소는 즉시 적용합니다.
 

@@ -254,7 +254,6 @@ fn local_repledge_collects_cash_before_discount() {
     t.collateral_market = Some(f.m.clone());
     t.borrow_window = 0;
     t.grace_period = 0;
-    t.liquidation_ltv = 0;
     t.lender = f.third.clone();
     t.borrow_ltv = 9100;
     let (m, lv) = f.create(&t);
@@ -298,7 +297,6 @@ fn local_partial_lower_cash_is_not_discounted_or_collected_twice() {
     t.collateral_market = Some(f.m.clone());
     t.borrow_window = 0;
     t.grace_period = 0;
-    t.liquidation_ltv = 0;
     t.lender = f.third.clone();
     t.borrow_ltv = 9100;
     let (m, lv) = f.create(&t);
@@ -467,7 +465,6 @@ fn three_levels_reprice_after_collateral_loss_and_recovery() {
     let mut t = f.market().config().params;
     t.borrow_window = 0;
     t.grace_period = 0;
-    t.liquidation_ltv = 0;
     t.lender = f.third.clone();
     t.collateral = f.lv.clone();
     t.collateral_market = Some(f.m.clone());
@@ -528,17 +525,18 @@ fn three_levels_reprice_after_collateral_loss_and_recovery() {
     );
 }
 
-// 기초 담보별 상한은 새 마켓과 재담보 마켓 모두에 적용함. 기존 조건은 소급 변경하지 않음
+// 정책 변경은 신규 기초 마켓에만 적용함. 이미 생성한 체인은 하위 마켓의 약정을 따름
 #[test]
-fn collateral_cap_preserves_existing_market_and_applies_to_new_levels() {
+fn collateral_lltv_is_snapshotted_and_inherited_after_policy_changes() {
+    use soroban_sdk::events::Event;
     let f = F::wasm();
     let pc = radius_protocol_config::ProtocolConfigClient::new(&f.e, &f.protocol_config);
-    let factory = MarketFactoryClient::new(&f.e, &f.factory);
     let mut terms = f.market().config().params;
-    assert_eq!(pc.liquidation_ltv_cap(&f.coll), Some(9800));
-    use soroban_sdk::events::Event;
+    let mut profile = pc.collateral_profile(&f.coll).unwrap();
+    assert_eq!(profile.liquidation_ltv, 9500);
     let revision = pc.policy().revision + 1;
-    pc.set_liquidation_ltv_cap(&f.coll, &Some(9600));
+    profile.liquidation_ltv = 9600;
+    pc.set_collateral(&f.coll, &profile);
     assert_eq!(
         f.e.events()
             .all()
@@ -548,40 +546,35 @@ fn collateral_cap_preserves_existing_market_and_applies_to_new_levels() {
             .unwrap(),
         &radius_protocol_config::ConfigChanged { revision }.to_xdr(&f.e, &f.protocol_config)
     );
-    terms.liquidation_ltv = 9601;
-    assert!(factory
-        .try_create_market(&radius_repo_types::MarketRequest::from(&terms))
-        .is_err());
-    terms.liquidation_ltv = 9600;
     let (m, lv) = f.create(&terms);
-    pc.set_liquidation_ltv_cap(&f.coll, &Some(9400));
+    profile.liquidation_ltv = 9400;
+    profile.liquidation_discount_bps = 600;
+    pc.set_collateral(&f.coll, &profile);
+    let (fresh, _) = f.create(&terms);
     assert_eq!(f.market().liquidation_threshold(&f.a), 9500);
     assert_eq!(f.market_at(&m).liquidation_threshold(&f.a), 9600);
+    assert_eq!(f.market_at(&fresh).liquidation_threshold(&f.a), 9400);
     terms.collateral = lv;
     terms.collateral_market = Some(m);
-    terms.borrow_ltv = 9100;
     terms.borrow_window = 0;
     terms.grace_period = 0;
-    terms.liquidation_ltv = 0;
-    assert!(factory
-        .try_create_market(&radius_repo_types::MarketRequest::from(&terms))
-        .is_err());
-    pc.set_liquidation_ltv_cap(&f.coll, &Some(9600));
-    f.create(&terms);
-    pc.set_liquidation_ltv_cap(&f.coll, &Some(9400));
+    for cap in [9100, 9000] {
+        terms.borrow_ltv = cap;
+        let (upper, shares) = f.create(&terms);
+        let fixed = f.market_at(&upper).config().params;
+        assert_eq!(
+            (fixed.liquidation_ltv, fixed.liquidation_discount_bps),
+            (9600, 200)
+        );
+        terms.collateral = shares;
+        terms.collateral_market = Some(upper);
+    }
     assert!(pc.try_set_borrow_ltv(&f.coll, &2, &9400).is_err());
-    let mut profile = pc.collateral_profile(&f.coll).unwrap();
     profile.liquidation_discount_bps = 601;
     assert!(pc.try_set_collateral(&f.coll, &profile).is_err());
-    for cap in [0, 9200, 9801, u32::MAX] {
-        assert!(pc.try_set_liquidation_ltv_cap(&f.coll, &Some(cap)).is_err());
-    }
-    pc.set_liquidation_ltv_cap(&f.coll, &None);
-    assert_eq!(pc.liquidation_ltv_cap(&f.coll), Some(9800));
+    profile.liquidation_discount_bps = 200;
     f.e.mock_auths(&[]);
-    assert!(pc
-        .try_set_liquidation_ltv_cap(&f.coll, &Some(9600))
-        .is_err());
+    assert!(pc.try_set_collateral(&f.coll, &profile).is_err());
 }
 
 // 담보 충분·부족·전액 소진 시 현금 및 실제 대여자 환매액을 각각 대조함
@@ -663,7 +656,6 @@ fn zero_lower_cash_transfers_only_pledged_shares() {
     t.collateral_market = Some(f.m.clone());
     t.borrow_window = 0;
     t.grace_period = 0;
-    t.liquidation_ltv = 0;
     t.lender = f.third.clone();
     t.borrow_ltv = 9100;
     let (m, lv) = f.create(&t);

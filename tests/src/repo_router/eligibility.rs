@@ -76,7 +76,6 @@ fn lender_borrowing_against_shares_requires_live_base_approval() {
     p.collateral_market = Some(f.m.clone());
     p.borrow_window = 0;
     p.grace_period = 0;
-    p.liquidation_ltv = 0;
     p.borrow_ltv -= 100;
     let (m, lv) = f.create(&p);
     LendingClient::new(&f.e, &lv).deposit(&20000, &f.third, &f.third, &f.third);
