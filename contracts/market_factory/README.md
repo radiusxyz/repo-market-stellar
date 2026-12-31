@@ -15,6 +15,7 @@
 
 - `create_market(request: MarketParams) → (market, lending_vault)`
 - `market_engine(market)`은 이 Factory에서 생성한 마켓의 코드 버전으로 호출 주소를 계산함
+- `market_asset_and_engine(market)`은 마켓의 담보 자산과 같은 방식으로 계산한 호출 주소를 함께 반환함. 담보 볼트가 잠금·해제·압류 때 한 번만 호출함
 - `market`은 약정에서 계산한 주소 형식의 논리 ID이며 서명과 담보 할당에 사용함. 이 ID에 별도 컨트랙트를 배포하지 않음
 - `depth_of(market)`
 - `asset_config(asset)`

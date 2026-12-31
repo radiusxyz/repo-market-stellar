@@ -40,12 +40,9 @@ impl Registry {
     pub fn set_market(env: Env, market: Address, asset: Address) {
         env.storage().persistent().set(&market, &asset);
     }
-    pub fn market_engine(env: Env, market: Address) -> Address {
-        assert!(env.storage().persistent().has(&market));
-        env.current_contract_address()
-    }
-    pub fn market_asset(env: Env, market: Address) -> Option<Address> {
-        env.storage().persistent().get(&market)
+    pub fn market_asset_and_engine(env: Env, market: Address) -> Option<(Address, Address)> {
+        let asset = env.storage().persistent().get(&market)?;
+        Some((asset, env.current_contract_address()))
     }
     pub fn asset_config(env: Env, asset: Address) -> Option<AssetConfig> {
         if env.storage().instance().get::<_, Address>(&0u32) == Some(asset.clone()) {

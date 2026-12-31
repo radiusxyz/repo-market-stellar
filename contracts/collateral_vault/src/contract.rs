@@ -16,15 +16,20 @@ pub(crate) fn contract_address(env: &Env, who: &Address) {
         panic_with_error!(env, Error::InvalidContract);
     }
 }
-// 등록 시장의 담보 자산이 이 볼트 자산과 같은지 확인한 후 해당 시장의 승인을 요구한다.
-pub(crate) fn market_auth(env: &Env, market: &Address) {
+// 등록 시장의 담보 자산이 이 볼트 자산과 같은지 확인하고 그 시장의 엔진 주소를 돌려준다.
+fn market_engine(env: &Env, market: &Address) -> Address {
     let registry = MarketRegistryClient::new(env, &address(env, Key::MarketFactory));
-    if registry.market_asset(market) != Some(address(env, Key::Asset)) {
-        panic_with_error!(env, Error::UnknownMarket);
+    match registry.market_asset_and_engine(market) {
+        Some((asset, engine)) if asset == address(env, Key::Asset) => {
+            contract_address(env, &engine);
+            engine
+        }
+        _ => panic_with_error!(env, Error::UnknownMarket),
     }
-    let engine = registry.market_engine(market);
-    contract_address(env, &engine);
-    engine.require_auth();
+}
+// 이 볼트의 담보를 받는 등록 시장인지 확인한 후 해당 시장 엔진의 승인을 요구한다.
+pub(crate) fn market_auth(env: &Env, market: &Address) {
+    market_engine(env, market).require_auth();
 }
 
 #[contract]
@@ -365,11 +370,7 @@ fn receive_deposit(env: &Env, amount: i128) -> (Accounting, i128) {
 
 fn authorize_lock(env: &Env, market: &Address) {
     CollateralVault::router(env.clone()).require_auth();
-    let registry = MarketRegistryClient::new(env, &CollateralVault::market_factory(env.clone()));
-    if registry.market_asset(market) != Some(CollateralVault::asset(env.clone())) {
-        panic_with_error!(env, Error::UnknownMarket);
-    }
-    contract_address(env, &registry.market_engine(market));
+    market_engine(env, market);
 }
 
 fn allocate(env: &Env, mut state: Accounting, market: Address, locked: i128, value: i128) {

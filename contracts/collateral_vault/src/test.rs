@@ -27,11 +27,9 @@ impl Registry {
     pub fn asset_config(env: Env, asset: Address) -> Option<AssetConfig> {
         env.storage().instance().get(&asset)
     }
-    pub fn market_engine(_env: Env, market: Address) -> Address {
-        market
-    }
-    pub fn market_asset(env: Env, market: Address) -> Option<Address> {
-        env.storage().persistent().get(&market)
+    pub fn market_asset_and_engine(env: Env, market: Address) -> Option<(Address, Address)> {
+        let asset = env.storage().persistent().get(&market)?;
+        Some((asset, market))
     }
     pub fn allow_receive(env: Env, asset: Address, recipient: Address) {
         env.storage().instance().set(&(asset, recipient), &true);
