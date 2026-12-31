@@ -4,6 +4,8 @@ use radius_repo_router::BatchAction;
 use radius_repo_types::Error;
 use soroban_sdk::symbol_short;
 
+mod settlement;
+
 struct Level {
     id: Address,
     lv: Address,
