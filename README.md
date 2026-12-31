@@ -91,12 +91,15 @@ The [creation request](packages/repo_types/src/lib.rs) has eleven fields. `Marke
 |---|---|
 | `lender`, `designated_borrower` | Supply the lender address. Leave the borrower unset for an open first draw. |
 | `asset`, `collateral`, `collateral_market` | Choose a listed cash SAC and collateral. For a base asset, leave the lower market unset. For lending shares, name their issuing market. |
-| `maturity`, `apr` | Use a future Unix timestamp in seconds and a positive annual rate in basis points. Both must fit the configured limits. |
+| `maturity` | The lender selects a future Unix timestamp in seconds for a base market. A re-pledge must match the lower market's maturity. The remaining term must fit `max_term` in both cases. |
+| `apr` | The lender chooses a rate for each market from 1 through `max_apr` in whole basis points. For example, 7.25% is 725 bps. |
 | `borrow_ltv`, `min_first_draw_bps` | Use 1–10,000 basis points. The borrow LTV must fit the limit for this asset and depth and stay below the LLTV. |
 | `borrow_window` | For a base market, specify 1 to `maturity - grace_period - creation_time` seconds, inclusive. For a re-pledge, pass 0 to inherit the original duration. |
 | `grace_period` | On a base market, set the seconds between maturity and the opening of liquidation for nonpayment, within the configured bounds. On a re-pledge market, pass 0 to inherit the lower market's value. |
 
 The factory uses the creation ledger timestamp to set `borrow_closes_at = min(creation_time + borrow_window, maturity - grace_period)`. Each re-pledge starts its own clock. Creation fails if no time remains. Funding or drawing later never extends the cutoff. Collateral top-ups stay available after it. The same grace period (600 to 2,592,000 seconds, subject to policy) sets the minimum gap before maturity and the delay before nonpayment liquidation. Legacy deployments retain their original maturity cutoff.
+
+The administrator sets the [term and APR limits](contracts/protocol_config/README.md#최대-만기-기간) in `ProtocolConfig`. The deployment scripts start with 365 days and 10,000 bps (100% APR). The lender signs the chosen terms. The frontend checks the current limits before signing, and `MarketFactory` checks them again at creation. Later changes to either limit leave existing maturities, rates and repayment obligations intact.
 
 The administrator sets `liquidation_ltv` and `liquidation_discount_bps` together in `ProtocolConfig.set_collateral`. The LLTV must exceed every configured borrow limit for the collateral. The LLTV plus the discount cannot exceed 10,000 bps. Omit `liquidation_ltv` from market creation requests.
 
@@ -113,7 +116,7 @@ debt_due × 10,000 < quoted_collateral_value × borrow_ltv_bps
 For example, at $1 per token, the local adapter values 1,000 mock WTGXX at 1,000 mock USDC. At 92% LTV, the limit is 920 USDC. A 900 USDC draw at 6% APR for 30 days on ACT/360 owes 904.50 USDC at maturity and passes this check. A debt of exactly 920 USDC fails.
 
 - **Valuation.** The default adapter converts WTGXX to cash using the ratio of WTGXX/USD to the cash asset’s USD price. The mock feed initializes USDC and USDM1 at $1 each and updates them independently. For pledged shares, the market adds available cash to the smaller of the lower market’s net accrued receivable and collateral value. It applies the vault’s virtual asset and share offsets before valuing the pledged fraction.
-- **NAV range.** New mock deployments require WTGXX NAV between $0.95 and $1.02 inclusive for deposits, share mints and every draw. Each asset observation expires after 72 hours.
+- **NAV range.** New mock deployments require WTGXX NAV between $0.95 and $1.02 inclusive for deposits, share mints and every draw. Observations may be at most 72 hours old. A missing, future-dated, stale or out-of-range NAV blocks new funding and makes `max_deposit` and `max_mint` return zero. During a NAV outage, borrowers can still repay at maturity and lenders can still [withdraw or redeem](contracts/lending_vault/README.md#진입출구) subject to the usual liquidity and authorization checks.
 - **Valuation bounds.** The mock adapter accepts $0.80–$1.02 for WTGXX and $0.98–$1.02 for each cash asset. A missing, stale or out-of-range price blocks draws and liquidations that require it. Repayment and maturity settlement fully covered by lower-vault cash remain available. [Price policy and recovery](contracts/price_adapter/README.md)
 - **Source changes.** The owner can propose a source, wait for the configured delay, approve it and activate it. All markets using that `NavOracle` then read the new source while retaining their own NAV limits. This does not switch the feed pinned in each market’s price adapter. Check that both sources stay aligned before activating a change.
 

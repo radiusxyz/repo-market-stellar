@@ -83,7 +83,10 @@ convert_to_assets(shares)
 - 예치·mint의 from·receiver는 고정 lender입니다. 대리 operator는 별도 승인과 현금 allowance가 필요합니다.
 - 지분 수령에는 Factory의 `can_receive`를 적용함. 해당 마켓의 고정 대여자에게는 현금 SAC 승인만 요구함. 이 지분을 다른 마켓의 담보로 차입하면 기초 담보 SAC 승인과 KYC/KYB를 다시 검사함
 - 정확한 만기부터 예치·mint는 `Matured`로 거부하고 최대 예치·발행량은 0입니다. 저장된 maturity를 사용하므로 Market 역호출이 없습니다.
-- 예치·mint는 PriceFeedAdapter의 최신 NAV가 floor 이상이면서 ceiling 이하인지 검사함 상위 단계는 최하단 NAV 정책을 상속합니다. RepoMarket도 매 차입에서 같은 정책을 검사합니다.
+- [#80](https://github.com/radiusxyz/repo-market-stellar/issues/80)에서 기초 담보 가격을 확인할 수 없을 때 신규 대여 자금이 들어오는 것을 막기 위해 `deposit`과 `mint`의 NAV 검사를 유지하기로 결정함
+- [기본 모의 배포](../../scripts/deploy_steps.sh)에서는 WTGXX의 NAV가 0.95~1.02 USD이고 관측 후 72시간 이내여야 함. 가격과 시간의 경계값을 포함함
+- NAV 누락·미래 시각·유효 기간 초과·가격 범위 이탈 시 `max_deposit`과 `max_mint`는 0을 반환함. 다른 진입 조건을 통과한 요청은 `NavUnavailable`로 거절하며 현금과 지분은 그대로 유지됨
+- 재담보 마켓은 최하단 마켓의 NAV 정책을 상속함. RepoMarket도 최초·추가 차입 때마다 같은 정책을 검사함
 - 출금·환매는 NAV 게이트와 만기 제한 없이 유휴 현금·지분·승인·실제 송금 조건을 적용합니다. 상환·담보 보충도 NAV 장애 때문에 막지 않습니다.
 
 ## 이벤트·검증·마이그레이션

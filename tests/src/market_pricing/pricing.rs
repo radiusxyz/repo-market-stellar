@@ -396,6 +396,7 @@ fn onchain_nav_feed_gates_all_rungs_and_preserves_repayment() {
     let (_, upper_lv) = f.create(&params);
     let upper = radius_lending_vault::LendingVaultClient::new(&f.e, &upper_lv);
     assert_eq!(upper.nav_policy(), policy);
+    let cash = token::Client::new(&f.e, &f.cash);
     for (price, time, missing) in [
         (94_999_990, 1000, false),
         (100_000_000, 939, false),
@@ -404,17 +405,31 @@ fn onchain_nav_feed_gates_all_rungs_and_preserves_repayment() {
     ] {
         oracle.set(&price, &time, &missing);
         for vault in [&lv, &upper] {
-            let before = vault.total_supply();
+            // #80 · 자격이 유효해도 NAV가 비정상이면 현금 이동과 지분 발행을 모두 막음
+            let balances = || {
+                (
+                    cash.balance(&f.b),
+                    cash.balance(&vault.address),
+                    vault.available_cash(),
+                    vault.balance(&f.b),
+                    vault.total_supply(),
+                )
+            };
+            let before = balances();
             assert_eq!(vault.max_deposit(&f.b), 0);
             assert_eq!(vault.max_mint(&f.b), 0);
-            assert!(vault.try_deposit(&10, &f.b, &f.b, &f.b).is_err());
-            assert!(vault.try_mint(&10, &f.b, &f.b, &f.b).is_err());
-            assert_eq!(vault.total_supply(), before);
+            let blocked = Err(Ok(radius_lending_vault::Error::NavUnavailable.into()));
+            assert_eq!(vault.try_deposit(&10, &f.b, &f.b, &f.b), blocked);
+            assert_eq!(vault.try_mint(&SHARE_SCALE, &f.b, &f.b, &f.b), blocked);
+            assert_eq!(balances(), before);
         }
     }
     // floor와 최신성 경계는 포함하며, 외부 feed 대역을 통해 실제 어댑터가 조회한다.
     oracle.set(&95_000_000, &940, &false);
+    assert!(upper.max_deposit(&f.b) >= 100);
+    assert!(upper.max_mint(&f.b) >= SHARE_SCALE);
     upper.deposit(&100, &f.b, &f.b, &f.b);
+    assert_eq!(upper.mint(&SHARE_SCALE, &f.b, &f.b, &f.b), 1);
     f.open();
     oracle.set(&0, &1000, &true);
     f.e.ledger().set_timestamp(
@@ -425,6 +440,7 @@ fn onchain_nav_feed_gates_all_rungs_and_preserves_repayment() {
     f.market().repay(&f.a, &f.a);
     lv.withdraw(&1000, &f.b, &f.b, &f.b);
     upper.withdraw(&100, &f.b, &f.b, &f.b);
+    assert_eq!(upper.redeem(&upper.balance(&f.b), &f.b, &f.b, &f.b), 1);
     assert_eq!(f.market().debtOf(&f.a), 0);
 }
 

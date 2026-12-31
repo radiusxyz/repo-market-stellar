@@ -687,3 +687,48 @@ fn legacy_inputs_cannot_omit_or_override_the_profile_lltv() {
     assert_eq!(f.market_at(&market).config().params.liquidation_ltv, 9500);
     assert_eq!(f.market().config().params, initial);
 }
+
+// #80 · 상한을 낮춘 뒤에도 기존 마켓은 원래 만기와 금리로 차입·상환·환매함
+#[test]
+fn lower_term_and_apr_caps_apply_only_to_new_markets() {
+    use radius_lending_vault::LendingVaultClient;
+    use radius_protocol_config::ProtocolConfigClient;
+
+    let f = F::wasm();
+    let now = f.e.ledger().timestamp();
+    let old = f.market().config();
+    let vault = LendingVaultClient::new(&f.e, &f.lv);
+    let pc = ProtocolConfigClient::new(&f.e, &f.protocol_config);
+    let factory = MarketFactoryClient::new(&f.e, &f.factory);
+    pc.set_max_term(&(21 * DAY));
+    pc.set_max_apr(&600);
+
+    // 동일한 대여자가 새 마켓을 만들 때 기간과 금리를 각각 검사하고 두 상한의 등호는 허용함
+    let mut req = radius_repo_types::MarketRequest::from(&old.params);
+    req.apr = 600;
+    assert!(factory.try_create_market(&req).is_err());
+    req.maturity = now + 21 * DAY;
+    req.apr = 601;
+    assert!(factory.try_create_market(&req).is_err());
+    req.apr = 600;
+    let (id, _) = factory.create_market(&req);
+    let new = f.market_at(&id).config().params;
+    assert_eq!((new.maturity, new.apr), (now + 21 * DAY, 600));
+
+    // 기존 30일·연 12% 마켓에서 ACT/360 이자는 9,000 × 12% × 30/360 = 90
+    assert_eq!(f.market().config(), old);
+    assert_eq!(
+        (vault.maturity(), vault.terms().apr),
+        (now + 30 * DAY, 1200)
+    );
+    f.open();
+    assert_eq!(f.market().position(&f.a).unwrap().due, 9090);
+    f.e.ledger().set_timestamp(new.maturity);
+    assert!(!f.market().isMatured());
+    f.e.ledger().set_timestamp(old.params.maturity);
+    assert_eq!(f.market().repay(&f.a, &f.a), 9090);
+    assert_eq!(
+        vault.redeem(&vault.balance(&f.b), &f.b, &f.b, &f.b),
+        100_090
+    );
+}

@@ -1581,9 +1581,10 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
           </ul>
         </details>
         <details class="pr-rest">
-          <summary><b>그 외 13건</b><span>정책 결정 4 · 외부 협의 5 · 운영 검증 2 · 종료 후보 2</span></summary>
+          <summary><b>기타 정책과 운영 과제</b><span>검토 중인 정책 · 확정한 정책 · 외부 협의 · 운영 검증 · 종료 후보</span></summary>
           <ul>
-            <li><strong>정책 결정</strong>　<a href="https://github.com/radiusxyz/repo-market-stellar/issues/68" target="_blank" rel="noopener">#68 ↗</a> APR 정밀도, <a href="https://github.com/radiusxyz/repo-market-stellar/issues/72" target="_blank" rel="noopener">#72 ↗</a> 대리인 실행 권한, <a href="https://github.com/radiusxyz/repo-market-stellar/issues/80" target="_blank" rel="noopener">#80 ↗</a> 대여자는 현금 SAC 승인만 요구하기로 확정함. 예치 NAV와 마켓 한도는 검토 중임. 현재 수수료 지급 실패 시 상환 전체가 취소됨</li>
+            <li><strong>검토 중인 정책</strong>　<a href="https://github.com/radiusxyz/repo-market-stellar/issues/68" target="_blank" rel="noopener">#68 ↗</a> APR 정밀도, <a href="https://github.com/radiusxyz/repo-market-stellar/issues/72" target="_blank" rel="noopener">#72 ↗</a> 대리인 실행 권한. 현재 수수료 지급 실패 시 상환 전체가 취소됨</li>
+            <li><strong>확정한 정책</strong>　<a href="https://github.com/radiusxyz/repo-market-stellar/issues/80" target="_blank" rel="noopener">#80 ↗</a> 대여자 자격은 현금 SAC 승인으로 확인함. 관리자가 정한 상한 안에서 대여자가 만기와 APR을 선택함. 기초 담보 NAV가 유효하지 않으면 신규 예치·지분 발행·차입을 차단함. NAV 장애 중에도 만기 상환과 인출·환매 요건을 충족한 거래는 가능함</li>
             <li><strong>외부 협의</strong>　<a href="https://github.com/radiusxyz/repo-market-stellar/issues/65" target="_blank" rel="noopener">#65 ↗</a> WisdomTree의 볼트 C 주소 승인 가능 여부와 <a href="https://github.com/radiusxyz/repo-market-stellar/issues/106" target="_blank" rel="noopener">#106 ↗</a> KYC/KYB API 접근 권한을 먼저 확인함. 이후 <a href="https://github.com/radiusxyz/repo-market-stellar/issues/97" target="_blank" rel="noopener">#97 ↗</a> 실제 승인 대조, <a href="https://github.com/radiusxyz/repo-market-stellar/issues/96" target="_blank" rel="noopener">#96 ↗</a> 수령한 WTGXX의 최초 주문 증빙, <a href="https://github.com/radiusxyz/repo-market-stellar/issues/47" target="_blank" rel="noopener">#47 ↗</a> 공식 NAV와 가격 장애를 검증함</li>
             <li><strong>운영 검증</strong>　<a href="https://github.com/radiusxyz/repo-market-stellar/issues/69" target="_blank" rel="noopener">#69 ↗</a> 실제 지갑 서명 1회와 개설 거래 1건 대조, <a href="https://github.com/radiusxyz/repo-market-stellar/issues/16" target="_blank" rel="noopener">#16 ↗</a> 최신 공개 Testnet 배포본의 보관 상태 복원 후 상환·환매를 운영 검증으로 분리할 것을 권장함</li>
             <li><strong>종료 후보</strong>　<a href="https://github.com/radiusxyz/repo-market-stellar/issues/66" target="_blank" rel="noopener">#66 ↗</a> 만기 전액 상환 유지 결정과 <a href="https://github.com/radiusxyz/repo-market-stellar/issues/95" target="_blank" rel="noopener">#95 ↗</a> 지갑 WTGXX 보유 승인 확인은 이슈의 체크리스트가 충족됨. 두 이슈 모두 GitHub에서 열려 있음</li>
@@ -4900,7 +4901,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
     create:{
       title:'마켓과 담보 볼트 배포',lanes:['lender','mf','policy','people','pair','reg'],
       steps:[
-        '대여자가 만기와 금리를 지정해 마켓을 생성함',
+        '관리자가 정한 상한 안에서 대여자가 만기와 APR을 선택함',
         ['lender','mf','마켓 생성 승인','create_market','call','생성 요청'],
         ['mf','policy','한도와 자산 정책 조회','ProtocolConfig','call','정책 조회'],
         ['mf','people','대여자 현금 SAC 승인 검사','can_lend','call','대여 자격'],
@@ -4916,7 +4917,7 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
         ['owner','cf','담보 볼트 생성 승인','deploy','call','소유자와 자산 지정'],
         ['cf','cv','담보 볼트 배포','CollateralVault','deploy','전용 볼트 생성']
       ]},
-      note:'마켓과 대여 볼트는 한 쌍으로 배포됨. 차입자는 같은 담보 자산으로 다른 마켓을 이용할 때 기존 담보 볼트를 다시 사용할 수 있음'
+      note:'배포 기본 상한은 365일·연 100%임. 상한 변경은 신규 마켓에만 적용함. 재담보 마켓은 하위 마켓과 만기를 맞추고 APR은 따로 정함. 마켓마다 대여 볼트를 두고 같은 소유자·자산의 담보 볼트는 재사용함'
     },
     rules:{
       title:'차입 승인과 담보 한도 검사',lanes:['market','people','sac','kyc','lv','oracle'],
