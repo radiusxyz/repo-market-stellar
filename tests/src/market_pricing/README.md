@@ -7,10 +7,10 @@
 | 번호 | 완료 기준 | 대표 테스트 | 확인 범위와 남은 작업 |
 | --- | --- | --- | --- |
 | 01 | 거래 쌍별 마켓과 대여 볼트 | 단위 · [`deploys_real_wasm_pair_and_registers_provenance`](../../../contracts/market_factory/src/test.rs#L158)<br>[`first_successful_borrower_is_sticky_and_failed_open_rolls_back`](../repo_router/opening.rs#L256) | 마켓과 대여 볼트가 함께 배포됨. 차입자를 미지정하면 최초 차입 성공 시 고정됨 |
-| 02 | 차입 전 예상 P2와 개설 시 확정액 | [`same_maturity_one_second_apart`](usdc_p2.rs#L73), [WASM 개설 이벤트](../repo_router/opening.rs) | 개설 시각에 따른 확정액과 만기 실납부액을 대조함. 추가 차입의 예상 P2는 기존 채무를 포함한 총액임 |
+| 02 | 차입 전 예상 P2와 개설 시 확정액 | [`same_maturity_one_second_apart`](usdc_p2.rs#L122), [WASM 개설 이벤트](../repo_router/opening.rs) | 개설 시각에 따른 확정액과 만기 실납부액을 대조함. 추가 차입의 예상 P2는 기존 채무를 포함한 총액임 |
 | 03 | 금리·만기·차입 LTV 고정 | [`protocol_config_wasm_snapshots_policy_and_adapter_per_market`](market_creation.rs#L75)<br>[`creation_apr_limit_and_distinct_designated_borrower`](market_creation.rs#L353) | 전역 정책이 바뀌어도 기존 마켓의 설정이 유지됨 |
 | 04 | 청산 조건 고정 | [`maturity_boundaries_allow_full_third_party_repayment_and_keep_liquidation_disabled`](repayment.rs#L160) | [LLTV 범위와 생성 후 조회](market_creation.rs#L585)는 검증됨. 청산 할인·유예·우선 기간의 고정과 상속은 `market_factory` 단위 테스트에서 검증함. 통지 기간 설정은 미구현 |
-| 05 | ACT/360과 만기 상환액 | [`act360_across_terms_and_rates`](usdc_p2.rs#L86)<br>[`configured_day_basis_applies_to_open_and_maturity_repayment`](repayment.rs#L232) | 7자리 테스트 자산으로 금리·기간 16개 조합의 실납부액을 검증함. 360일·365일 기준 상환도 별도로 검증함 |
+| 05 | ACT/360·ACT/365 이자와 수수료 | [두 기준의 단일·추가 차입 및 정산](usdc_p2.rs#L134)<br>[`configured_day_basis_applies_to_open_and_maturity_repayment`](repayment.rs#L232) | 금리·기간·일수 기준 40개 조합에서 실납부액, 수수료 수령액, 최종 환매액을 대조함. 기존 마켓은 생성 당시 일수 기준을 유지함 |
 | 06 | 대여자 지분과 현금 환매 | [`open_and_repay_reconcile_cash_receivables_shares_and_collateral`](wasm_scenarios.rs#L19)<br>[`matured_repayment_returns_collateral_and_redeems_all_lender_shares`](repayment.rs#L67) | 차입·상환 전후 현금과 채권을 대조하고 최종 환매 후 장부 현금과 지분 발행량이 모두 0인지 확인함 |
 | 07 | 이자·수수료·지분 반올림 | [수수료 경계값과 볼트 환산](rounding.rs), [수수료율 고정](repayment.rs#L480), [전액 환매 후 잔액](../../../contracts/lending_vault/src/test.rs#L967) | 차입 이자는 올림, 이자에 부과하는 프로토콜 수수료는 내림함. 예치와 부분 환매는 내림, 발행과 부분 인출은 올림함. 최종 환매 시 순현금 전액을 지급함 |
 
@@ -48,6 +48,23 @@
 - [개설 이벤트 검사](../repo_router/opening.rs)에서 첫 차입과 추가 차입마다 마켓·보유자·이번 원금·누적 P2·만기가 일치하는 이벤트 한 건을 대조함
 - `make test-opening`으로 실행함. 브라우저의 RPC 견적 추출과 실제 지갑 서명은 검증 범위에서 제외함
 - EVM의 [`MarketLens.previewBorrow`](https://github.com/radiusxyz/repo-market/blob/f16a4e2f397dcabe275375114a00c6a65fb8a6b1/src/market/MarketLens.sol#L173-L181)는 조회 시각으로 예상 채무를 계산함. [`borrow`](https://github.com/radiusxyz/repo-market/blob/f16a4e2f397dcabe275375114a00c6a65fb8a6b1/src/market/modules/MarketBorrowing.sol#L51-L65)는 실제 차입 시각을 반영함
+
+### [#68](https://github.com/radiusxyz/repo-market-stellar/issues/68) · 금리 정밀도와 만기 정산
+
+- APR은 퍼센트 기준 소수 둘째 자리까지 지원함. 1bp는 0.01%p이며 연 5.25%는 정수 525로 저장함. 생성 시 `1 <= apr <= max_apr`을 요구함
+- 외부 연이율을 WAD로 받는 경우 정확히 `10^14`로 나누어떨어져야 정수 bps로 변환 가능함. 연 5.001%처럼 반올림이 필요한 입력은 거절하는 기준임. 컨트랙트는 기존 bps 단위를 유지하므로 ABI·저장소 변환이 필요 없음
+- [신규 배포 기본값](../../../scripts/deploy_steps.sh)은 USDC·USDM1 모두 ACT/365 Fixed임. 관리자는 대여 자산별로 ACT/360도 선택할 수 있음. 기존 마켓은 생성 당시 기준을 유지함
+- 기간 1·7·30·365일, 연 0.01·1·5.25·12·100%를 두 기준에서 검증함. 추가 차입은 각 원금에 만기까지 남은 초를 곱해 합산한 뒤 이자를 한 번만 올림함
+- 아래 금액은 모의 USDC 단위임. 만기 30일, 연 5.25%, 시험용 프로토콜 수수료율은 이자의 10%임. 단일 차입은 9,000 전액을 첫날 빌리고, 분할 차입은 6,000을 먼저 빌린 뒤 10일 1초 후 3,000을 더 빌림
+
+| 차입 | 기준 | 만기 이자 | 차입자 상환액 | 프로토콜 수수료 | 대여자 환매액 |
+|---|---|---:|---:|---:|---:|
+| 단일 | ACT/360 | 39.3750000 | 9,039.3750000 | 3.9375000 | 9,035.4375000 |
+| 단일 | ACT/365 | 38.8356165 | 9,038.8356165 | 3.8835616 | 9,034.9520549 |
+| 분할 | ACT/360 | 34.9999950 | 9,034.9999950 | 3.4999995 | 9,031.4999955 |
+| 분할 | ACT/365 | 34.5205430 | 9,034.5205430 | 3.4520543 | 9,031.0684887 |
+
+두 기준 모두 수수료는 올림한 이자에서 계산해 최소 단위로 내림함. 전량 환매 후 대여 볼트의 현금 장부, 실제 SAC 잔액, 지분 발행량이 모두 0인지 확인함
 
 ## 07 — 이자, 수수료 및 볼트 환산
 

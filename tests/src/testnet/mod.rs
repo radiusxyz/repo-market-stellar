@@ -6,6 +6,34 @@ mod abi;
 
 const PASSPHRASE: &str = "Test SDF Network ; September 2015";
 
+// Local·Testnet 공통 배포 함수가 만드는 두 정책을 서명이나 원장 제출 없이 확인함
+#[test]
+fn fresh_cash_assets_use_act365_fixed() {
+    let output = Command::new("bash")
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args(["-ec", r#"
+            source ../scripts/deploy_steps.sh
+            cash=USDC
+            usdm1=USDM1
+            invoke() {
+                [[ $2 == protocol_config && $3 == set_lending_asset && $4 == --asset && $6 == --policy ]]
+                printf '%s %s %s\n' "$1" "$5" "$7"
+            }
+            configure_lending_assets
+        "#])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let mut lines = std::str::from_utf8(&output.stdout).unwrap().lines();
+    for prefix in ["policy-lending USDC ", "policy-lending-usdm1 USDM1 "] {
+        let policy = lines.next().unwrap().strip_prefix(prefix).unwrap();
+        let policy: serde_json::Value = serde_json::from_str(policy).unwrap();
+        assert_eq!(policy["day_count_basis"], 365);
+        assert_eq!(policy["min_debt"], "1000000");
+    }
+    assert!(lines.next().is_none());
+}
+
 // 임의의 발행자로 SAC를 독립 계산하고 배포 스크립트의 사전 검사를 실행함
 #[test]
 fn deployment_checks_testnet_sac_addresses() {

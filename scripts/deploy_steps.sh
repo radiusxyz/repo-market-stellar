@@ -164,9 +164,16 @@ deploy_assets() {
     submit asset-usdm1 "$issuer_key" contract asset deploy --build-only --asset "USDM1:$usdm1_issuer"
 }
 
+# 신규 배포는 ACT/365 Fixed로 시작함. 관리자는 자산별로 ACT/360을 선택할 수 있음
+configure_lending_assets() {
+    local policy='{"min_debt":"1000000","day_count_basis":365}'
+    invoke policy-lending protocol_config set_lending_asset --asset "$cash" --policy "$policy"
+    invoke policy-lending-usdm1 protocol_config set_lending_asset --asset "$usdm1" --policy "$policy"
+}
+
 # 계약을 배포하고 두 네트워크에 같은 정책을 설정함. 팩토리 승인은 호출하는 쪽에서 마지막에 실행함.
 deploy_protocol() {
-    local name factory vault participants router assets asset suffix profile nav feed pricing depth limit
+    local name factory vault participants router assets profile nav feed pricing depth limit
     for name in "${modules[@]}"; do
         submit "upload-$name" "$issuer_key" contract upload --build-only --optimize=false --wasm "$(wasm_path "$name")"
     done
@@ -210,12 +217,7 @@ deploy_protocol() {
     # 기초 마켓의 유예 기간 범위 10분~30일, 대여자 우선 기간 1일
     invoke policy-grace protocol_config set_grace_period_bounds --min 600 --max 2592000
     invoke policy-lender-priority protocol_config set_lender_priority_period --period 86400
-    for asset in "$cash" "$usdm1"; do
-        suffix=""
-        if [[ $asset == "$usdm1" ]]; then suffix="-usdm1"; fi
-        invoke "policy-lending$suffix" protocol_config set_lending_asset --asset "$asset" \
-            --policy '{"min_debt":"1000000","day_count_basis":360}'
-    done
+    configure_lending_assets
     profile=$(jq -cn --arg collateral_vault_factory "$vault" --arg price_adapter "$(contract_id price_adapter)" \
         --arg participants "$participants" '{$collateral_vault_factory,$price_adapter,$participants,liquidation_ltv:9500,liquidation_discount_bps:200}')
     invoke policy-collateral protocol_config set_collateral --asset "$collateral" --profile "$profile"

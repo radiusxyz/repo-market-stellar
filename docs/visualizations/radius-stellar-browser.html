@@ -1583,8 +1583,9 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
         <details class="pr-rest">
           <summary><b>기타 정책과 운영 과제</b><span>검토 중인 정책 · 확정한 정책 · 외부 협의 · 운영 검증 · 종료 후보</span></summary>
           <ul>
-            <li><strong>검토 중인 정책</strong>　<a href="https://github.com/radiusxyz/repo-market-stellar/issues/68" target="_blank" rel="noopener">#68 ↗</a> APR 정밀도, <a href="https://github.com/radiusxyz/repo-market-stellar/issues/72" target="_blank" rel="noopener">#72 ↗</a> 대리인 실행 권한. 현재 수수료 지급 실패 시 상환 전체가 취소됨</li>
-            <li><strong>확정한 정책</strong>　<a href="https://github.com/radiusxyz/repo-market-stellar/issues/80" target="_blank" rel="noopener">#80 ↗</a> 대여자 자격은 현금 SAC 승인으로 확인함. 관리자가 정한 상한 안에서 대여자가 만기와 APR을 선택함. 기초 담보 NAV가 유효하지 않으면 신규 예치·지분 발행·차입을 차단함. NAV 장애 중에도 만기 상환과 인출·환매 요건을 충족한 거래는 가능함</li>
+            <li><strong>검토 중인 정책</strong>　<a href="https://github.com/radiusxyz/repo-market-stellar/issues/72" target="_blank" rel="noopener">#72 ↗</a> 대리인 실행 권한. 현재 수수료 지급 실패 시 상환 전체가 취소됨</li>
+            <li><strong>확정한 정책</strong>　<a href="https://github.com/radiusxyz/repo-market-stellar/issues/68" target="_blank" rel="noopener">#68 ↗</a> APR은 소수 둘째 자리까지 입력하고 정수 bps로 저장함. 신규 배포는 ACT/365 Fixed를 기본으로 사용하며 ACT/360도 지원함</li>
+            <li><strong>마켓 진입</strong>　<a href="https://github.com/radiusxyz/repo-market-stellar/issues/80" target="_blank" rel="noopener">#80 ↗</a> 대여자 자격은 현금 SAC 승인으로 확인함. 관리자가 정한 상한 안에서 대여자가 만기와 APR을 선택함. 기초 담보 NAV가 유효하지 않으면 신규 예치·지분 발행·차입을 차단함. NAV 장애 중에도 만기 상환과 인출·환매 요건을 충족한 거래는 가능함</li>
             <li><strong>외부 협의</strong>　<a href="https://github.com/radiusxyz/repo-market-stellar/issues/65" target="_blank" rel="noopener">#65 ↗</a> WisdomTree의 볼트 C 주소 승인 가능 여부와 <a href="https://github.com/radiusxyz/repo-market-stellar/issues/106" target="_blank" rel="noopener">#106 ↗</a> KYC/KYB API 접근 권한을 먼저 확인함. 이후 <a href="https://github.com/radiusxyz/repo-market-stellar/issues/97" target="_blank" rel="noopener">#97 ↗</a> 실제 승인 대조, <a href="https://github.com/radiusxyz/repo-market-stellar/issues/96" target="_blank" rel="noopener">#96 ↗</a> 수령한 WTGXX의 최초 주문 증빙, <a href="https://github.com/radiusxyz/repo-market-stellar/issues/47" target="_blank" rel="noopener">#47 ↗</a> 공식 NAV와 가격 장애를 검증함</li>
             <li><strong>운영 검증</strong>　<a href="https://github.com/radiusxyz/repo-market-stellar/issues/69" target="_blank" rel="noopener">#69 ↗</a> 실제 지갑 서명 1회와 개설 거래 1건 대조, <a href="https://github.com/radiusxyz/repo-market-stellar/issues/16" target="_blank" rel="noopener">#16 ↗</a> 최신 공개 Testnet 배포본의 보관 상태 복원 후 상환·환매를 운영 검증으로 분리할 것을 권장함</li>
             <li><strong>종료 후보</strong>　<a href="https://github.com/radiusxyz/repo-market-stellar/issues/66" target="_blank" rel="noopener">#66 ↗</a> 만기 전액 상환 유지 결정과 <a href="https://github.com/radiusxyz/repo-market-stellar/issues/95" target="_blank" rel="noopener">#95 ↗</a> 지갑 WTGXX 보유 승인 확인은 이슈의 체크리스트가 충족됨. 두 이슈 모두 GitHub에서 열려 있음</li>
@@ -5593,31 +5594,35 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
         proof:'세 값은 생성자에서 저장되며 현재 RepoMarket에는 변경 함수가 없음. 정책 변경 후에도 기존 설정이 유지됐고, 추가 WASM 16개 사례에서 상환 후 config 전체가 생성 시점과 일치함',
         local:true
       },'../../tests/src/market_pricing/market_creation.rs#L69','../../tests/src/market_pricing/market_creation.rs#L305'],
-      ['ok','loan create rules settle','ACT/360 단리와 만기 실납부액 대조',{
-        setup:'원금 9,000 USDC와 ACT/360을 사용함. 1·7·30·365일에 각각 연 0.01%·1%·12%·100%를 적용함',
-        act:'각 조합에서 별도 WASM 마켓을 개설함. 최소 단위로 원금 × 연 금리(bp) × 잔여 초 ÷ (10,000 × 360 × 86,400)을 계산하고 한 번 올림한 이자를 원금에 더함',
-        pass:'개설 시 P2, 만기 1초 전 약정액, 상환 반환값과 실제 현금 차감액이 모두 독립 계산값과 같아야 함',
+      ['ok','loan create rules settle','ACT/365 Fixed 기본값과 ACT/360 선택 시 이자·수수료 대조',{
+        setup:'신규 배포의 USDC·USDM1은 ACT/365 Fixed를 사용함. 관리자가 자산별로 ACT/360을 설정할 수 있음. 기존 마켓은 약정한 기준을 유지함. 원금 9,000 USDC로 1·7·30·365일과 연 0.01%·1%·5.25%·12%·100%를 조합함',
+        act:'차입별 원금 × 남은 초를 합산하고 APR(bps)을 곱한 뒤 10,000 × 기준 일수 × 86,400으로 나눔. 7자리 현금의 이자는 합계에서 한 번 올림하고, 수수료는 이 이자에 수수료율을 적용한 뒤 내림함',
+        pass:'개설 시 P2가 만기 실납부액과 일치함. 수수료 수령액과 대여자 최종 환매액의 합이 실납부액과 같으며 환매 후 현금과 지분이 0임',
         prices:[
-          ["1일", "0.01%", "9,000.0025000"],
-          ["1일", "1%", "9,000.2500000"],
-          ["1일", "12%", "9,003.0000000"],
-          ["1일", "100%", "9,025.0000000"],
-          ["7일", "0.01%", "9,000.0175000"],
-          ["7일", "1%", "9,001.7500000"],
-          ["7일", "12%", "9,021.0000000"],
-          ["7일", "100%", "9,175.0000000"],
-          ["30일", "0.01%", "9,000.0750000"],
-          ["30일", "1%", "9,007.5000000"],
-          ["30일", "12%", "9,090.0000000"],
-          ["30일", "100%", "9,750.0000000"],
-          ["365일", "0.01%", "9,000.9125000"],
-          ["365일", "1%", "9,091.2500000"],
-          ["365일", "12%", "10,095.0000000"],
-          ["365일", "100%", "18,125.0000000"]
+          ["1일", "0.01%", "9,000.0024658", "9,000.0025000"],
+          ["1일", "1%", "9,000.2465754", "9,000.2500000"],
+          ["1일", "5.25%", "9,001.2945206", "9,001.3125000"],
+          ["1일", "12%", "9,002.9589042", "9,003.0000000"],
+          ["1일", "100%", "9,024.6575343", "9,025.0000000"],
+          ["7일", "0.01%", "9,000.0172603", "9,000.0175000"],
+          ["7일", "1%", "9,001.7260274", "9,001.7500000"],
+          ["7일", "5.25%", "9,009.0616439", "9,009.1875000"],
+          ["7일", "12%", "9,020.7123288", "9,021.0000000"],
+          ["7일", "100%", "9,172.6027398", "9,175.0000000"],
+          ["30일", "0.01%", "9,000.0739727", "9,000.0750000"],
+          ["30일", "1%", "9,007.3972603", "9,007.5000000"],
+          ["30일", "5.25%", "9,038.8356165", "9,039.3750000"],
+          ["30일", "12%", "9,088.7671233", "9,090.0000000"],
+          ["30일", "100%", "9,739.7260274", "9,750.0000000"],
+          ["365일", "0.01%", "9,000.9000000", "9,000.9125000"],
+          ["365일", "1%", "9,090.0000000", "9,091.2500000"],
+          ["365일", "5.25%", "9,472.5000000", "9,479.0625000"],
+          ["365일", "12%", "10,080.0000000", "10,095.0000000"],
+          ["365일", "100%", "18,000.0000000", "18,125.0000000"]
         ],
-        proof:'추가 로컬 WASM 검증 16개 조합 모두 일치함. 기존 공용 계산 함수 테스트에는 0%도 포함되지만 마켓 생성은 0%를 거절함. 자산 정책에 따라 ACT/365도 가능함. 추가 차입 시에는 차입별 남은 기간을 반영해 총 P2를 다시 계산함. 만기 전에는 상환을 거절하고 만기 정각부터 제3자를 포함한 납부자가 P2 전액을 상환하면 해당 마켓의 담보가 잠금 해제됨',
+        proof:'WASM 마켓 40개 조합에서 금액을 대조함. 연 5.25%(525bps)·30일·ACT/365에서 이자 38.835616438…을 38.8356165 USDC로 올림함. 시험 수수료율 10%를 적용하면 3.88356165에서 3.8835616 USDC로 내림함. 추가 차입과 최소 단위 미만의 이자도 별도 확인함',
         local:true
-      },'../../contracts/repo_market/src/storage.rs#L60','../../tests/src/market_pricing/pricing.rs#L11','../../tests/src/market_pricing/repayment.rs#L230'],
+      },'../../contracts/repo_market/src/position.rs#L32','../../tests/src/market_pricing/usdc_p2.rs','../../tests/src/market_pricing/repayment.rs#L232'],
       ['ok','loan create settle','SEP-56 볼트에 현금 예치와 지분 발행',{
         sourceCommit:settlementCommit,
         setup:'현금 자산을 받는 전용 LendingVault에 대여자가 100,000을 예치함. 대여자 지분과 발행량을 조회함',
@@ -7600,8 +7605,8 @@ body{margin:0 auto;max-width:1180px;padding:clamp(14px,3vw,42px);color:var(--for
     const scenario=(d,status)=>{
       const line=(key,value)=>'<dt>'+key+'</dt><dd>'+esc(value)+'</dd>'
       const table=d.prices?
-        '<dd><table class="t1-prices"><caption>원금 9,000 USDC · 16개 조합 일치</caption><thead><tr><th>기간</th><th>연 금리</th><th>만기 P2 (USDC)</th></tr></thead><tbody>'+
-        d.prices.map(([term,rate,p2])=>'<tr><th scope="row">'+esc(term)+'</th><td>'+esc(rate)+'</td><td>'+esc(p2)+'</td></tr>').join('')+'</tbody></table></dd>':d.balances?'<dd><table><caption>회수량별 잔액 · 테스트 최소 단위</caption><thead><tr><th>구분 · 회수량</th><th>자유</th><th>A</th><th>B</th></tr></thead><tbody>'+
+        '<dd><table class="t1-prices"><caption>원금 9,000 USDC · 만기 상환액 40개 조합 (USDC)</caption><thead><tr><th>기간</th><th>연 금리</th><th>ACT/365</th><th>ACT/360</th></tr></thead><tbody>'+
+        d.prices.map(([term,rate,p365,p360])=>'<tr><th scope="row">'+esc(term)+'</th><td>'+esc(rate)+'</td><td>'+esc(p365)+'</td><td>'+esc(p360)+'</td></tr>').join('')+'</tbody></table></dd>':d.balances?'<dd><table><caption>회수량별 잔액 · 테스트 최소 단위</caption><thead><tr><th>구분 · 회수량</th><th>자유</th><th>A</th><th>B</th></tr></thead><tbody>'+
         d.balances.map(([label,...values])=>'<tr><th scope="row">'+esc(label)+'</th>'+values.map(n=>'<td>'+n+'</td>').join('')+'</tr>').join('')+'</tbody></table></dd>':''
       return '<dl class="t1-case">'+line('준비',d.setup)+line('실행',d.act)+line('완료 기준',d.pass)+table+line('기존 테스트',d.proof)+(d.next?line(status==='review'?'검토할 사항':'남은 작업',d.next):'')+'</dl>'
     }

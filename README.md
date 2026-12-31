@@ -75,7 +75,7 @@ For a draw with new collateral, `CollateralVault.lock` has already returned when
 - **Create.** The lender authorizes `MarketFactory.create_market(request)`. The request can name a borrower. Otherwise, the first successful draw fixes the borrower for the life of the market.
 - **Fund.** Only the designated lender can deposit cash into `LendingVault`. Each deposit issues `rlVault` shares to that lender.
 - **Draw.** The borrower prepares a collateral vault and calls `RepoRouter.open`. The first draw must meet both the minimum principal and the minimum fraction of available cash. Later draws can reuse locked collateral or add more. Both initial and additional draws require the ledger time to be strictly earlier than `config(market_id).borrow_closes_at`.
-- **Accrue interest.** Each draw earns simple interest from its own draw time to maturity, using the market's ACT/360 or ACT/365 basis. `debtOf(market_id, account)` reports debt accrued so far. `position(market_id, account).due` gives the full amount due at maturity.
+- **Accrue interest.** New deployments use ACT/365 Fixed for USDC and USDM1. The administrator can select ACT/360 per lending asset. Each market keeps the basis it had at creation. Each draw earns simple interest from its own draw time to maturity. `debtOf(market_id, account)` reports debt accrued so far. `position(market_id, account).due` gives the full amount due at maturity.
 - **Repay.** At the exact maturity timestamp, deposits close, interest stops and full repayment opens. Any payer can authorize `RepoMarket.repay(market_id, account, payer)`. Early and partial repayment are unsupported.
 - **Exit.** Repayment clears the position and unlocks that market's collateral. The borrower can then withdraw the released assets. The lender can redeem vault shares for available cash, including interest net of protocol fees.
 
@@ -113,7 +113,7 @@ A draw succeeds only if the **debt due at maturity** is strictly below the borro
 debt_due × 10,000 < quoted_collateral_value × borrow_ltv_bps
 ```
 
-For example, at $1 per token, the local adapter values 1,000 mock WTGXX at 1,000 mock USDC. At 92% LTV, the limit is 920 USDC. A 900 USDC draw at 6% APR for 30 days on ACT/360 owes 904.50 USDC at maturity and passes this check. A debt of exactly 920 USDC fails.
+For example, at $1 per token, the local adapter values 1,000 mock WTGXX at 1,000 mock USDC. At 92% LTV, the limit is 920 USDC. A 900 USDC draw at 6% APR for 30 days on ACT/365 Fixed owes 904.4383562 USDC at maturity and passes this check. A debt of exactly 920 USDC fails.
 
 - **Valuation.** The default adapter converts WTGXX to cash using the ratio of WTGXX/USD to the cash asset’s USD price. The mock feed initializes USDC and USDM1 at $1 each and updates them independently. For pledged shares, the market adds available cash to the smaller of the lower market’s net accrued receivable and collateral value. It applies the vault’s virtual asset and share offsets before valuing the pledged fraction.
 - **NAV range.** New mock deployments require WTGXX NAV between $0.95 and $1.02 inclusive for deposits, share mints and every draw. Observations may be at most 72 hours old. A missing, future-dated, stale or out-of-range NAV blocks new funding and makes `max_deposit` and `max_mint` return zero. During a NAV outage, borrowers can still repay at maturity and lenders can still [withdraw or redeem](contracts/lending_vault/README.md#진입출구) subject to the usual liquidity and authorization checks.
