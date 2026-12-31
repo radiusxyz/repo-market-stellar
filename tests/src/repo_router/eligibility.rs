@@ -4,23 +4,27 @@ use radius_lending_vault::LendingVaultClient;
 use radius_permission_adapter::PermissionAdapterClient;
 use radius_repo_types::Error;
 
-// 담보와 현금에 별도 승인 기록이 없는 대여자가 생성·예치·mint·환매까지 수행함
+// #80 · 담보 승인과 KYC/KYB 없이 현금으로 대여하고 만기 상환 후 순이자를 받음
 #[test]
 fn cash_sac_alone_allows_lending_but_not_receiving_collateral() {
     let f = F::wasm();
     let id = ParticipantRegistryClient::new(&f.e, &f.registry).permission_adapter();
     let kyc = PermissionAdapterClient::new(&f.e, &id);
     kyc.revoke(&f.b, &f.coll);
+    assert!(!kyc.is_address_whitelisted(&f.b, &f.coll));
     assert!(!kyc.is_address_whitelisted(&f.b, &f.cash));
     token::StellarAssetClient::new(&f.e, &f.coll).set_authorized(&f.b, &false);
-    let mut params = f.market().config().params;
-    params.apr = 100;
+    let params = f.market().config().params;
+    radius_protocol_config::ProtocolConfigClient::new(&f.e, &f.protocol_config)
+        .set_fee(&1000, &Some(f.third.clone()));
     let (market, vault) = f.create(&params);
     let factory = MarketFactoryClient::new(&f.e, &f.factory);
     assert!(factory.can_receive(&vault, &f.b));
     assert!(!factory.can_receive(&f.coll, &f.b));
     let lv = LendingVaultClient::new(&f.e, &vault);
-    let initial = token::Client::new(&f.e, &f.cash).balance(&f.b);
+    let cash = token::Client::new(&f.e, &f.cash);
+    let initial = cash.balance(&f.b);
+    let fees = cash.balance(&f.third);
     let shares = lv.deposit(&10000, &f.b, &f.b, &f.b);
     assert_eq!(lv.mint(&shares, &f.b, &f.b, &f.b), 10000);
     assert!(lv.try_deposit(&1, &f.third, &f.third, &f.third).is_err());
@@ -33,13 +37,53 @@ fn cash_sac_alone_allows_lending_but_not_receiving_collateral() {
         &params.maturity,
     );
     f.e.ledger().set_timestamp(params.maturity);
+    // 최소 단위 기준. 8,000 × 12% × 30/360 = 80, 수수료 8, 순이자 72
     let paid = f.market_at(&market).repay(&f.a, &f.a);
+    assert_eq!(paid, 8080);
+    assert_eq!(cash.balance(&f.third) - fees, 8);
     let received = lv.redeem(&(2 * shares), &f.b, &f.b, &f.b);
-    assert!(received > 20000 && received <= 20000 + paid - 8000);
-    assert_eq!(
-        token::Client::new(&f.e, &f.cash).balance(&f.b),
-        initial - 20000 + received
-    );
+    assert_eq!(received, 20072);
+    assert_eq!(cash.balance(&f.b) - initial, 72);
+    assert_eq!((cash.balance(&vault), lv.total_supply()), (0, 0));
+    let coll = token::Client::new(&f.e, &f.coll);
+    assert_eq!((coll.balance(&f.b), coll.balance(&f.cv)), (0, 10000));
+    assert_eq!(CollateralClient::new(&f.e, &f.cv).allocation(&market), 0);
+}
+
+// 기초 담보 정책이 바뀌어도 B·C의 신규 대여자는 현금 자격으로만 자기 지분을 받음
+#[test]
+fn cash_only_lenders_can_fund_repledges_after_collateral_policy_changes() {
+    let f = F::wasm();
+    let pc = radius_protocol_config::ProtocolConfigClient::new(&f.e, &f.protocol_config);
+    let registry = ParticipantRegistryClient::new(&f.e, &f.registry);
+    let factory = MarketFactoryClient::new(&f.e, &f.factory);
+    let cash = token::StellarAssetClient::new(&f.e, &f.cash);
+    let mut terms = f.market().config().params;
+    let mut lower = f.m.clone();
+    let mut shares = f.lv.clone();
+    terms.borrow_window = 0;
+    terms.grace_period = 0;
+    for (ltv, lltv) in [(8500, 9600), (7800, 9400)] {
+        let mut profile = pc.collateral_profile(&f.coll).unwrap();
+        profile.liquidation_ltv = lltv;
+        pc.set_collateral(&f.coll, &profile);
+        let lender = Address::generate(&f.e);
+        cash.set_authorized(&lender, &true);
+        cash.mint(&lender, &10000);
+        assert_eq!(registry.sac_status(&lender, &f.coll), Some(false));
+        assert!(!factory.can_receive(&f.coll, &lender));
+        terms.lender = lender.clone();
+        terms.collateral_market = Some(lower);
+        terms.collateral = shares;
+        terms.borrow_ltv = ltv;
+        (lower, shares) = f.create(&terms);
+        assert_eq!(f.market_at(&lower).config().params.liquidation_ltv, 9500);
+        assert!(factory.can_receive(&shares, &lender));
+        let lv = LendingVaultClient::new(&f.e, &shares);
+        let minted = lv.deposit(&10000, &lender, &lender, &lender);
+        assert_eq!(lv.balance(&lender), 10000 * SHARE_SCALE);
+        assert_eq!(lv.redeem(&minted, &lender, &lender, &lender), 10000);
+    }
 }
 
 // 담보 SAC와 KYC가 유효해도 현금 SAC 철회 시 자기 마켓의 지분 수령·입금은 불가함

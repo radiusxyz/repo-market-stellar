@@ -135,7 +135,8 @@ Use `withdraw` to specify the amount of underlying assets to receive. Use `redee
 
 ## Eligibility and KYC
 
-- **Lenders.** Any account authorized by the cash SAC can create a market without Radius KYC/KYB. Only that market's designated lender can fund its LendingVault. Receiving its shares as the lender requires the same cash authorization.
+- **Cash lenders.** Only the designated lender can fund a market. On every level, the lender needs authorization for the market's cash asset (USDC or USDM1) to create the market, fund it and receive its shares. Lending requires neither WTGXX authorization nor a Radius KYC/KYB record. After full repayment, the lender can redeem the shares for cash including repo interest net of protocol fees.
+- **Collateral recipients.** Lending grants no right to receive WTGXX directly. A liquidation recipient taking WTGXX must have WTGXX SAC authorization and a valid collateral approval record.
 - **Borrowers.** The factory checks a designated borrower at creation. Each draw requires authorization from the base collateral SAC and a current KYC/KYB record in `PermissionAdapter`. This also applies when a lender uses shares as collateral in another market.
 - **New openings.** `can_lend` and `can_borrow` both enforce the openings pause. The legacy `can_enter` retains the borrower checks.
 
