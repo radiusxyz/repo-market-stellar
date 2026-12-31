@@ -88,6 +88,7 @@ test-accounting: protocol-build
 # 실패 지점별 업무 상태 복원. 이전에 확정된 별도 거래는 롤백 대상이 아니다.
 test-rollback: protocol-build
 	cargo test --manifest-path tests/Cargo.toml --locked --offline wasm_scenarios::rollback
+	$(INTEGRATION_TEST) --lib test::liquidation::
 
 # 기초 담보 자격 철회 후에도 고정 대여자의 자유 LV 지분 반환이 가능한지 검증한다.
 test-regression: protocol-build

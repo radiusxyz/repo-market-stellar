@@ -290,6 +290,9 @@ fn local_partial_lower_cash_is_not_discounted_or_collected_twice() {
     f.open();
     let lower = radius_lending_vault::LendingVaultClient::new(&f.e, &f.lv);
     lower.withdraw(&90000, &f.b, &f.b, &f.b);
+    // 하위 채무와 별개로 상위 정산에서만 수수료 8을 부과함.
+    radius_protocol_config::ProtocolConfigClient::new(&f.e, &f.protocol_config)
+        .set_fee(&1000, &Some(f.a.clone()));
     let mut t = f.market().config().params;
     t.collateral = f.lv.clone();
     t.collateral_market = Some(f.m.clone());
@@ -314,19 +317,49 @@ fn local_partial_lower_cash_is_not_discounted_or_collected_twice() {
     let expected = 7080 * (shares + SHARE_SCALE - pre.lower_shares) * 10000 / (9091 * 9800);
     assert_eq!(pre.seized, expected);
     let cash = token::Client::new(&f.e, &f.cash);
+    let upper = radius_lending_vault::LendingVaultClient::new(&f.e, &lv);
+    let pledged = CollateralClient::new(&f.e, &cv);
+    let supply = lower.total_supply();
     let saved = cash.balance(&f.third);
-    cash.transfer(&f.third, &f.a, &saved);
-    assert!(r.try_liquidate(&m, &req).is_err());
+    let fees = cash.balance(&f.a);
+    assert_eq!((pre.fee, upper.accruedFees()), (8, 8));
+    let removed = saved - pre.cash + 1;
+    cash.transfer(&f.third, &f.a, &removed);
+    assert_eq!(cash.balance(&f.third), pre.cash - 1);
+    assert_eq!(ready_quote(r.liquidation_precheck(&m, &req)), pre);
+    // 하위 지분 소각과 현금 이전이 이미 실행된 뒤 상위 수납에서 실패해야 함.
+    atomicity::assert_rollback(
+        &f,
+        &m,
+        &req,
+        atomicity::SAC_BALANCE,
+        &[
+            (&cv, "share_burned"),
+            (&f.cash, "transfer"),
+            (&f.lv, "withdraw"),
+            (&cv, "movement"),
+        ],
+    );
     assert_eq!(lower.available_cash(), 1000);
+    assert_eq!(lower.total_supply(), supply);
     assert_eq!(lower.balance(&cv), shares);
-    cash.transfer(&f.a, &f.third, &saved);
+    assert_eq!(pledged.allocation(&m), shares);
+    assert_eq!((upper.outstanding(), upper.accruedFees()), (8080, 8));
+    cash.transfer(&f.a, &f.third, &removed);
     assert_eq!(r.liquidate(&m, &req), pre);
     assert_eq!(lower.available_cash(), 0);
+    assert_eq!(lower.total_supply(), supply - pre.lower_shares);
     assert_eq!(lower.balance(&f.third), expected);
     assert_eq!(lower.balance(&cv), shares - pre.lower_shares - expected);
     assert_eq!(cash.balance(&f.third), saved - 7080);
-    assert_eq!(cash.balance(&lv), 20080);
+    assert_eq!(cash.balance(&lv), 20080 - pre.fee);
+    assert_eq!(cash.balance(&f.a), fees + pre.fee);
+    assert_eq!((upper.outstanding(), upper.accruedFees()), (0, 0));
+    assert_eq!(upper.available_cash(), cash.balance(&lv));
+    assert_eq!(pledged.allocation(&m), 0);
+    assert!(f.market_at(&m).position(&f.b).is_none());
     assert_eq!(f.market().position(&f.a).unwrap().due, 9090);
+    atomicity::assert_no_replay(&f, &m, &req);
 }
 
 #[test]
@@ -366,8 +399,13 @@ fn fee_transfer_failure_reverts_liquidation_and_seizure() {
     let before = state();
     let (_, _, _, _, _, _, _, _, recipient_cash, _, liquidator_collateral) = before;
     // 청산인이 낸 현금과 이미 이전된 담보도 모두 취소되어야 함
-    assert!(r.try_liquidate(&market, &req).is_err());
-    assert!(f.e.events().all().events().is_empty());
+    atomicity::assert_rollback(
+        &f,
+        &market,
+        &req,
+        atomicity::SAC_DEAUTHORIZED,
+        &[(&f.cash, "transfer"), (&f.coll, "transfer")],
+    );
     assert_eq!(state(), before);
 
     issuer.set_authorized(&f.third, &true);
@@ -379,7 +417,7 @@ fn fee_transfer_failure_reverts_liquidation_and_seizure() {
     assert_eq!(cv.allocation(&market), 0);
     assert_eq!(cv.recorded_free(), 725);
     assert_eq!(collateral.balance(&f.b), liquidator_collateral + q.seized);
-    assert!(r.try_liquidate(&market, &req).is_err());
+    atomicity::assert_no_replay(&f, &market, &req);
     assert_eq!(cash.balance(&f.third), recipient_cash + q.fee);
 }
 
@@ -650,6 +688,7 @@ fn zero_lower_cash_transfers_only_pledged_shares() {
     assert_eq!(lower.outstanding(), 9090);
 }
 
+mod atomicity;
 mod nav_shock;
 mod precheck;
 
@@ -684,8 +723,13 @@ fn share_only_fee_failure_restores_burned_shares_and_collateral() {
         cash.balance(&f.third),
         collateral.balance(&f.b),
     );
-    assert!(r.try_liquidate(&id, &req).is_err());
-    assert!(f.e.events().all().events().is_empty());
+    atomicity::assert_rollback(
+        &f,
+        &id,
+        &req,
+        atomicity::SAC_DEAUTHORIZED,
+        &[(&lv, "burn"), (&f.coll, "transfer")],
+    );
     assert_eq!(
         (v.balance(&f.b), v.total_supply()),
         (req.max_shares, req.max_shares)
@@ -710,6 +754,7 @@ fn share_only_fee_failure_restores_burned_shares_and_collateral() {
     assert_eq!(cash.balance(&f.third), before.1 + 9);
     assert_eq!(collateral.balance(&f.b), before.2 + q.seized);
     assert_eq!((v.outstanding(), cv.allocation(&id)), (0, 0));
+    atomicity::assert_no_replay(&f, &id, &req);
 }
 
 // 유휴 현금이 없으면 순채권 전액을 지분으로 상계해 현금과 지분을 동시에 닫는다.

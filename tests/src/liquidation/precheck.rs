@@ -150,8 +150,7 @@ fn ordered_blockers_and_changed_approvals_are_rechecked() {
             r.liquidation_precheck(&f.m, req),
             Preview::Blocked(why, quote.clone())
         );
-        assert_eq!(r.try_liquidate(&f.m, req), Err(Ok(code.into())));
-        assert!(f.e.events().all().events().is_empty());
+        atomicity::assert_rollback(&f, &f.m, req, code as u32, &[]);
         assert_eq!(m.position(&f.a).unwrap().due, 9090);
     };
     req.recipient = f.cv.clone();
